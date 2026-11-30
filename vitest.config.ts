@@ -19,7 +19,10 @@ export default defineConfig({
       reporter: ["text-summary", "json-summary", "html"],
       reportOnFailure: true,
       thresholds: {
-        "src/core/**": { statements: 72, branches: 82, functions: 62, lines: 72 },
+        // Branches re-based for vitest 5's V8 coverage, which maps coverage onto the source AST and
+        // counts branches differently: the same 690 tests went from ~84% to 81.2% on src/core (and the
+        // whole repo's branch count from 7,975 to 16,709). Statements, functions and lines kept their margins.
+        "src/core/**": { statements: 72, branches: 80, functions: 62, lines: 72 },
       },
     },
   },
