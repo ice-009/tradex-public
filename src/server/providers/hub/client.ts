@@ -478,6 +478,51 @@ export interface HubOptionDay {
   rows: Array<OptionDay & { symbol: string }>;
 }
 
+/** One statement period (market-data-hub#65): `end` and `availableFrom` are YYYY-MM-DD; values in rupees (or null). */
+export interface HubStatementPeriod {
+  end: string;
+  availableFrom: string;
+  values: Record<string, number | null>;
+}
+
+/** A company's statements as known on a day (GET /v1/fundamentals/latest, /v1/fundamentals). */
+export interface HubFundamentalsCompany {
+  symbol: string;
+  name: string | null;
+  sector: string | null;
+  industry: string | null;
+  currency: string;
+  reportedIn: string | null;
+  /** YYYY-MM-DD */
+  fetchedAt: string | null;
+  quote: { marketCap: number | null; trailingDividendYield: number | null; sharesOutstanding: number | null } | null;
+  /** Newest first: at most 5 annual and 8 quarterly periods public by `asOf`. */
+  annual: HubStatementPeriod[];
+  quarterly: HubStatementPeriod[];
+}
+
+export interface HubFundamentals {
+  asOf: string;
+  companies: HubFundamentalsCompany[];
+}
+
+/** GET /v1/market/liquidity: every EQ/BE/BZ symbol traded on `asOf` (or the session before). */
+export interface HubLiquidity {
+  asOf: string;
+  rows: Array<{ symbol: string; series: string; close: number; turnoverCr: number; sessions: number; delivPct: number | null }>;
+}
+
+/** GET /v1/indices/valuations: daily P/E, P/B and dividend yield (percent) per index name, columnar. */
+export interface HubIndexValuations {
+  series: Record<string, { days: string[]; pe: Array<number | null>; pb: Array<number | null>; dy: Array<number | null>; close?: Array<number | null> }>;
+}
+
+/** GET /v1/corporate-actions: NSE's corporate actions (the PR zip's `bc` file), equity rows. */
+export interface HubCorporateActions {
+  asOf?: string | null;
+  actions: Array<{ symbol: string; exDate: string; exDay: number; purpose: string; kinds: string[]; ratio: number | null; series?: string; company?: string }>;
+}
+
 // ------------------------------------------------------------------ errors
 
 /** A failed hub request. `status` is 0 for network errors and timeouts. The message never contains the key. */
@@ -829,5 +874,40 @@ export class HubClient {
   /** Results dates between two IST dates (YYYY-MM-DD). */
   resultsCalendar(from: string, to: string): Promise<HubResultsCalendar> {
     return this.get<HubResultsCalendar>("/v1/results-calendar", { from, to });
+  }
+
+  // ---------------------------------------------------------------- fundamentals (market-data-hub#65)
+  // A hub before #65 answers 404 not_found to each of these; they aren't retried.
+
+  /** Every company's statements public by `asOf` (YYYY-MM-DD; default today), or only `symbols`. */
+  fundamentalsLatest(asOf?: string, symbols?: string[]): Promise<HubFundamentals> {
+    return this.get<HubFundamentals>("/v1/fundamentals/latest", { asOf, symbols: symbols?.join(",") }, { retries: 0, finalCodes: ["not_ready"] });
+  }
+
+  /** A few companies' statements public by `asOf`: the stock drawer's statement history. */
+  fundamentals(symbols: string[], asOf?: string): Promise<HubFundamentals> {
+    return this.get<HubFundamentals>("/v1/fundamentals", { symbols: symbols.join(","), asOf }, { retries: 0, finalCodes: ["not_ready"] });
+  }
+
+  /** Every symbol traded on `asOf` with its 60-session median traded value (₹ cr) at or above `minCr`. */
+  marketLiquidity(asOf?: string, minCr?: number): Promise<HubLiquidity> {
+    return this.get<HubLiquidity>("/v1/market/liquidity", { asOf, minCr }, { retries: 0, finalCodes: ["not_ready"] });
+  }
+
+  /** Indices' daily P/E, P/B and dividend yield between two days (YYYY-MM-DD); every index with P/E data when `names` is empty. */
+  indexValuations(names: string[], from?: string, to?: string): Promise<HubIndexValuations> {
+    return this.get<HubIndexValuations>("/v1/indices/valuations", { names: names.join(","), from, to }, { retries: 0, finalCodes: ["not_ready"] });
+  }
+
+  /** Every ticker's corporate actions with an ex-date between two days (epoch ms), asked for in ranges of ≤ 400 days. */
+  async corporateActions(from: number, to: number): Promise<HubCorporateActions> {
+    const answer: HubCorporateActions = { actions: [] };
+    for (let start = from; start <= to; start += HUB_MEMBER_DAYS * DAY_MS) {
+      const end = Math.min(to, start + (HUB_MEMBER_DAYS - 1) * DAY_MS);
+      const part = await this.get<HubCorporateActions>("/v1/corporate-actions", { from: isoDay(start), to: isoDay(end) }, { retries: 0, finalCodes: ["not_ready"] });
+      answer.actions.push(...(part.actions ?? []));
+      answer.asOf = part.asOf ?? answer.asOf;
+    }
+    return answer;
   }
 }
