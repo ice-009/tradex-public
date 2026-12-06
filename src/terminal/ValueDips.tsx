@@ -167,7 +167,9 @@ function Evidence() {
       <div className="tx-val-evidencebody">
         <p>
           On NSE from 2010 to 2026, no price-only dip rule beat picking stocks at random. Breakouts to new highs on heavy volume did better, and falling knives lost money.
-          So this list only takes companies with good fundamentals. Whether quality makes dips pay is still being tested.
+          So this list only takes companies with good fundamentals, and even then the 2025–26 test found no proven edge: the list beat the market by
+          +1.2% over 120 sessions (not significant), no better than quality stocks near their highs. Treat a dip as a chance to buy a business you
+          already want, in parts, never as a signal on its own, and never a falling knife.
         </p>
         <dl className="tx-val-evidencestats" aria-label="Backtest returns per year, 2010–2026, 20 slots, 60-session holds, after costs">
           <div>
