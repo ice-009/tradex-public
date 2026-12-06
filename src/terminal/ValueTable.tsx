@@ -2,7 +2,8 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ValueRow } from "@/core/value/types";
-import { FLAGS, STRATEGIES, crore, isExcluding, nextSort, num, pct, type ColumnKey, type Sort } from "./valueModel";
+import { DIP_STATES, distanceWords, nearestSupport, onDipTab, supportLabel } from "./valueDipModel";
+import { FLAGS, STRATEGIES, crore, isExcluding, nextSort, num, pct, price, type ColumnKey, type Sort } from "./valueModel";
 
 // The Value panel's sortable stock table (issue #105): the Shortlists and
 // Explore tabs. A row opens the stock's drawer on click, Enter or Space; the
@@ -119,12 +120,38 @@ export const COLUMNS: Record<ColumnKey, Column> = {
   ttmGrowth: { key: "ttmGrowth", tier: 2, label: "TTM gr.", title: "Trailing-12-month profit vs the last fiscal year", cell: (r) => pct(r.ttmGrowth, 0, true), className: (r) => signed(r.ttmGrowth) },
   ret1y: { key: "ret1y", tier: 3, label: "1y", title: "Price return over 1 year", cell: (r) => pct(r.ret1y, 0, true), className: (r) => signed(r.ret1y) },
   score: { key: "score", label: "Score", title: "Composite score, 0–1 (a rank within its group, not a forecast)", cell: (r) => <ScoreCell value={r.scores.total} /> },
+  support: {
+    key: "support",
+    tier: 1,
+    label: "Support",
+    title: "Last close against the nearest support level (Dip finder): +2% = 2% above it; blank = not in a dip",
+    cell: (r) => <SupportCell row={r} />,
+  },
   screens: { key: "screens", label: "Screens", left: true, title: "Published strategies that pick it, and red flags (hover a chip)", cell: (r) => <StockChips row={r} /> },
 };
 
 export const NONFIN_COLUMNS: ColumnKey[] = ["name", "marketCap", "pe", "ebitEv", "fcfYield", "roce", "debtEquity", "fscore", "peVsHistory", "ret1y", "score", "screens"];
 export const FIN_COLUMNS: ColumnKey[] = ["name", "marketCap", "pe", "pb", "roe", "ttmGrowth", "peVsHistory", "ret1y", "score", "screens"];
-export const EXPLORE_COLUMNS: ColumnKey[] = ["name", "industry", "marketCap", "pe", "pb", "ebitEv", "fcfYield", "dividendYield", "roce", "fscore", "peVsHistory", "ret1y", "score", "screens"];
+export const EXPLORE_COLUMNS: ColumnKey[] = ["name", "industry", "marketCap", "pe", "pb", "ebitEv", "fcfYield", "dividendYield", "roce", "fscore", "peVsHistory", "ret1y", "support", "score", "screens"];
+
+/** The nearest support's distance, and its kind on hover. */
+function SupportCell({ row }: { row: ValueRow }) {
+  const level = nearestSupport(row.dip);
+  if (!row.dip || !level) return <span className="tx-dim">–</span>;
+  const off = !onDipTab(row);
+  return (
+    <span className="tx-val-supportcell">
+      <span title={`${DIP_STATES[row.dip.state].short}: ${supportLabel(level)} ₹${price(level.price)}, the price is ${distanceWords(level.distance)}`} className={level.distance < 0 ? "is-down" : ""}>
+        {pct(level.distance, 1, true)}
+      </span>
+      {off && (
+        <span className="tx-val-offlist" title="Not on the Dip list: it fails the list's quality bar (or the 25-name cap). Price-only dips didn't beat random picks.">
+          not on the list
+        </span>
+      )}
+    </span>
+  );
+}
 
 export function ValueTable({
   rows,

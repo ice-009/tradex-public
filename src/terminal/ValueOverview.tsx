@@ -4,6 +4,7 @@ import { Fragment, useMemo } from "react";
 import type { ValueList, ValueRow, ValueScreen } from "@/core/value/types";
 import { Gauge, MiniSpark } from "./ValueCharts";
 import { StockChips } from "./ValueTable";
+import { dipsAtSupport } from "./valueDipModel";
 import { bestIdeas, ideaLine, listLeaders, temperatureIndices, temperatureWord, themeViews } from "./valueInsights";
 import { LISTS, LIST_ORDER, crore, dayLabel, num, ordinal, pct, tone } from "./valueModel";
 
@@ -13,7 +14,7 @@ import { LISTS, LIST_ORDER, crore, dayLabel, num, ordinal, pct, tone } from "./v
 // leaders and the best themes. Every name opens its drawer; every block leads
 // to the tab with the detail.
 
-export type OverviewTarget = "plan" | "lists" | "explore" | "map" | "themes" | "market";
+export type OverviewTarget = "plan" | "lists" | "dips" | "explore" | "map" | "themes" | "market";
 
 export function ValueOverview({
   screen,
@@ -33,6 +34,7 @@ export function ValueOverview({
   const ideas = useMemo(() => bestIdeas(screen.rows, 6), [screen.rows]);
   const temps = useMemo(() => temperatureIndices(screen.indices), [screen.indices]);
   const lists = useMemo(() => listLeaders(screen.rows, LIST_ORDER, 3), [screen.rows]);
+  const dips = useMemo(() => dipsAtSupport(screen.rows), [screen.rows]);
   const held = useMemo(() => new Set(screen.profiles.flatMap((p) => p.holdings.map((h) => h.symbol))).size, [screen.profiles]);
   const listed = useMemo(() => screen.rows.filter((row) => row.lists.length > 0).length, [screen.rows]);
   const themes = useMemo(
@@ -136,7 +138,7 @@ export function ValueOverview({
 
       <section className="tx-val-card">
         <h3>
-          Shortlists <span className="tx-dim">each list&apos;s best three by composite score</span>
+          Shortlists <span className="tx-dim">each list&apos;s best three by composite score, and today&apos;s dips at a support</span>
         </h3>
         <div className="tx-val-listgrid">
           {lists.map(({ list, count, leaders }) => (
@@ -158,6 +160,23 @@ export function ValueOverview({
               </ol>
             </div>
           ))}
+          <div className="tx-val-listcard is-dips" data-testid="overview-dips">
+            <button type="button" className="tx-val-listhead" onClick={() => onGo("dips")} title="Good businesses pulled back to a support level: see the Dips tab (and its evidence)">
+              <span>Dips at support today</span>
+              <span className="tx-scr-count">{dips.length}</span>
+            </button>
+            <ol>
+              {dips.slice(0, 3).map((row) => (
+                <li key={row.symbol}>
+                  <button type="button" onClick={() => onOpen(row.symbol)} title={`${row.name}: ${row.dip?.note ?? ""}`}>
+                    <b>{row.symbol}</b>
+                    <span className="is-down">{pct(row.dip?.offHigh ?? null)}</span>
+                  </button>
+                </li>
+              ))}
+              {!dips.length && <li className="tx-dim">None today: normal when good companies trade near their highs</li>}
+            </ol>
+          </div>
         </div>
       </section>
 

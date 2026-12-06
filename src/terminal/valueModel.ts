@@ -1,4 +1,4 @@
-import type { ValueBasketStats, ValueBucketId, ValueFlag, ValueList, ValueProfileId, ValueRow, ValueStrategy } from "@/core/value/types";
+import type { ValueBasketStats, ValueBucketId, ValueDip, ValueFlag, ValueList, ValueProfileId, ValueRow, ValueStrategy } from "@/core/value/types";
 import { EXCLUDING_FLAGS } from "@/core/value/types";
 
 // The Value panel's words, column accessors, filters and formatting (issue #105).
@@ -128,7 +128,8 @@ export type ColumnKey =
   | "ttmGrowth"
   | "ret1y"
   | "score"
-  | "screens";
+  | "screens"
+  | "support";
 
 /** The value a column sorts on (null sorts last either way). */
 export const SORT_VALUE: Record<ColumnKey, (row: ValueRow) => number | string | null> = {
@@ -150,10 +151,19 @@ export const SORT_VALUE: Record<ColumnKey, (row: ValueRow) => number | string | 
   score: (r) => r.scores.total,
   // More strategies first; the score breaks ties.
   screens: (r) => r.strategies.length + (r.scores.total ?? 0) / 10,
+  // The nearest support's distance (Dip finder); no dip sorts last.
+  support: (r) => nearestDistance(r.dip),
 };
 
-/** Text columns start A→Z; numbers start high→low. */
+/** Last close against the nearest support (the smallest |distance|), or null without a dip or supports. */
+export function nearestDistance(dip: ValueDip | null | undefined): number | null {
+  if (!dip?.supports?.length) return null;
+  return dip.supports.reduce((best, level) => (Math.abs(level.distance) < Math.abs(best) ? level.distance : best), dip.supports[0].distance);
+}
+
+/** Text columns start A→Z; numbers start high→low, except distances, where nearest first is the useful start. */
 export const TEXT_COLUMNS: ReadonlySet<ColumnKey> = new Set(["name", "industry"]);
+export const ASCENDING_FIRST: ReadonlySet<ColumnKey> = new Set([...TEXT_COLUMNS, "support"]);
 
 export interface Sort {
   key: ColumnKey;
@@ -179,7 +189,7 @@ export function sortRows(rows: readonly ValueRow[], sort: Sort): ValueRow[] {
 
 /** Clicking a column: the same one flips, a new one starts in its natural direction. */
 export const nextSort = (current: Sort, key: ColumnKey): Sort =>
-  current.key === key ? { key, dir: current.dir === 1 ? -1 : 1 } : { key, dir: TEXT_COLUMNS.has(key) ? 1 : -1 };
+  current.key === key ? { key, dir: current.dir === 1 ? -1 : 1 } : { key, dir: ASCENDING_FIRST.has(key) ? 1 : -1 };
 
 // ------------------------------------------------------------------ explore filters
 
@@ -201,9 +211,21 @@ export interface ExploreFilters {
   hideFlagged: boolean;
   /** A theme's id (Themes tab → Explore): only its members. */
   theme: string;
+  /** Dip finder (issue #113): "" every company, "any" any in a dip, else that dip state only. */
+  dip: DipFilter;
 }
 
-export const DEFAULT_FILTERS: ExploreFilters = { query: "", sector: "", size: "", kind: "", strategies: [], hideFlagged: true, theme: "" };
+export type DipFilter = "" | "any" | ValueDip["state"];
+export const DIP_FILTERS: Array<{ id: Exclude<DipFilter, "">; label: string }> = [
+  { id: "any", label: "In a dip (any state)" },
+  { id: "turning", label: "Turning up at support" },
+  { id: "at_support", label: "At support" },
+  { id: "pullback", label: "Pullback above support" },
+  { id: "broken", label: "Broken support" },
+  { id: "knife", label: "Falling knife" },
+];
+
+export const DEFAULT_FILTERS: ExploreFilters = { query: "", sector: "", size: "", kind: "", strategies: [], hideFlagged: true, theme: "", dip: "" };
 
 /** `themeSymbols`: the chosen theme's members (ignored when no theme is chosen). */
 export function filterRows(rows: readonly ValueRow[], filters: ExploreFilters, themeSymbols?: ReadonlySet<string> | null): ValueRow[] {
@@ -217,6 +239,7 @@ export function filterRows(rows: readonly ValueRow[], filters: ExploreFilters, t
       (!filters.size || sizeOf(row) === filters.size) &&
       (!filters.kind || (filters.kind === "fin") === row.financial) &&
       (!filters.hideFlagged || row.passes) &&
+      (!filters.dip || (row.dip ? filters.dip === "any" || row.dip.state === filters.dip : false)) &&
       filters.strategies.every((strategy) => row.strategies.includes(strategy)),
   );
 }
