@@ -162,7 +162,7 @@ export function ValueOverview({
           ))}
           <div className="tx-val-listcard is-dips" data-testid="overview-dips">
             <button type="button" className="tx-val-listhead" onClick={() => onGo("dips")} title="Good businesses pulled back to a support level: see the Dips tab (and its evidence)">
-              <span>Dips at support today</span>
+              <span>Dips at support</span>
               <span className="tx-scr-count">{dips.length}</span>
             </button>
             <ol>

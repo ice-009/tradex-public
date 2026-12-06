@@ -122,7 +122,7 @@ export const COLUMNS: Record<ColumnKey, Column> = {
   score: { key: "score", label: "Score", title: "Composite score, 0–1 (a rank within its group, not a forecast)", cell: (r) => <ScoreCell value={r.scores.total} /> },
   support: {
     key: "support",
-    tier: 1,
+    tier: 2,
     label: "Support",
     title: "Last close against the nearest support level (Dip finder): +2% = 2% above it; blank = not in a dip",
     cell: (r) => <SupportCell row={r} />,

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { ValueRow } from "@/core/value/types";
 import { openIdea } from "./ideaActions";
+import { getState, updateScreener } from "./store";
 import { chartSupportLines, type ChartSupportLine } from "./valueDipModel";
 
 // The support levels the chart draws for a stock opened from the Value
@@ -41,9 +42,14 @@ export function clearChartSupports() {
   set(null);
 }
 
-/** Put a stock on the active chart (daily), with its support levels when it is in a dip. */
+/**
+ * Put a stock on the active chart (daily), with its support levels when it is
+ * in a dip. The Value panel opens maximized over the charts: it steps back to
+ * its docked height so the chart (and the levels) can be seen.
+ */
 export function openOnChart(row: Pick<ValueRow, "symbol" | "dip">) {
   openIdea(row.symbol);
+  if (getState().screener.maximized) updateScreener({ maximized: false });
   const lines = chartSupportLines(row.dip?.supports ?? []);
   set(lines.length ? { symbol: row.symbol, lines } : null);
 }

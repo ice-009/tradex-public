@@ -34,11 +34,11 @@ import { dayLabel, pct, price } from "./valueModel";
 // (chartSupports.ts). DipSection is the stock drawer's version.
 
 const EVIDENCE_URL = "https://github.com/ice-009/tradex-public/blob/main/docs/research/dips.md";
-/** Pullbacks can run long: this many show before "Show all". */
-const PULLBACKS_SHOWN = 12;
+/** Groups off the dip list (pullbacks, broken, knives) can run long: this many show before "Show all". */
+const SHOWN = 12;
 
-/** The banner's open state and the expanded groups survive switching tabs. */
-const kept: { evidenceOpen: boolean; open: Partial<Record<DipState, boolean>>; allPullbacks: boolean } = { evidenceOpen: true, open: {}, allPullbacks: false };
+/** The banner's open state, the expanded groups and the groups shown in full survive switching tabs. */
+const kept: { evidenceOpen: boolean; open: Partial<Record<DipState, boolean>>; all: Partial<Record<DipState, boolean>> } = { evidenceOpen: true, open: {}, all: {} };
 
 export function ValueDips({
   screen,
@@ -58,7 +58,7 @@ export function ValueDips({
   pastDay: boolean;
 }) {
   const groups = useMemo(() => dipGroups(screen.rows), [screen.rows]);
-  const [allPullbacks, setAllPullbacks] = useState(kept.allPullbacks);
+  const [all, setAll] = useState(kept.all);
   const atSupport = groups[0].rows.length + groups[1].rows.length;
 
   return (
@@ -69,13 +69,14 @@ export function ValueDips({
         <b>{atSupport}</b> {atSupport === 1 ? "is" : "are"} at a support level.
       </p>
       {groups.map(({ state, rows, left }) => {
-        const shown = state === "pullback" && !allPullbacks ? rows.slice(0, PULLBACKS_SHOWN) : rows;
+        const listed = state === "turning" || state === "at_support";
+        const shown = listed || all[state] ? rows : rows.slice(0, SHOWN);
         const body = (
           <>
             {rows.length ? (
               <div className="tx-val-dipcards">
                 {shown.map((row) => (
-                  <DipCard key={row.symbol} row={row} onOpen={onOpen} selected={selected === row.symbol} pinned={pinned} onPin={onPin} />
+                  <DipCard key={row.symbol} row={row} onOpen={onOpen} selected={selected === row.symbol} pinned={pinned} onPin={onPin} quiet={DIP_AWARENESS.has(state)} />
                 ))}
               </div>
             ) : (
@@ -83,7 +84,7 @@ export function ValueDips({
             )}
             {left > 0 && (
               <p className="tx-val-dipmore">
-                {left} more {left === 1 ? "is" : "are"} {state === "turning" || state === "at_support" ? `${DIP_STATES[state].short.toLowerCase()} but not on the Dip list (weaker fundamentals, or past its 25-name cap)` : "in this state but under the quality bar"}.{" "}
+                {left} more {left === 1 ? "is" : "are"} {listed ? `${DIP_STATES[state].short.toLowerCase()} but not on the Dip list (weaker fundamentals, or past its 25-name cap)` : "in this state but under the quality bar"}.{" "}
                 <button type="button" className="tx-scr-clear" onClick={() => onExplore(state)}>
                   See them in Explore →
                 </button>
@@ -95,11 +96,11 @@ export function ValueDips({
                   type="button"
                   className="tx-btn"
                   onClick={() => {
-                    kept.allPullbacks = true;
-                    setAllPullbacks(true);
+                    kept.all = { ...kept.all, [state]: true };
+                    setAll(kept.all);
                   }}
                 >
-                  Show all {rows.length} pullbacks
+                  Show all {rows.length}
                 </button>
               </div>
             )}
@@ -273,12 +274,13 @@ function DipFacts({ row }: { row: ValueRow }) {
   );
 }
 
-function DipActions({ row, pinned, onPin }: { row: ValueRow; pinned: string[]; onPin: (symbol: string) => void }) {
+/** `quiet`: no primary button (broken supports and knives are shown to warn, not to buy). */
+function DipActions({ row, pinned, onPin, quiet = false }: { row: ValueRow; pinned: string[]; onPin: (symbol: string) => void; quiet?: boolean }) {
   const inWatchlist = useTerminal((state) => state.watchlist.includes(row.symbol));
   const isPinned = pinned.includes(row.symbol);
   return (
     <div className="tx-val-dipactions">
-      <button type="button" className="tx-btn tx-btn-primary" onClick={() => openOnChart(row)} title="Show the daily chart with these support levels drawn">
+      <button type="button" className={`tx-btn ${quiet ? "" : "tx-btn-primary"}`} onClick={() => openOnChart(row)} title="Show the daily chart with these support levels drawn">
         <Icons.candles size={14} /> Open on chart
       </button>
       <button type="button" className="tx-btn" onClick={() => addToWatchlist(row.symbol)} disabled={inWatchlist} title="Add to the open watchlist">
@@ -297,7 +299,21 @@ function DipActions({ row, pinned, onPin }: { row: ValueRow; pinned: string[]; o
   );
 }
 
-function DipCard({ row, onOpen, selected, pinned, onPin }: { row: ValueRow; onOpen: (symbol: string) => void; selected: boolean; pinned: string[]; onPin: (symbol: string) => void }) {
+function DipCard({
+  row,
+  onOpen,
+  selected,
+  pinned,
+  onPin,
+  quiet,
+}: {
+  row: ValueRow;
+  onOpen: (symbol: string) => void;
+  selected: boolean;
+  pinned: string[];
+  onPin: (symbol: string) => void;
+  quiet: boolean;
+}) {
   const dip = row.dip!;
   const nearest = nearestWords(dip);
   return (
@@ -322,7 +338,7 @@ function DipCard({ row, onOpen, selected, pinned, onPin }: { row: ValueRow; onOp
         </p>
       )}
       {dip.note && <p className="tx-val-dipnote">{dip.note}</p>}
-      <DipActions row={row} pinned={pinned} onPin={onPin} />
+      <DipActions row={row} pinned={pinned} onPin={onPin} quiet={quiet} />
     </article>
   );
 }
