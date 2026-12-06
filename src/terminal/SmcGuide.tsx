@@ -1,16 +1,28 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { SMC_COLORS } from "@/core/indicators/smc";
+import { CHART_THEMES, seriesColor } from "@/chart/theme";
 import { Modal } from "./ui";
+import { useResolvedTheme } from "./ThemeController";
 
 // In-app lesson for the SMC indicator: one concept per step, each with a
 // diagram drawn in the same colours the indicator uses on the chart.
 
-const UP = SMC_COLORS.bull;
-const DOWN = SMC_COLORS.bear;
-const MUTED = "#8a93a6";
-const TEXT = "#d6dbe6";
+// The diagrams are static JSX, so they paint with CSS variables (--smc-*), which the
+// guide sets from SMC_COLORS as the chart paints them in the current theme.
+type SmcColor = keyof typeof SMC_COLORS;
+const SMC = Object.fromEntries(Object.keys(SMC_COLORS).map((key) => [key, `var(--smc-${key})`])) as Record<SmcColor, string>;
+
+function smcVariables(scheme: "light" | "dark"): CSSProperties {
+  const theme = CHART_THEMES[scheme];
+  return Object.fromEntries(Object.entries(SMC_COLORS).map(([key, color]) => [`--smc-${key}`, seriesColor(theme, color)])) as CSSProperties;
+}
+
+const UP = SMC.bull;
+const DOWN = SMC.bear;
+const MUTED = "var(--text-subtle)";
+const TEXT = "var(--text)";
 
 function Diagram({ children, height = 150 }: { children: ReactNode; height?: number }) {
   return (
@@ -53,8 +65,8 @@ const LESSONS: Lesson[] = [
     diagram: (
       <Diagram>
         <polyline points={zigzag([[10, 120], [60, 70], [95, 95], [150, 40], [185, 70], [250, 20], [300, 45]])} fill="none" stroke={MUTED} strokeWidth={2} />
-        <rect x={80} y={88} width={240} height={14} fill={SMC_COLORS.bullOb} opacity={0.2} />
-        <Tag x={200} y={99} color={SMC_COLORS.bullOb}>
+        <rect x={80} y={88} width={240} height={14} fill={SMC.bullOb} opacity={0.2} />
+        <Tag x={200} y={99} color={SMC.bullOb}>
           zone where big buyers acted
         </Tag>
         <line x1={150} x2={320} y1={40} y2={40} stroke={UP} strokeDasharray="4 3" />
@@ -144,8 +156,8 @@ const LESSONS: Lesson[] = [
       <Diagram>
         <line x1={150} x2={320} y1={50} y2={50} stroke={UP} strokeWidth={1.5} />
         <Tag x={300} y={45} color={UP}>BOS</Tag>
-        <rect x={93} y={92} width={227} height={28} fill={SMC_COLORS.bullOb} opacity={0.22} stroke={SMC_COLORS.bullOb} strokeOpacity={0.6} />
-        <Tag x={312} y={110} color={SMC_COLORS.bullOb} anchor="end">Bull OB</Tag>
+        <rect x={93} y={92} width={227} height={28} fill={SMC.bullOb} opacity={0.22} stroke={SMC.bullOb} strokeOpacity={0.6} />
+        <Tag x={312} y={110} color={SMC.bullOb} anchor="end">Bull OB</Tag>
         <Candle x={40} open={70} close={80} high={65} low={85} />
         <Candle x={58} open={80} close={90} high={76} low={95} />
         <Candle x={76} open={88} close={98} high={84} low={104} />
@@ -169,7 +181,7 @@ const LESSONS: Lesson[] = [
           reacts when it comes back.
         </p>
         <ul>
-          <li><b style={{ color: SMC_COLORS.bullOb }}>Blue boxes</b> = bullish OBs (possible support). <b style={{ color: SMC_COLORS.bearOb }}>Red boxes</b> = bearish OBs (possible resistance).</li>
+          <li><b style={{ color: SMC.bullOb }}>Blue boxes</b> = bullish OBs (possible support). <b style={{ color: SMC.bearOb }}>Red boxes</b> = bearish OBs (possible resistance).</li>
           <li>Boxes labelled <b>Swing OB</b> come from big-picture breaks and carry more weight than plain (internal) OBs.</li>
           <li>When price trades all the way through a box it is <b>mitigated</b> and disappears from the chart.</li>
           <li>To keep the chart clean, only the order blocks <b>nearest to price</b> are shown (2 below, 2 above by default).</li>
@@ -181,8 +193,8 @@ const LESSONS: Lesson[] = [
     title: "5 · Fair value gaps (FVG)",
     diagram: (
       <Diagram>
-        <rect x={80} y={60} width={240} height={30} fill={SMC_COLORS.bullFvg} opacity={0.18} />
-        <Tag x={312} y={79} color={SMC_COLORS.bullFvg} anchor="end">FVG ↑</Tag>
+        <rect x={80} y={60} width={240} height={30} fill={SMC.bullFvg} opacity={0.18} />
+        <Tag x={312} y={79} color={SMC.bullFvg} anchor="end">FVG ↑</Tag>
         <line x1={80} x2={110} y1={90} y2={90} stroke={MUTED} strokeDasharray="2 2" />
         <line x1={110} x2={140} y1={60} y2={60} stroke={MUTED} strokeDasharray="2 2" />
         <Candle x={90} open={112} close={96} high={90} low={118} w={14} />
@@ -204,7 +216,7 @@ const LESSONS: Lesson[] = [
           high. That leaves a price range where only one side traded.
         </p>
         <ul>
-          <li><b style={{ color: SMC_COLORS.bullFvg }}>Green FVG ↑</b> = bullish gap (price may dip into it and bounce). <b style={{ color: SMC_COLORS.bearFvg }}>Orange FVG ↓</b> = bearish gap.</li>
+          <li><b style={{ color: SMC.bullFvg }}>Green FVG ↑</b> = bullish gap (price may dip into it and bounce). <b style={{ color: SMC.bearFvg }}>Orange FVG ↓</b> = bearish gap.</li>
           <li>Tiny gaps are ignored: candle 2&apos;s body must be at least 2× the average body size.</li>
           <li>Once price trades back through the gap it is <b>filled</b> and removed.</li>
           <li>FVGs are off by default on a plain SMC indicator (they add clutter). Turn on &quot;Fair value gaps&quot; in its settings; the SMC layouts already show the nearest one.</li>
@@ -242,24 +254,24 @@ const LESSONS: Lesson[] = [
     title: "7 · Premium, discount & strong/weak highs",
     diagram: (
       <Diagram>
-        <rect x={40} y={18} width={270} height={56} fill={SMC_COLORS.premium} opacity={0.1} />
-        <rect x={40} y={74} width={270} height={56} fill={SMC_COLORS.discount} opacity={0.1} />
+        <rect x={40} y={18} width={270} height={56} fill={SMC.premium} opacity={0.1} />
+        <rect x={40} y={74} width={270} height={56} fill={SMC.discount} opacity={0.1} />
         <line x1={40} x2={310} y1={74} y2={74} stroke={MUTED} strokeDasharray="4 3" />
         <line x1={40} x2={310} y1={18} y2={18} stroke={DOWN} />
         <line x1={40} x2={310} y1={130} y2={130} stroke={UP} />
         <Tag x={300} y={14} color={DOWN} anchor="end">Weak High (target)</Tag>
         <Tag x={300} y={144} color={UP} anchor="end">Strong Low</Tag>
-        <Tag x={300} y={50} color={SMC_COLORS.premium} anchor="end">Premium: expensive</Tag>
+        <Tag x={300} y={50} color={SMC.premium} anchor="end">Premium: expensive</Tag>
         <Tag x={300} y={70} color={MUTED} anchor="end">Equilibrium 50%</Tag>
-        <Tag x={300} y={108} color={SMC_COLORS.discount} anchor="end">Discount: cheap</Tag>
+        <Tag x={300} y={108} color={SMC.discount} anchor="end">Discount: cheap</Tag>
         <polyline points={zigzag([[45, 125], [90, 40], [130, 95], [170, 30], [200, 100]])} fill="none" stroke={TEXT} strokeWidth={1.5} />
       </Diagram>
     ),
     body: (
       <>
         <p>
-          Take the current swing range, from the swing low to the swing high. The top part is <b style={{ color: SMC_COLORS.premium }}>premium</b>
-          (price is expensive) and the bottom part is <b style={{ color: SMC_COLORS.discount }}>discount</b> (price is cheap). The middle (50%) is
+          Take the current swing range, from the swing low to the swing high. The top part is <b style={{ color: SMC.premium }}>premium</b>
+          (price is expensive) and the bottom part is <b style={{ color: SMC.discount }}>discount</b> (price is cheap). The middle (50%) is
           <b> equilibrium</b>. The indicator can shade the extreme bands and the equilibrium band: turn on &quot;Premium / discount zones&quot; in
           its settings (the SMC layouts have it on).
         </p>
@@ -285,8 +297,8 @@ const LESSONS: Lesson[] = [
         <Tag x={54} y={60} color={UP}>bias: BOS ↑</Tag>
         <Tag x={54} y={80} color={MUTED}>swing structure</Tag>
         <Tag x={160} y={40}>15m</Tag>
-        <Tag x={160} y={60} color={SMC_COLORS.bullOb}>pullback into</Tag>
-        <Tag x={160} y={80} color={SMC_COLORS.bullOb}>discount OB/FVG</Tag>
+        <Tag x={160} y={60} color={SMC.bullOb}>pullback into</Tag>
+        <Tag x={160} y={80} color={SMC.bullOb}>discount OB/FVG</Tag>
         <Tag x={266} y={40}>5m</Tag>
         <Tag x={266} y={60} color={UP}>internal CHoCH ↑</Tag>
         <Tag x={266} y={80} color={MUTED}>= entry trigger</Tag>
@@ -336,10 +348,12 @@ const LESSONS: Lesson[] = [
 export function SmcGuide({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
   const lesson = LESSONS[step];
+  const scheme = useResolvedTheme();
+  const colors = useMemo(() => smcVariables(scheme), [scheme]);
 
   return (
     <Modal title="Learn: Smart Money Concepts" onClose={onClose} width={720}>
-      <div className="tx-guide">
+      <div className="tx-guide" style={colors}>
         <nav className="tx-guide-nav">
           {LESSONS.map((entry, index) => (
             <button

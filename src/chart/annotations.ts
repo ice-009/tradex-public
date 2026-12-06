@@ -11,6 +11,8 @@ export interface AnnotationCoords {
   from: number; // visible bar range, for culling
   to: number;
   font: string;
+  /** Maps an annotation's colour to the one painted in the current theme (light-mode contrast step); identity if absent. */
+  ink?: (color: string) => string;
   /** Label rectangles already drawn this frame (shared across boxes and marks) — overlapping labels are skipped. */
   placed: Array<[number, number, number, number]>;
   /** Hide "level" lines (a trade plan is showing the same levels). */
@@ -44,7 +46,10 @@ function text(
   ctx.fillText(value, x, y);
 }
 
+const inkOf = (c: AnnotationCoords) => c.ink ?? ((color: string) => color);
+
 export function renderAnnotationBoxes(ctx: CanvasRenderingContext2D, ann: Annotations, c: AnnotationCoords) {
+  const ink = inkOf(c);
   ctx.save();
   ctx.font = SMALL_FONT(c.font);
   for (const box of ann.boxes) {
@@ -54,21 +59,23 @@ export function renderAnnotationBoxes(ctx: CanvasRenderingContext2D, ann: Annota
     if (left > c.right || right < 0) continue;
     const top = c.y(box.top);
     const bottom = c.y(box.bottom);
-    ctx.fillStyle = withAlpha(box.color, box.alpha);
+    const color = ink(box.color);
+    ctx.fillStyle = withAlpha(color, box.alpha);
     ctx.fillRect(left, Math.min(top, bottom), right - left, Math.abs(bottom - top));
     if (box.border) {
-      ctx.strokeStyle = withAlpha(box.color, 0.55);
+      ctx.strokeStyle = withAlpha(color, 0.55);
       ctx.lineWidth = 1;
       ctx.strokeRect(Math.round(left) + 0.5, Math.round(Math.min(top, bottom)) + 0.5, Math.round(right - left), Math.round(Math.abs(bottom - top)));
     }
     if (box.label && Math.abs(bottom - top) >= 9) {
-      text(ctx, box.label, right - 4, (top + bottom) / 2, withAlpha(box.color, 0.95), "right", "middle", c.placed);
+      text(ctx, box.label, right - 4, (top + bottom) / 2, withAlpha(color, 0.95), "right", "middle", c.placed);
     }
   }
   ctx.restore();
 }
 
 export function renderAnnotationMarks(ctx: CanvasRenderingContext2D, ann: Annotations, c: AnnotationCoords) {
+  const ink = inkOf(c);
   ctx.save();
   const small = SMALL_FONT(c.font);
 
@@ -79,7 +86,7 @@ export function renderAnnotationMarks(ctx: CanvasRenderingContext2D, ann: Annota
     const x1 = c.x(line.x1);
     const x2 = line.x2 === null ? c.right : c.x(line.x2);
     const y = Math.round(c.y(line.y)) + 0.5;
-    ctx.strokeStyle = line.color;
+    ctx.strokeStyle = ink(line.color);
     ctx.lineWidth = line.bold ? 1.5 : 1;
     ctx.setLineDash(line.dashed ? [4, 3] : []);
     ctx.beginPath();
@@ -92,7 +99,7 @@ export function renderAnnotationMarks(ctx: CanvasRenderingContext2D, ann: Annota
       const visibleLeft = Math.max(x1, 0);
       const visibleRight = Math.min(x2, c.right);
       const labelX = line.x2 === null ? Math.min(x2 - 4, Math.max(x1 + 4, x2 - 80)) : (visibleLeft + visibleRight) / 2;
-      text(ctx, line.label, labelX, line.labelSide === "above" ? y - 3 : y + 3, line.color, line.x2 === null ? "left" : "center", line.labelSide === "above" ? "bottom" : "top", c.placed);
+      text(ctx, line.label, labelX, line.labelSide === "above" ? y - 3 : y + 3, ink(line.color), line.x2 === null ? "left" : "center", line.labelSide === "above" ? "bottom" : "top", c.placed);
     }
   }
   ctx.setLineDash([]);
@@ -104,7 +111,7 @@ export function renderAnnotationMarks(ctx: CanvasRenderingContext2D, ann: Annota
     const x2 = c.x(segment.x2);
     const y1 = c.y(segment.y1);
     const y2 = c.y(segment.y2);
-    ctx.strokeStyle = segment.color;
+    ctx.strokeStyle = ink(segment.color);
     ctx.lineWidth = segment.width ?? 1;
     ctx.setLineDash(segment.dashed === false ? [] : [2, 3]);
     ctx.beginPath();
@@ -113,7 +120,7 @@ export function renderAnnotationMarks(ctx: CanvasRenderingContext2D, ann: Annota
     ctx.stroke();
     if (segment.label) {
       const above = segment.labelSide === "above";
-      text(ctx, segment.label, (x1 + x2) / 2, (above ? Math.min(y1, y2) - 3 : Math.max(y1, y2) + 3), segment.color, "center", above ? "bottom" : "top", c.placed);
+      text(ctx, segment.label, (x1 + x2) / 2, (above ? Math.min(y1, y2) - 3 : Math.max(y1, y2) + 3), ink(segment.color), "center", above ? "bottom" : "top", c.placed);
     }
   }
   ctx.setLineDash([]);
@@ -125,7 +132,7 @@ export function renderAnnotationMarks(ctx: CanvasRenderingContext2D, ann: Annota
     const x = Math.min(c.right - half - 4, Math.max(half + 4, c.x(label.x)));
     const y = c.y(label.y);
     const above = label.side === "above";
-    text(ctx, label.text, x, above ? y - 4 : y + 4, label.color, "center", above ? "bottom" : "top", c.placed);
+    text(ctx, label.text, x, above ? y - 4 : y + 4, ink(label.color), "center", above ? "bottom" : "top", c.placed);
   }
   ctx.restore();
 }

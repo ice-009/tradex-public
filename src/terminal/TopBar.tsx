@@ -14,6 +14,7 @@ import { Icons, LayoutIcon } from "./icons";
 import { LayoutsMenu, type LayoutDialogState } from "./LayoutsMenu";
 import { Dropdown, useTerminalUI } from "./ui";
 import { TimeMachinePicker } from "./TimeMachine";
+import { ThemeMenu } from "./ThemeMenu";
 import { useTimeMachine } from "@/client/timeMachine";
 
 const STATUS_LABEL: Record<LiveStatus, string> = {
@@ -192,6 +193,8 @@ export function TopBar({ onLayoutDialog }: { onLayoutDialog: (dialog: LayoutDial
           {endOfDay ? "End-of-day" : STATUS_LABEL[status]}
         </span>
       )}
+
+      <ThemeMenu />
 
       <Dropdown
         title="Account"
