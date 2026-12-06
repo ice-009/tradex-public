@@ -9,7 +9,7 @@ import { dayLabel, pct } from "./valueModel";
 // a single series, a neutral grey for the benchmark, 2px lines, a recessive
 // grid, and a tooltip on hover; text stays in the ink tokens.
 
-function useWidth<T extends HTMLElement>() {
+export function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
@@ -260,5 +260,242 @@ export function BarChart({ data, min, max, ticks, format, ariaLabel }: { data: B
         </div>
       )}
     </div>
+  );
+}
+
+/** A column's path: square at the baseline `y0`, 4px rounded at the data end `y1` (either direction). */
+function columnPath(x: number, w: number, y0: number, y1: number): string {
+  const h = Math.abs(y1 - y0);
+  const r = Math.min(4, w / 2, h);
+  const up = y1 < y0;
+  const end = y1;
+  const s = up ? 1 : -1; // direction from the data end back toward the baseline
+  return [
+    `M${x},${y0}`,
+    `L${x},${end + s * r}`,
+    `Q${x},${end} ${x + r},${end}`,
+    `L${x + w - r},${end}`,
+    `Q${x + w},${end} ${x + w},${end + s * r}`,
+    `L${x + w},${y0}`,
+    "Z",
+  ].join("");
+}
+
+export interface ColumnDatum {
+  label: string;
+  value: number | null;
+  tip: ReactNode;
+}
+
+const COL_H = 120;
+const CPAD = { top: 16, right: 4, bottom: 18, left: 4 };
+
+/**
+ * Vertical columns from a zero line, one per period, one series (the card's
+ * title names it). `polarity` colours gains and losses (up/down tokens);
+ * otherwise one hue. The newest value is labelled; the rest are in the tooltip.
+ */
+export function ColumnChart({ data, ariaLabel, polarity = false, format }: { data: ColumnDatum[]; ariaLabel: string; polarity?: boolean; format: (value: number) => string }) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const values = data.map((d) => d.value).filter((v): v is number => v !== null && Number.isFinite(v));
+  const lo = Math.min(0, ...values);
+  const hi = Math.max(0, ...values);
+  const plotW = Math.max(10, width - CPAD.left - CPAD.right);
+  const plotH = COL_H - CPAD.top - CPAD.bottom;
+  const y = (v: number) => CPAD.top + (1 - (v - lo) / (hi - lo || 1)) * plotH;
+  const slot = data.length ? plotW / data.length : plotW;
+  const barW = Math.min(24, Math.max(4, slot * 0.6));
+  const zero = y(0);
+  const lastIndex = data.map((d) => d.value !== null).lastIndexOf(true);
+
+  return (
+    <div className="tx-val-chart" ref={ref}>
+      {width > 0 && (
+        <svg width={width} height={COL_H} role="img" aria-label={ariaLabel} onPointerLeave={() => setHover(null)}>
+          <line className="tx-val-zero" x1={CPAD.left} x2={CPAD.left + plotW} y1={zero} y2={zero} />
+          {data.map((d, i) => {
+            const cx = CPAD.left + slot * i + slot / 2;
+            const v = d.value;
+            const tone = v === null ? "" : polarity ? (v < 0 ? "is-neg" : "is-pos") : "is-s1";
+            return (
+              <g key={`${d.label}-${i}`} className={hover === i ? "is-hover" : ""} onPointerMove={() => setHover(i)} onPointerDown={() => setHover(i)}>
+                <rect className="tx-val-hit" x={cx - slot / 2} y={0} width={slot} height={COL_H - CPAD.bottom + 2} />
+                {v !== null && Number.isFinite(v) && Math.abs(y(v) - zero) >= 0.5 && <path className={`tx-val-col ${tone}`} d={columnPath(cx - barW / 2, barW, zero, y(v))} />}
+                {v === null && (
+                  <text className="tx-val-axis" x={cx} y={zero - 4} textAnchor="middle">
+                    –
+                  </text>
+                )}
+                {i === lastIndex && v !== null && (
+                  <text className="tx-val-barvalue" x={cx} y={v >= 0 ? y(v) - 4 : y(v) + 11} textAnchor="middle">
+                    {format(v)}
+                  </text>
+                )}
+                <text className="tx-val-axis" x={cx} y={COL_H - 4} textAnchor="middle">
+                  {d.label}
+                </text>
+              </g>
+            );
+          })}
+        </svg>
+      )}
+      {hover !== null && data[hover] && (
+        <div className="tx-val-tip" style={{ left: Math.min(Math.max(0, width - 180), Math.max(0, CPAD.left + slot * hover + slot / 2 + 10)), top: 4 }}>
+          {data[hover].tip}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface LinePoint {
+  t: number;
+  value: number | null;
+}
+
+const LINE_H = 120;
+const LPAD = { top: 10, right: 40, bottom: 18, left: 4 };
+
+/**
+ * One series over time (2px line, crosshair + tooltip), with an optional
+ * labelled reference level (e.g. the stock's own median P/E). Gaps (null) break
+ * the line. The y-axis sits on the right, as on the terminal's charts.
+ */
+export function LineChart({
+  points,
+  ariaLabel,
+  format,
+  reference,
+  label,
+  dateLabel = (t: number) => dayLabel(t),
+  tickLabel = (t: number) => String(new Date(t).getUTCFullYear()),
+}: {
+  points: LinePoint[];
+  ariaLabel: string;
+  format: (value: number) => string;
+  reference?: { value: number; label: string } | null;
+  label: string;
+  dateLabel?: (t: number) => string;
+  tickLabel?: (t: number) => string;
+}) {
+  const [ref, width] = useWidth<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const n = points.length;
+  const geo = useMemo(() => {
+    const values = points.map((p) => p.value).filter((v): v is number => v !== null && Number.isFinite(v));
+    if (!width || n < 2 || !values.length) return null;
+    if (reference) values.push(reference.value);
+    const lo = Math.min(...values);
+    const hi = Math.max(...values);
+    const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.1 || 1;
+    const y0 = lo - pad;
+    const y1 = hi + pad;
+    const plotW = Math.max(10, width - LPAD.left - LPAD.right);
+    const plotH = LINE_H - LPAD.top - LPAD.bottom;
+    const x = (i: number) => LPAD.left + (i / (n - 1)) * plotW;
+    const y = (v: number) => LPAD.top + (1 - (v - y0) / (y1 - y0)) * plotH;
+    let d = "";
+    let pen = false;
+    points.forEach((p, i) => {
+      if (p.value === null || !Number.isFinite(p.value)) {
+        pen = false;
+        return;
+      }
+      d += `${pen ? "L" : "M"}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`;
+      pen = true;
+    });
+    // Few points (fiscal years): label each with `tickLabel`; many (months): mark each new calendar year.
+    const years: number[] = [];
+    points.forEach((p, i) => {
+      if (n <= 8 || (i && new Date(p.t).getUTCFullYear() !== new Date(points[i - 1].t).getUTCFullYear())) years.push(i);
+    });
+    return { x, y, plotW, d, ticks: niceTicks(y0, y1, 3), years };
+  }, [width, n, points, reference]);
+
+  if (n < 2) return <p className="tx-dim">Not enough history.</p>;
+  const onMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    if (!geo) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    const i = Math.round(((event.clientX - rect.left - LPAD.left) / geo.plotW) * (n - 1));
+    setHover(Math.min(n - 1, Math.max(0, i)));
+  };
+  const lastIndex = points.map((p) => p.value !== null).lastIndexOf(true);
+  const focus = hover ?? lastIndex;
+  const fp = focus >= 0 ? points[focus] : null;
+
+  return (
+    <div className="tx-val-chart" ref={ref}>
+      {geo && (
+        <svg width={width} height={LINE_H} role="img" aria-label={ariaLabel} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)}>
+          {geo.ticks.map((v) => (
+            <g key={v}>
+              <line className="tx-val-grid" x1={LPAD.left} x2={LPAD.left + geo.plotW} y1={geo.y(v)} y2={geo.y(v)} />
+              <text className="tx-val-axis" x={LPAD.left + geo.plotW + 6} y={geo.y(v) + 3.5}>
+                {format(v)}
+              </text>
+            </g>
+          ))}
+          {geo.years.map((i) => (
+            <text key={i} className="tx-val-axis" x={geo.x(i)} y={LINE_H - 4} textAnchor={n <= 8 && i === 0 ? "start" : n <= 8 && i === n - 1 ? "end" : "middle"}>
+              {n <= 8 ? tickLabel(points[i].t) : new Date(points[i].t).getUTCFullYear()}
+            </text>
+          ))}
+          {reference && (
+            <g>
+              <line className="tx-val-ref" x1={LPAD.left} x2={LPAD.left + geo.plotW} y1={geo.y(reference.value)} y2={geo.y(reference.value)} />
+              <text className="tx-val-reflabel" x={LPAD.left + 2} y={geo.y(reference.value) - 4}>
+                {reference.label}
+              </text>
+            </g>
+          )}
+          <path className="tx-val-line is-s1" d={geo.d} />
+          {hover !== null && <line className="tx-val-cross" x1={geo.x(hover)} x2={geo.x(hover)} y1={LPAD.top} y2={LINE_H - LPAD.bottom} />}
+          {fp && fp.value !== null && <circle className="tx-val-dot is-s1" cx={geo.x(focus)} cy={geo.y(fp.value)} r={4} />}
+        </svg>
+      )}
+      {geo && hover !== null && (
+        <div className="tx-val-tip" style={{ left: Math.min(Math.max(0, width - 180), Math.max(0, geo.x(hover) + 12)), top: 4 }}>
+          <strong>{dateLabel(points[hover].t)}</strong>
+          <span>
+            <i className="tx-val-key is-s1" /> {label} <b>{points[hover].value === null ? "–" : format(points[hover].value!)}</b>
+          </span>
+          {reference && (
+            <span>
+              <i className="tx-val-key is-ref" /> {reference.label} <b>{format(reference.value)}</b>
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A tiny decorative 1-year line for idea cards (the drawer has the full, interactive one). */
+export function MiniSpark({ spark, width = 120, height = 32 }: { spark: number[]; width?: number; height?: number }) {
+  if (spark.length < 2) return <svg width={width} height={height} aria-hidden />;
+  const lo = Math.min(...spark);
+  const hi = Math.max(...spark);
+  const x = (i: number) => 1 + (i / (spark.length - 1)) * (width - 6);
+  const y = (v: number) => 3 + (1 - (v - lo) / (hi - lo || 1)) * (height - 6);
+  const d = spark.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
+  const last = spark.length - 1;
+  return (
+    <svg className="tx-val-minispark" width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-hidden>
+      <line className="tx-val-base" x1={1} x2={width - 5} y1={y(spark[0])} y2={y(spark[0])} />
+      <path className="tx-val-line is-s1" d={d} />
+      <circle className="tx-val-dot is-s1" cx={x(last)} cy={y(spark[last])} r={3} />
+    </svg>
+  );
+}
+
+/** A 0–100 track with a marker (e.g. an index P/E percentile), the midpoint ticked. */
+export function Gauge({ value, label }: { value: number | null; label: string }) {
+  const v = value === null ? null : Math.max(0, Math.min(100, value));
+  return (
+    <span className="tx-val-gauge" role="img" aria-label={label} title={label}>
+      <span className="tx-val-gauge-mid" />
+      {v !== null && <span className="tx-val-gauge-dot" style={{ left: `${v}%` }} />}
+    </span>
   );
 }

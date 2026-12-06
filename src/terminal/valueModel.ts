@@ -198,15 +198,20 @@ export interface ExploreFilters {
   /** Every one of these must pick the stock. */
   strategies: ValueStrategy[];
   hideFlagged: boolean;
+  /** A theme's id (Themes tab → Explore): only its members. */
+  theme: string;
 }
 
-export const DEFAULT_FILTERS: ExploreFilters = { query: "", sector: "", size: "", kind: "", strategies: [], hideFlagged: true };
+export const DEFAULT_FILTERS: ExploreFilters = { query: "", sector: "", size: "", kind: "", strategies: [], hideFlagged: true, theme: "" };
 
-export function filterRows(rows: readonly ValueRow[], filters: ExploreFilters): ValueRow[] {
+/** `themeSymbols`: the chosen theme's members (ignored when no theme is chosen). */
+export function filterRows(rows: readonly ValueRow[], filters: ExploreFilters, themeSymbols?: ReadonlySet<string> | null): ValueRow[] {
   const query = filters.query.trim().toLowerCase();
+  const theme = filters.theme ? (themeSymbols ?? new Set<string>()) : null;
   return rows.filter(
     (row) =>
       (!query || row.symbol.toLowerCase().includes(query) || row.name.toLowerCase().includes(query)) &&
+      (!theme || theme.has(row.symbol)) &&
       (!filters.sector || row.sector === filters.sector) &&
       (!filters.size || sizeOf(row) === filters.size) &&
       (!filters.kind || (filters.kind === "fin") === row.financial) &&

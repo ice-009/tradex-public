@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EARLY_BUY_DROP, earlyBuyLevel, entryPlan, nextResultsSeasons, planPortfolio, resultsSeason, trancheShares } from "./entryPlan";
+import { EARLY_BUY_DROP, earlyBuyLevel, entryPlan, nextResultsSeasons, orderList, planCsv, planPortfolio, resultsSeason, trancheShares } from "./entryPlan";
 
 const day = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 const iso = (key: number) => new Date(key).toISOString().slice(0, 10);
@@ -92,5 +92,39 @@ describe("planPortfolio", () => {
     expect(plan.unaffordable).toEqual(["B"]);
     expect(plan.spent).toEqual([20_000, 15_000, 15_000]);
     expect(plan.planned).toEqual([40_000, 30_000, 30_000]);
+  });
+});
+
+describe("orderList and planCsv", () => {
+  const asOf = Date.UTC(2026, 11, 2);
+  const tranches = entryPlan(asOf);
+  const prices: Record<string, number> = { TCS: 2522.3, MRF: 140000, HUHTAMAKI: 180 };
+  const plan = planPortfolio(
+    500_000,
+    [
+      { symbol: "TCS", weight: 0.5 },
+      { symbol: "MRF", weight: 0.2 },
+      { symbol: "HUHTAMAKI", weight: 0.3 },
+    ],
+    (symbol) => prices[symbol] ?? null,
+  );
+
+  it("lists only the orders that buy at least one share, with the total", () => {
+    const text = orderList(plan, tranches[0], "Tranche 1 (buy now)", asOf);
+    const lines = text.split("\n");
+    expect(lines[0]).toBe(`Tranche 1 (buy now): 2 orders, ₹${Math.round(plan.spent[0]).toLocaleString("en-IN")} at the 2026-12-02 closes`);
+    expect(lines).toContain(`BUY TCS ${plan.positions[0].shares[0]} @ ≈2,522.30 CNC`);
+    expect(lines.some((line) => line.includes("MRF"))).toBe(false); // ₹1,00,000 target < one share
+    expect(lines.at(-1)).toContain("recheck prices");
+  });
+
+  it("exports every holding with its tranche shares as CSV, quoting commas", () => {
+    const csv = planCsv(plan, tranches, (symbol) => ({ name: symbol === "TCS" ? "Tata Consultancy Services, Ltd" : symbol, bucket: "Core", sector: "Tech" }));
+    const lines = csv.trim().split("\n");
+    expect(lines[0]).toBe("symbol,name,bucket,sector,weight,target_inr,price,tranche_1_2026-12-02,tranche_2_2027-02-15,tranche_3_2027-05-31,total_shares,cost_inr");
+    expect(lines[1].startsWith('TCS,"Tata Consultancy Services, Ltd",Core,Tech,0.5000,250000,2522.30,')).toBe(true);
+    const tcs = plan.positions[0];
+    expect(lines[1].endsWith(`,${tcs.shares.reduce((a, b) => a + b, 0)},${Math.round(tcs.shares.reduce((a, b) => a + b, 0) * 2522.3)}`)).toBe(true);
+    expect(lines).toHaveLength(4);
   });
 });

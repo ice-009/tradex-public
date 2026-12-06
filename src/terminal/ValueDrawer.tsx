@@ -3,25 +3,50 @@
 import { useEffect, useRef } from "react";
 import type { ValueRow, ValueScreen } from "@/core/value/types";
 import { Sparkline } from "./ValueCharts";
+import { ValueHistory } from "./ValueHistory";
+import { ScoreCell } from "./ValueTable";
 import { Icons } from "./icons";
 import { openIdea } from "./ideaActions";
 import { addToWatchlist, useTerminal } from "./store";
+import { MAX_PINNED } from "./ValueCompare";
 import { FLAGS, LISTS, STRATEGIES, crore, dayLabel, isExcluding, num, pct, price } from "./valueModel";
 
-// A stock's side panel in the Value panel (issue #105): its year, its score
-// broken down, the numbers behind it, why each strategy picked it and what
-// each red flag means, which model portfolios hold it, and the way into the
-// rest of the terminal (the chart, the watchlist) and out (Screener, NSE).
-// Escape closes it; the panel returns focus to the row that opened it.
+// A stock's side panel in the Value panel (issue #105): why the screen likes
+// it and what to check, its year, its score broken down, the latest signals
+// and the numbers behind them, five years of statements (ValueHistory), its
+// peers, why each strategy picked it and what each red flag means, which
+// model portfolios hold it, and the way into the rest of the terminal (the
+// chart, the watchlist, Compare) and out (Screener, NSE). Escape closes it;
+// the panel returns focus to the row that opened it. Opened by arrow keys in
+// a table, it leaves the focus on the table.
 
-export function ValueDrawer({ row, screen, onClose }: { row: ValueRow; screen: ValueScreen; onClose: () => void }) {
+export function ValueDrawer({
+  row,
+  screen,
+  rows,
+  onClose,
+  onOpen,
+  autoFocus,
+  pinned,
+  onPin,
+}: {
+  row: ValueRow;
+  screen: ValueScreen;
+  rows: Map<string, ValueRow>;
+  onClose: () => void;
+  onOpen: (symbol: string) => void;
+  autoFocus: boolean;
+  pinned: string[];
+  onPin: (symbol: string) => void;
+}) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const inWatchlist = useTerminal((state) => state.watchlist.includes(row.symbol));
   const onChart = useTerminal((state) => state.cells[state.activeCell]?.symbol === row.symbol);
+  const isPinned = pinned.includes(row.symbol);
 
   useEffect(() => {
-    closeRef.current?.focus({ preventScroll: true });
-  }, [row.symbol]);
+    if (autoFocus) closeRef.current?.focus({ preventScroll: true });
+  }, [row.symbol, autoFocus]);
 
   const metric = (label: string, value: string, title?: string) => ({ label, value, title });
   const metrics = row.financial
@@ -65,16 +90,34 @@ export function ValueDrawer({ row, screen, onClose }: { row: ValueRow; screen: V
     ["Trend", row.scores.trend],
     ...(row.financial ? [] : ([["Growth", row.scores.growth]] as Array<[string, number | null]>)),
   ];
+  const signals = [
+    metric("Last quarter profit", pct(row.quarterProfitYoy ?? null, 0, true), "Latest quarter's net profit against the same quarter a year earlier"),
+    metric("Earnings acceleration", pct(row.earningsAcceleration ?? null, 0, true), "That growth minus the previous quarter's: positive = speeding up"),
+    metric("P/E ex one-offs", num(row.peClean ?? null), "P/E on TTM profit without unusual items (taxed at 25%)"),
+    metric("Shareholder yield", pct(row.shareholderYield ?? null, 1), "Dividends plus net buybacks over the last fiscal year ÷ market cap"),
+    metric("Delivery", row.deliveryPct === null || row.deliveryPct === undefined ? "–" : `${num(row.deliveryPct, 0)}%`, "Share of traded volume taken into demat, last 60 sessions"),
+    metric("Cheaper than peers", row.peerCheapness === null || row.peerCheapness === undefined ? "–" : `${Math.round(row.peerCheapness * 100)}%`, "EBIT/EV percentile within its industry: higher = cheaper than more of its peers"),
+  ].filter((m) => m.value !== "–");
+  const thesis = (row.thesis ?? []).filter((line) => line.trim());
+  const risks = (row.risks ?? []).filter((line) => line.trim());
+  const peers = (row.peers ?? []).filter((symbol) => symbol !== row.symbol).map((symbol) => rows.get(symbol) ?? symbol);
   const memberships = screen.profiles.map((profile) => ({ profile, holding: profile.holdings.find((h) => h.symbol === row.symbol) }));
   const bucketLabel = (id: string) => screen.buckets.find((b) => b.id === id)?.label ?? id;
 
   return (
     <aside className="tx-val-drawer" aria-label={`${row.symbol}: value profile`} data-testid="value-drawer">
       <div className="tx-val-dhead">
-        <div>
-          <div className="tx-val-dsym">{row.symbol}</div>
-          <div>{row.name}</div>
-          <div className="tx-dim">{[row.sector, row.industry].filter(Boolean).join(" · ")}</div>
+        <div className="tx-val-dtitle">
+          <div className="tx-val-dsym">
+            {row.symbol}
+            <span className="tx-val-dscore" title="Composite score, 0–1 (a rank within its group, not a forecast)">
+              {row.scores.total === null ? "–" : row.scores.total.toFixed(2)}
+            </span>
+          </div>
+          <div className="tx-val-ellipsis" title={row.name}>
+            {row.name}
+          </div>
+          <div className="tx-dim tx-val-ellipsis">{[row.sector, row.industry].filter(Boolean).join(" · ")}</div>
         </div>
         <button ref={closeRef} type="button" className="tx-icon-btn" onClick={onClose} aria-label="Close (Esc)" title="Close (Esc)">
           <Icons.x size={16} />
@@ -88,6 +131,15 @@ export function ValueDrawer({ row, screen, onClose }: { row: ValueRow; screen: V
         <button type="button" className="tx-btn" onClick={() => addToWatchlist(row.symbol)} disabled={inWatchlist} title="Add to the open watchlist">
           <Icons.star size={15} /> {inWatchlist ? "In watchlist" : "Add to watchlist"}
         </button>
+        <button
+          type="button"
+          className={`tx-btn ${isPinned ? "is-active" : ""}`}
+          aria-pressed={isPinned}
+          onClick={() => onPin(row.symbol)}
+          title={isPinned ? "Remove from Compare" : pinned.length >= MAX_PINNED ? `Pin to Compare (replaces ${pinned[0]}, the oldest of ${MAX_PINNED})` : "Pin to the Compare tab (up to 4)"}
+        >
+          <Icons.list size={15} /> {isPinned ? "Pinned" : "Compare"}
+        </button>
       </div>
 
       <div className="tx-val-chips">
@@ -98,6 +150,31 @@ export function ValueDrawer({ row, screen, onClose }: { row: ValueRow; screen: V
         ))}
         {!row.passes && <span className="tx-val-chip is-flag is-excluding">Fails the red-flag filter</span>}
       </div>
+
+      {(thesis.length > 0 || risks.length > 0) && (
+        <section className="tx-val-thesis">
+          {thesis.length > 0 && (
+            <>
+              <h4>Why the screen likes it</h4>
+              <ul className="is-thesis">
+                {thesis.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </>
+          )}
+          {risks.length > 0 && (
+            <>
+              <h4>Check before buying</h4>
+              <ul className="is-risks">
+                {risks.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </section>
+      )}
 
       <section>
         <h4>Last 12 months</h4>
@@ -119,6 +196,20 @@ export function ValueDrawer({ row, screen, onClose }: { row: ValueRow; screen: V
         </div>
       </section>
 
+      {signals.length > 0 && (
+        <section>
+          <h4>Latest signals</h4>
+          <dl className="tx-val-kv">
+            {signals.map((m) => (
+              <div key={m.label} title={m.title}>
+                <dt>{m.label}</dt>
+                <dd>{m.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
       <dl className="tx-val-kv">
         {metrics.map((m) => (
           <div key={m.label} title={m.title}>
@@ -131,6 +222,66 @@ export function ValueDrawer({ row, screen, onClose }: { row: ValueRow; screen: V
         Fiscal year to {dayLabel(row.fiscalYearEnd)}
         {row.ttmThrough !== null ? `; trailing 12 months to ${dayLabel(row.ttmThrough)}` : "; no quarterly results, so TTM is the last fiscal year"}.
       </p>
+
+      <ValueHistory symbol={row.symbol} />
+
+      {peers.length > 0 && (
+        <section>
+          <h4>
+            Peers <span className="tx-dim">same industry, largest first; select one to switch</span>
+          </h4>
+          <table className="tx-scr-table tx-val-table tx-val-peers" aria-label={`${row.symbol}'s peers`}>
+            <thead>
+              <tr>
+                <th className="is-left">Stock</th>
+                <th>P/E</th>
+                <th>{row.financial ? "ROE" : "ROCE"}</th>
+                <th>Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[row, ...peers].map((peer) =>
+                typeof peer === "string" ? (
+                  <tr key={peer} className="is-static">
+                    <td className="is-left">
+                      <b>{peer}</b>
+                    </td>
+                    <td colSpan={3} className="tx-dim">
+                      not scored
+                    </td>
+                  </tr>
+                ) : (
+                  <tr
+                    key={peer.symbol}
+                    data-symbol={peer.symbol}
+                    tabIndex={peer.symbol === row.symbol ? -1 : 0}
+                    className={peer.symbol === row.symbol ? "is-active is-static" : ""}
+                    onClick={() => peer.symbol !== row.symbol && onOpen(peer.symbol)}
+                    onKeyDown={(event) => {
+                      if ((event.key === "Enter" || event.key === " ") && peer.symbol !== row.symbol) {
+                        event.preventDefault();
+                        onOpen(peer.symbol);
+                      }
+                    }}
+                  >
+                    <td className="is-left">
+                      <span className="tx-val-name is-compact" title={peer.name}>
+                        <b>{peer.symbol}</b>
+                        <span>{peer.name}</span>
+                      </span>
+                    </td>
+                    <td>{num(peer.pe)}</td>
+                    <td>{pct(row.financial ? peer.roe3y : peer.roce3y)}</td>
+                    <td>
+                      <ScoreCell value={peer.scores.total} />
+                    </td>
+                  </tr>
+                ),
+              )}
+            </tbody>
+          </table>
+        </section>
+      )}
 
       {(row.strategies.length > 0 || row.flags.length > 0) && (
         <section>
