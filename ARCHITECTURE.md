@@ -80,6 +80,8 @@ Tradex fetches no market data itself. Everything — candles, quotes, live price
    /v1/lots/history, /v1/fo/ban/history,                                ├▶ providers/asOf.ts ─▶ screener, plan, backtests
    /v1/adjustments/batch, /v1/symbols/changes ▶ providers/referenceHistory.ts ┘   (the only door to reference data for them)
    /v1/universe/fno ──────────────────────────▶ providers/universe.ts (index lists are snapshots in data/universe)
+   /v1/fundamentals/latest, /v1/market/liquidity,
+   /v1/indices/valuations, /v1/corporate-actions ▶ services/valueScreen.ts ─▶ /api/value (the value screen)
    /v1/status ────────────────────────────────▶ providers/hub/index.ts ─▶ budget pacing, top bar, "Market data" panel
 ```
 
@@ -407,6 +409,16 @@ Further warnings flag one trade making most of the profit, most signals being sk
 
 The daily bars come from the hub's `/v1/candles/batch`; a symbol the hub doesn't hold yet is downloaded by the hub in the background, and the panel says so until it arrives.
 
+## Value screen (`src/core/value`, issue #105)
+
+A full-market, long-term shortlist — NSE companies cheap against their profits, cash flows, peers and their own history while still good businesses — with a model portfolio. [docs/value-screen.md](docs/value-screen.md) is the contract (the hub's endpoints, the engine's rules); `src/core/value/types.ts` holds the shapes the panel shows. The rules are a port of a Python research run (6 Dec 2026), checked against its output.
+
+- **Data** (`services/valueScreen.ts`, `GET /api/value`): the hub's liquidity list (`/v1/market/liquidity`; its `asOf` is the session), statements public by that day (`/v1/fundamentals/latest`, market-data-hub#65; each period has an `availableFrom`), 5 years of daily bars of the liquid companies with statements and NIFTY 500 — read as traded (`adjust=none`: the stored bhavcopies, nothing queued for the broker) in 40-symbol batches through `LongBars`, and adjusted here with the hub's split/bonus/demerger factors — demergers and mergers of the last ~20 months (`/v1/corporate-actions`, the `restructured` flag), index P/E history (`/v1/indices/valuations`) and the factor indices' closes. A hub without the fundamentals endpoints answers 404: the route says `unavailable`, with what to run.
+- **Engine** (pure, ~0.2 s for ~1,100 companies): `priceFactors` (returns, volatility, beta, distance from the high and the 200-day average, drawdown, residual momentum, on one session calendar), `metrics` (TTM, EV, normalised yields, ROCE, F-score, M-score, P/E vs its own fiscal year-ends), `scoring` (red flags; percentile composites for non-financials and financials apart), `strategies` (six published screens), `lists` (five shortlists), `portfolio` (five buckets chosen by rule — passes the flags, ≥ 2 strategies first, ≤ 2 per industry, no sector over 25% in any profile — three profiles, basket statistics), `indices` (index P/E percentiles, factor returns), and `screen` tying them together.
+- **Builds**: one per session day and per Time Machine day, in the background (the route answers `syncing` with progress); finished screens are kept in memory (4) and in `.cache/value/<day>.json` (bump `VALUE_ENGINE_VERSION` when the output changes); the live one is re-checked every 2 hours for a newer session.
+- **Time Machine**: `?asOf=` → statements with `availableFrom` ≤ the day, bars through its close, the liquidity list of that session. Prices stay adjusted to today and market caps use today's share count (equivalent for splits and bonuses, not for issues since).
+- **Checks**: `golden.test.ts` runs the engine on 10 real companies (`src/test/fixtures/valueGolden.json`: seed statements in the hub's shape, closes from the hub's bhavcopies) and matches the research run's metrics and price factors to 0.1%. On the full market (offline) the composite's rank correlation with the run's is 0.99 and its core list is identical; the differences are where the port fixes the run (see the PR for #105).
+
 ## Signal Lab (`src/core/lab`)
 
 The **Lab** tab in the bottom dock (and `npm run lab`) is a test bench for any signal: one number per stock per day. Every idea has to show an edge on Tradex's own data, net of costs and after counting how many variants were tried, before it reaches the score.
@@ -463,3 +475,31 @@ npm run lab -- --signal overnight-return --forward close-open --horizons 1 --fro
 ```
 
 Results so far: [lottery-max-volatility.md](docs/research/lottery-max-volatility.md) (#26) and [overnight-intraday.md](docs/research/overnight-intraday.md) (#28).
+
+## The Value panel (`src/terminal/Value*.tsx`, issue #105)
+
+The **Value** tab in the bottom dock is a long-term research screen, not a trading one: which NSE companies are cheap against their profits, cash flows, peers and own history while still being good businesses, and a model portfolio to buy them with. The engine and the hub contract are in [docs/value-screen.md](docs/value-screen.md).
+
+```
+ GET /api/value[?asOf] ─────────────── src/client/valueFeed.ts: useValueScreen (polls every 2 s while "syncing", re-reads after 30 min)
+ GET /api/value/company?symbol[&asOf] ─ src/client/valueFeed.ts: useValueCompany (kept per day and symbol for the session)
+        │
+        ▼
+ ValuePanel.tsx ── Overview (ValueOverview.tsx) · Plan (ValuePlan.tsx) · Shortlists / Explore / Market (ValueTabs.tsx, ValueTable.tsx)
+        │          · Map (ValueMap.tsx) · Themes (ValueThemes.tsx) · Compare (ValueCompare.tsx)
+        │          · stock side panel (ValueDrawer.tsx, statement history: ValueHistory.tsx)
+        │            charts: ValueCharts.tsx (SVG)   words, sorting, filters: valueModel.ts; derived views: valueInsights.ts (pure, tested)
+        ▼
+ src/core/value/entryPlan.ts: the three tranches (40% now, 30% after each of the next two results seasons), whole shares filled
+                              cumulatively; the tranche order list (clipboard) and the holdings CSV
+```
+
+- **Overview** (the opening tab): today's best ideas (passing, listed, strategy-backed, best composite first, one per industry; each led by its first thesis line), the market's temperature (Nifty 50, Nifty Bank and Smallcap 250 P/E percentiles of 10 years), how the screen narrows the market, each shortlist's leaders and the strongest themes.
+- **Plan**: capital and risk profile (kept in `uiPrefs` as `valueCapital` / `valueProfile`, apart from the trading capital), basket stats, an allocation mosaic (every holding, grouped by bucket), sector exposure against the 25% cap, the entry-plan timeline (each tranche's orders copy to the clipboard, or show in a box to copy by hand when the browser refuses), holdings with each tranche's shares (CSV download, as the Paper panel does) and the hindsight chart of today's picks against NIFTY 500. Its caption is written from the numbers (beat or lagged, fell harder or less) and always says it is not a backtest.
+- **Map**: value score against quality score for every scored company (bubble area = market cap; three validated hues for the large, mid & small and financials lists plus a recessive grey; hover or arrow keys for a company, click or Enter to open it), and each sector's medians as a shaded grid that leads to Explore. **Themes**: a card per investment theme (its NSE index's P/E percentile, median score and P/E, best three) that opens Explore filtered to it. **Compare**: up to four pinned stocks side by side, the best of each row marked.
+- **Results seasons** end on SEBI's LODR deadlines (45 days after a quarter, 60 after March); a season that ends within 3 weeks of the screen is skipped. The early-buy level is 8% under NIFTY 50's close on the screen day, read from the NIFTY daily chart (left out when the chart has no bar that day).
+- A stock's side panel shows why the screen likes it and what to check, its year, scores, latest signals, five years of statements (revenue, profit, free cash flow, ROCE, quarterly profit against a year earlier, point-in-time P/E against its median; its own loading, unavailable and error states) and its peers; it opens the stock on the active chart (`openIdea`), adds it to the open watchlist or pins it to Compare. Escape closes it and focus returns to its row; ↑/↓ in a table move it along.
+- Keyboard: the tabs follow the ARIA tabs pattern (←/→/Home/End); table rows take Enter/Space and ↑/↓/Home/End. Stock tables hide their least useful columns as the panel or an open drawer narrows them, so they don't scroll sideways.
+- Colours: the panel's series colours are tokens (`--val-s1`…`--val-s5`, `--val-bench`, `--val-other` in `value.css`, with light steps under `:root[data-theme="light"]`); everything else uses the terminal's tokens.
+- In the Time Machine the screen is the one for that day (`asOf` is added by `api.ts`); the panel says so in its header and status line.
+- States: loading, `syncing` (progress), `unavailable` (the hub has no fundamentals: update it and run `hub data fundamentals import`) and `error` (Retry).

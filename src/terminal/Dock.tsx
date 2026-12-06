@@ -103,6 +103,14 @@ export function BottomDock() {
       >
         Lab
       </button>
+      <button
+        type="button"
+        className={`tx-dock-tab ${open && view === "value" ? "is-active" : ""}`}
+        onClick={() => updateScreener(open && view === "value" ? { open: false, maximized: false } : { open: true, view: "value", maximized: true })}
+        title="Value: a full-market long-term shortlist of cheap, good businesses, with a model portfolio and an entry plan"
+      >
+        Value
+      </button>
       <span className="tx-dock-hint">
         <kbd>[</kbd>
         <kbd>]</kbd> previous / next idea
