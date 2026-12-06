@@ -29,6 +29,12 @@
 //    the money, and ivPercentile over the 365 days up to each day, as the hub
 //    computes it. TCS answers 503 not_ready, so the panel's message can be seen.
 //
+//  - The value screen's data (market-data-hub#65/#66 shapes): statements for a
+//    dozen large companies (/v1/fundamentals/latest, /v1/fundamentals),
+//    generated from each one's last close so the ratios are plausible, the
+//    liquidity list of those companies (/v1/market/liquidity), a few indices'
+//    P/E history (/v1/indices/valuations) and no corporate actions.
+//
 // Usage: node e2e/stub-hub.mjs  (STUB_HUB_PORT, default 8797; STUB_HUB_KEY, default "mdh_e2e")
 
 import { createServer } from "node:http";
@@ -430,6 +436,119 @@ const OPTIONS_SPAN = { knownFrom: iso(SESSIONS[0]), knownFromDay: SESSIONS[0], l
 const notReady = (res) => send(res, 503, { error: "No option summaries are stored yet: they come with the evening's F&O bhavcopy, and `hub data nse-history --only options` reads the archive.", code: "not_ready" });
 const dateParam = (value) => (value ? Date.parse(`${value}T00:00:00Z`) : NaN);
 
+
+// ------------------------------------------------------------------ value screen data (market-data-hub#65)
+
+/** The companies with statements: symbol → [sector, industry]. */
+const VALUE_COMPANIES = {
+  TCS: ["Technology", "Information Technology Services"],
+  INFY: ["Technology", "Information Technology Services"],
+  HCLTECH: ["Technology", "Information Technology Services"],
+  ITC: ["Consumer Defensive", "Tobacco"],
+  COALINDIA: ["Energy", "Thermal Coal"],
+  ONGC: ["Energy", "Oil & Gas Integrated"],
+  HEROMOTOCO: ["Consumer Cyclical", "Auto Manufacturers"],
+  TITAN: ["Consumer Cyclical", "Luxury Goods"],
+  LUPIN: ["Healthcare", "Drug Manufacturers - Specialty & Generic"],
+  SUNPHARMA: ["Healthcare", "Drug Manufacturers - Specialty & Generic"],
+  LT: ["Industrials", "Engineering & Construction"],
+  SBIN: ["Financial Services", "Banks - Regional"],
+  HDFCBANK: ["Financial Services", "Banks - Regional"],
+  AXISBANK: ["Financial Services", "Banks - Regional"],
+};
+const VALUATION_NAMES = ["Nifty 50", "Nifty Next 50", "Nifty Bank", "Nifty IT"];
+const CRORE = 1e7;
+const fundamentalsCache = new Map();
+
+/** Fiscal years to March 2026 and quarters to Sep 2026, scaled to the stock's last close: P/E 8–35, ROE 12–30%. */
+function fundamentalsOf(symbol) {
+  if (fundamentalsCache.has(symbol)) return fundamentalsCache.get(symbol);
+  const rand = random(hash(`${symbol}:fundamentals`));
+  const [sector, industry] = VALUE_COMPANIES[symbol];
+  const bank = sector === "Financial Services";
+  const price = daily(symbol).at(-1).c;
+  const shares = Math.round(((3e12 + rand() * 6e12) / price) / 1000) * 1000;
+  const profit = (price * shares) / (8 + rand() * 27);
+  const growth = 0.02 + rand() * 0.15;
+  const roe = 0.12 + rand() * 0.18;
+  const margin = bank ? 0.2 : 0.08 + rand() * 0.15;
+  const fy = (k) => {
+    const ni = profit / (1 + growth) ** (k + 0.5);
+    const revenue = ni / margin;
+    const equity = ni / roe;
+    const assets = equity * (bank ? 10 : 1.6);
+    const ebit = ni * (bank ? 1.3 : 1.4);
+    const ocf = ni * (0.9 + rand() * 0.4);
+    const capex = -ni * (0.2 + rand() * 0.2);
+    const r = (value) => Math.round(value);
+    return {
+      revenue: r(revenue), grossProfit: bank ? null : r(revenue * 0.45), ebit: bank ? null : r(ebit), operatingIncome: r(ebit), unusualItems: 0,
+      pretaxIncome: r(ni * 1.33), taxProvision: r(ni * 0.33), netIncome: r(ni), interestExpense: r(bank ? ni * 3 : ebit / (5 + rand() * 25)),
+      sga: r(revenue * 0.1), depreciation: r(revenue * 0.03), dilutedEps: Math.round((ni / shares) * 100) / 100,
+      totalAssets: r(assets), currentAssets: bank ? null : r(assets * 0.4), currentLiabilities: bank ? null : r(assets * 0.2), equity: r(equity),
+      totalDebt: r(equity * (bank ? 1.5 : rand() * 0.6)), longTermDebt: r(equity * 0.2), cash: r(equity * 0.1), receivables: bank ? null : r(revenue * 0.12),
+      netPpe: r(assets * (bank ? 0.02 : 0.3)), sharesOutstanding: shares,
+      operatingCashFlow: r(ocf), capex: r(capex), freeCashFlow: r(ocf + capex), dividendsPaid: r(-ni * (0.2 + rand() * 0.4)),
+    };
+  };
+  const annual = [0, 1, 2, 3, 4].map((k) => {
+    const end = Date.UTC(2026 - k, 2, 31);
+    return { end, availableFrom: end + 60 * DAY, estimated: true, values: fy(k) };
+  });
+  const quarterEnds = [Date.UTC(2026, 8, 30), Date.UTC(2026, 5, 30), Date.UTC(2026, 2, 31), Date.UTC(2025, 11, 31), Date.UTC(2025, 8, 30), Date.UTC(2025, 5, 30), Date.UTC(2025, 2, 31), Date.UTC(2024, 11, 31)];
+  const quarterly = quarterEnds.map((end, i) => {
+    const values = Object.fromEntries(Object.entries(fy(Math.floor(i / 4) - 0.5)).map(([name, value]) => [name, value === null || name === "sharesOutstanding" || name === "dilutedEps" ? value : Math.round(value / 4)]));
+    // The quarter that ends the fiscal year (March) is due with the annual results: 60 days, not 45.
+    return { end, availableFrom: end + (new Date(end).getUTCMonth() === 2 ? 60 : 45) * DAY, estimated: true, values };
+  });
+  const company = {
+    symbol, name: `${symbol} Ltd`, sector, industry, currency: "INR", reportedIn: "INR", fetchedAt: iso(LAST_SESSION),
+    quote: { marketCap: Math.round(price * shares), trailingDividendYield: Math.round((0.005 + rand() * 0.04) * 10000) / 10000, sharesOutstanding: shares },
+    annual, quarterly,
+  };
+  fundamentalsCache.set(symbol, company);
+  return company;
+}
+
+/** A company as /v1/fundamentals(/latest) answers on `asOf`: periods public by then, newest first; `estimated` only on the per-symbol endpoint. */
+function companyAsOf(symbol, asOf, latest) {
+  const company = fundamentalsOf(symbol);
+  const periods = (list, max) => list.filter((period) => period.availableFrom <= asOf).slice(0, latest ? max : undefined).map((period) => ({ end: iso(period.end), availableFrom: iso(period.availableFrom), ...(latest ? {} : { estimated: true }), values: period.values }));
+  return { ...company, annual: periods(company.annual, 5), quarterly: periods(company.quarterly, 8) };
+}
+
+/** The asked day (YYYY-MM-DD, default the last session) as a day key, never after the last session. */
+const valueDay = (raw) => Math.min(LAST_SESSION, raw ? Date.parse(`${raw}T00:00:00Z`) : LAST_SESSION);
+
+function liquidity(asOf, minCr) {
+  const session = SESSIONS.filter((t) => t <= asOf).at(-1);
+  const rows = Object.keys(VALUE_COMPANIES).flatMap((symbol) => {
+    const bars = daily(symbol).filter((bar) => bar.t <= session);
+    const last = bars.at(-1);
+    const traded = bars.slice(-60).map((bar) => (bar.c * bar.v) / CRORE).sort((a, b) => a - b);
+    const turnoverCr = Math.round(((traded[(traded.length - 1) >> 1] + traded[traded.length >> 1]) / 2) * 100) / 100;
+    return turnoverCr >= minCr ? [{ symbol, series: "EQ", close: last.c, turnoverCr, sessions: bars.length, delivPct: last.dp }] : [];
+  });
+  return { asOf: iso(session), rows: rows.sort((a, b) => b.turnoverCr - a.turnoverCr || (a.symbol < b.symbol ? -1 : 1)) };
+}
+
+/** Daily P/E (a slow seeded walk), P/B and dividend yield of an index on every session. */
+function valuationSeries(name, from, to) {
+  const rand = random(hash(`${name}:valuation`));
+  let pe = 18 + rand() * 6;
+  const days = [];
+  const out = { days, pe: [], pb: [], dy: [] };
+  for (const t of SESSIONS) {
+    pe = Math.min(32, Math.max(12, pe * (1 + (rand() - 0.5) * 0.02)));
+    if (t < from || t > to) continue;
+    days.push(iso(t));
+    out.pe.push(Math.round(pe * 100) / 100);
+    out.pb.push(Math.round(pe * 0.16 * 100) / 100);
+    out.dy.push(Math.round((30 / pe) * 100) / 100);
+  }
+  return out;
+}
+
 // ------------------------------------------------------------------ server
 
 function send(res, status, body, headers = {}) {
@@ -569,6 +688,32 @@ const routes = {
       .filter((row) => !kind || row.kind === kind);
     send(res, 200, { date: iso(day), day, count: rows.length, rows });
   },
+
+  "/v1/fundamentals/latest": (url, res) => {
+    const asOf = valueDay(url.searchParams.get("asOf"));
+    const asked = symbolsParam(url);
+    const symbols = asked.length ? asked.filter((symbol) => VALUE_COMPANIES[symbol]) : Object.keys(VALUE_COMPANIES);
+    send(res, 200, { asOf: iso(asOf), companies: symbols.map((symbol) => companyAsOf(symbol, asOf, true)) });
+  },
+
+  "/v1/fundamentals": (url, res) => {
+    const asOf = valueDay(url.searchParams.get("asOf"));
+    const asked = symbolsParam(url);
+    if (!asked.length) return send(res, 400, { error: "symbols is required (comma-separated NSE tickers); /v1/fundamentals/latest lists every company.", code: "bad_request" });
+    send(res, 200, { asOf: iso(asOf), companies: asked.filter((symbol) => VALUE_COMPANIES[symbol]).map((symbol) => companyAsOf(symbol, asOf, false)), missing: asked.filter((symbol) => !VALUE_COMPANIES[symbol]) });
+  },
+
+  "/v1/market/liquidity": (url, res) => send(res, 200, liquidity(valueDay(url.searchParams.get("asOf")), Number(url.searchParams.get("minCr") || 0))),
+
+  "/v1/indices/valuations": (url, res) => {
+    const names = (url.searchParams.get("names") ?? "").split(",").map((name) => name.trim()).filter(Boolean);
+    const from = url.searchParams.get("from") ? Date.parse(`${url.searchParams.get("from")}T00:00:00Z`) : 0;
+    const to = valueDay(url.searchParams.get("to"));
+    const wanted = names.length ? names.filter((name) => VALUATION_NAMES.includes(name)) : VALUATION_NAMES;
+    send(res, 200, { series: Object.fromEntries(wanted.map((name) => [name, valuationSeries(name, from, to)])) });
+  },
+
+  "/v1/corporate-actions": (url, res) => send(res, 200, { from: url.searchParams.get("from"), to: url.searchParams.get("to"), asOf: iso(LAST_SESSION), actions: [] }),
 
   "/v1/fo/contracts": (url, res) => {
     const symbol = (url.searchParams.get("symbol") ?? "").toUpperCase();
