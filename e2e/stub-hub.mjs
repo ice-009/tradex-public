@@ -33,7 +33,9 @@
 //    dozen large companies (/v1/fundamentals/latest, /v1/fundamentals),
 //    generated from each one's last close so the ratios are plausible, the
 //    liquidity list of those companies (/v1/market/liquidity), a few indices'
-//    P/E history (/v1/indices/valuations) and no corporate actions.
+//    P/E history (/v1/indices/valuations: the Market tab's and two theme
+//    indices) and no corporate actions. Cash flows carry `buybacks` (the
+//    hub's Repurchase Of Capital Stock row).
 //
 // Usage: node e2e/stub-hub.mjs  (STUB_HUB_PORT, default 8797; STUB_HUB_KEY, default "mdh_e2e")
 
@@ -456,7 +458,8 @@ const VALUE_COMPANIES = {
   HDFCBANK: ["Financial Services", "Banks - Regional"],
   AXISBANK: ["Financial Services", "Banks - Regional"],
 };
-const VALUATION_NAMES = ["Nifty 50", "Nifty Next 50", "Nifty Bank", "Nifty IT"];
+/** Market-tab indices, plus two theme indices (the value screen prices its themes by them). */
+const VALUATION_NAMES = ["Nifty 50", "Nifty Next 50", "Nifty Bank", "Nifty IT", "Nifty India Digital", "Nifty Healthcare Index"];
 const CRORE = 1e7;
 const fundamentalsCache = new Map();
 
@@ -488,7 +491,7 @@ function fundamentalsOf(symbol) {
       totalAssets: r(assets), currentAssets: bank ? null : r(assets * 0.4), currentLiabilities: bank ? null : r(assets * 0.2), equity: r(equity),
       totalDebt: r(equity * (bank ? 1.5 : rand() * 0.6)), longTermDebt: r(equity * 0.2), cash: r(equity * 0.1), receivables: bank ? null : r(revenue * 0.12),
       netPpe: r(assets * (bank ? 0.02 : 0.3)), sharesOutstanding: shares,
-      operatingCashFlow: r(ocf), capex: r(capex), freeCashFlow: r(ocf + capex), dividendsPaid: r(-ni * (0.2 + rand() * 0.4)),
+      operatingCashFlow: r(ocf), capex: r(capex), freeCashFlow: r(ocf + capex), dividendsPaid: r(-ni * (0.2 + rand() * 0.4)), buybacks: bank ? 0 : r(-ni * rand() * 0.1),
     };
   };
   const annual = [0, 1, 2, 3, 4].map((k) => {

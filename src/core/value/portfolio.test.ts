@@ -35,6 +35,15 @@ describe("value shortlists", () => {
   });
 });
 
+describe("value shortlists and the stand-ins for reading the news", () => {
+  it("keeps one-off profits and unexplained drops off every list", () => {
+    const rows = [row("CORE"), row("ONEOFF", { flags: ["one_off_profit"] }), row("DROP", { flags: ["unexplained_drop"] }), row("THIN", { flags: ["thin_data"] }), row("BANK", { financial: true, strategies: [], flags: ["one_off_profit"] })];
+    const lists = buildLists(rows);
+    expect(lists.core.sort()).toEqual(["CORE", "THIN"]);
+    expect(lists.fin).toEqual([]);
+  });
+});
+
 describe("value shortlist caps", () => {
   it("caps a list for display, not the pool the portfolio draws from", () => {
     const rows = Array.from({ length: 25 }, (_, i) => row(`S${i}`, { marketCap: 5_000, turnover: 5, scores: total(i / 100) }));
@@ -58,6 +67,18 @@ describe("value model portfolio", () => {
     const chosen = chooseHoldings(rows, lists({ core: ["A", "B", "C", "D", "E"], hist: ["B", "D"] }));
     expect(chosen.core).toEqual(["B", "C", "D"]);
     expect(chosen.hist).toEqual([]);
+  });
+
+  it("doesn't buy one-off profits, unexplained drops or thin data, and breaks near-ties by peer cheapness then delivery", () => {
+    const at = (total: number, extra: Partial<ValueRow> = {}) => ({ scores: { value: 0.5, quality: 0.5, trend: 0.5, growth: 0.5, total }, ...extra });
+    const rows = [
+      row("BEST", at(0.9, { flags: ["thin_data"], industry: "A" })),
+      row("NEARA", at(0.801, { peerCheapness: 0.4, deliveryPct: 0.9, industry: "B" })),
+      row("NEARB", at(0.809, { peerCheapness: 0.9, deliveryPct: 0.3, industry: "C" })),
+      row("NEARC", at(0.805, { peerCheapness: 0.9, deliveryPct: 0.6, industry: "D" })),
+    ];
+    const chosen = chooseHoldings(rows, { core: ["BEST", "NEARA", "NEARB", "NEARC"], hist: [], fin: [], small: [], cyclical: [] });
+    expect(chosen.core).toEqual(["NEARC", "NEARB", "NEARA"]);
   });
 
   it("keeps every sector at 25% or less in every profile", () => {

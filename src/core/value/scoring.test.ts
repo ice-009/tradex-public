@@ -39,6 +39,20 @@ describe("value red flags", () => {
     expect(flagCandidates([candidate("X")], null)).toEqual([[]]);
     expect(flagCandidates([candidate("BANK", { financial: true, debtEquity: 8, fscore: 2 })], null)).toEqual([[]]);
   });
+
+  it("warns of one-off profits, unexplained drops and thin history, without excluding", () => {
+    const group = [
+      candidate("ONEOFF", { unusualShare: 0.35 }),
+      candidate("SMALLONEOFF", { unusualShare: 0.3 }),
+      candidate("DROP", {}, { ret1y: -0.45, residualMomentum: -2.5 }),
+      candidate("EXPLAINED", {}, { ret1y: -0.45, residualMomentum: -1 }),
+      candidate("THIN", { incomeYears: 2 }),
+      candidate("BANKONEOFF", { financial: true, unusualShare: 0.5 }),
+    ];
+    const flags = flagCandidates(group, null);
+    expect(flags).toEqual([["one_off_profit"], [], ["unexplained_drop"], [], ["thin_data"], ["one_off_profit"]]);
+    expect(flags.every(passesFlags)).toBe(true);
+  });
 });
 
 describe("value composite", () => {
@@ -68,6 +82,18 @@ describe("value composite", () => {
     // Missing P/E history counts as the middle.
     const noHistory = scoreNonFinancials([candidate("A", { peVsHistory: NaN }), candidate("B", { peVsHistory: NaN })]);
     expect(noHistory.value[0]).toBeCloseTo(0.85 * 0.75 + 0.15 * 0.5, 12);
+  });
+
+  it("values earnings ex one-offs, and counts the earnings surprise in growth", () => {
+    // Same headline profit; ONEOFF's is mostly an asset-sale gain.
+    const group = [candidate("CLEAN", { netIncomeTtm: 3_000e7, netIncomeClean: 3_000e7 }), candidate("ONEOFF", { netIncomeTtm: 3_000e7, netIncomeClean: 1_000e7 })];
+    const s = scoreNonFinancials(group);
+    expect(s.value[0]).toBeGreaterThan(s.value[1]);
+    const growth = scoreNonFinancials([candidate("BEAT", { earningsSurprise: 0.01 }), candidate("MISS", { earningsSurprise: -0.01 })]).growth;
+    expect(growth[0]).toBeGreaterThan(growth[1]);
+    // Missing surprise: growth is the other two inputs alone.
+    const missing = scoreNonFinancials([candidate("A", { earningsSurprise: NaN, revenueCagr: 0.2 }), candidate("B", { earningsSurprise: NaN })]).growth;
+    expect(missing[0]).toBeCloseTo((1 + 0.75) / 2, 12);
   });
 
   it("scores financials on P/B per ROE, P/E, ROE and growth, with no growth score", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CompanyStatements, StatementPeriod, StatementValues } from "./inputs";
-import { closeOn, companyMetrics, statementsAsOf, ttm } from "./metrics";
+import { closeOn, companyMetrics, quarterlyMomentum, statementsAsOf, ttm } from "./metrics";
 
 // Statement metrics on a hand-built company whose numbers are easy to check.
 
@@ -146,5 +146,46 @@ describe("value metrics", () => {
   it("finds the last close on or before a day", () => {
     expect(closeOn(closes, d("2024-06-01"))).toBe(1000);
     expect(closeOn(closes, d("2020-01-01"))).toBeNaN();
+  });
+
+  it("cleans TTM profit of unusual items after 25% tax, and measures their share of pre-tax profit", () => {
+    const base = company();
+    const gains = { ...base, quarterly: base.quarterly.map((p, i) => ({ ...p, values: { ...p.values, pretaxIncome: 40 * CR, unusualItems: i === 0 ? 40 * CR : undefined } })) };
+    const m = companyMetrics(gains, AS_OF, closes, 1000)!;
+    // TTM profit 110 cr, of which 40 × 0.75 = 30 cr is a one-off gain after tax.
+    expect(m.netIncomeClean).toBe(80 * CR);
+    expect(m.peClean).toBeCloseTo(1000 / 80, 10);
+    expect(m.pe).toBeCloseTo(1000 / 110, 10);
+    expect(m.unusualShare).toBeCloseTo(40 / 160, 10);
+    // Without 4 quarters: the last fiscal year's unusual items (none) and pre-tax profit (not given).
+    const annual = companyMetrics({ ...base, quarterly: [] }, AS_OF, closes, 1000)!;
+    expect(annual.peClean).toBeCloseTo(annual.pe, 10);
+    expect(annual.unusualShare).toBeNaN();
+  });
+
+  it("measures quarterly profit growth against the same quarter a year earlier, and its acceleration", () => {
+    const q = (end: string, ni: number | undefined) => quarter(end, { netIncome: ni === undefined ? undefined : ni * CR });
+    const m = quarterlyMomentum([q("2026-09-30", 30), q("2026-06-30", 24), q("2026-03-31", 20), q("2025-12-31", 20), q("2025-09-30", 20), q("2025-06-30", 20)]);
+    expect(m.yoy).toBeCloseTo(0.5, 10);
+    expect(m.acceleration).toBeCloseTo(0.5 - 0.2, 10);
+    expect(m.change).toBe(10 * CR);
+    // Clipped to ±1; no year-ago quarter → NaN; a loss a year ago gives a change but no growth rate.
+    expect(quarterlyMomentum([q("2026-09-30", 100), q("2026-06-30", 10), q("2025-09-30", 10), q("2025-06-30", 10)]).acceleration).toBe(1);
+    expect(quarterlyMomentum([q("2026-09-30", 30), q("2026-06-30", 24)]).yoy).toBeNaN();
+    const turnaround = quarterlyMomentum([q("2026-09-30", 5), q("2025-09-30", -5)]);
+    expect(turnaround.yoy).toBeNaN();
+    expect(turnaround.change).toBe(10 * CR);
+    expect(turnaround.acceleration).toBeNaN();
+  });
+
+  it("counts dividends and buybacks in the shareholder yield, and the years of history", () => {
+    const base = company();
+    const m = companyMetrics(base, AS_OF, closes, 1000)!;
+    expect(m.shareholderYield).toBeCloseTo(20 / 1000, 10);
+    expect(m.earningsSurprise).toBeNaN();
+    expect(m.incomeYears).toBe(4);
+    expect(m.roceYears).toBe(4);
+    const buyback = { ...base, annual: base.annual.map((p, i) => (i === 0 ? { ...p, values: { ...p.values, buybacks: -30 * CR } } : p)) };
+    expect(companyMetrics(buyback, AS_OF, closes, 1000)!.shareholderYield).toBeCloseTo(50 / 1000, 10);
   });
 });
