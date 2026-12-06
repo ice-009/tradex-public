@@ -95,6 +95,13 @@ export const dayLabel = (key: number, year = true) =>
 /** Day key → "Feb 2027". */
 export const monthLabel = (key: number) => new Date(key).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
 
+/** 1 → "1st", 13 → "13th", 22 → "22nd". */
+export function ordinal(n: number): string {
+  const r = Math.round(n);
+  const teen = r % 100 >= 11 && r % 100 <= 13;
+  return `${r}${teen ? "th" : ["th", "st", "nd", "rd"][r % 10] ?? "th"}`;
+}
+
 /** "is-up" / "is-down" for a signed value. */
 export const tone = (value: number | null | undefined) => (!finite(value) || value === 0 ? "" : value > 0 ? "is-up" : "is-down");
 

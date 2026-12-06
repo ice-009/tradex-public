@@ -463,3 +463,23 @@ npm run lab -- --signal overnight-return --forward close-open --horizons 1 --fro
 ```
 
 Results so far: [lottery-max-volatility.md](docs/research/lottery-max-volatility.md) (#26) and [overnight-intraday.md](docs/research/overnight-intraday.md) (#28).
+
+## The Value panel (`src/terminal/Value*.tsx`, issue #105)
+
+The **Value** tab in the bottom dock is a long-term research screen, not a trading one: which NSE companies are cheap against their profits, cash flows, peers and own history while still being good businesses, and a model portfolio to buy them with. The engine and the hub contract are in [docs/value-screen.md](docs/value-screen.md).
+
+```
+ GET /api/value[?asOf] ── src/client/valueFeed.ts (polls every 2 s while "syncing", re-reads after 30 min)
+        │
+        ▼
+ ValuePanel.tsx ── Plan (ValuePlan.tsx) · Shortlists / Explore / Market (ValueTabs.tsx, ValueTable.tsx) · stock side panel (ValueDrawer.tsx)
+        │            charts: ValueCharts.tsx (SVG)   words, sorting, filters: valueModel.ts (pure, tested)
+        ▼
+ src/core/value/entryPlan.ts: the three tranches (40% now, 30% after each of the next two results seasons), whole shares filled cumulatively
+```
+
+- **Plan**: capital and risk profile (kept in `uiPrefs` as `valueCapital` / `valueProfile`, apart from the trading capital), basket stats, allocation by bucket, sector exposure against the 25% cap, holdings with each tranche's shares, the entry plan and the hindsight chart of today's picks against NIFTY 500. Its caption is written from the numbers and always says it is not a backtest.
+- **Results seasons** end on SEBI's LODR deadlines (45 days after a quarter, 60 after March); a season that ends within 3 weeks of the screen is skipped. The early-buy level is 8% under NIFTY 50's close on the screen day, read from the NIFTY daily chart (left out when the chart has no bar that day).
+- A stock's side panel opens it on the active chart (`openIdea`) and adds it to the open watchlist; Escape closes it and focus returns to its row.
+- In the Time Machine the screen is the one for that day (`asOf` is added by `api.ts`); the panel says so in its status line.
+- States: loading, `syncing` (progress), `unavailable` (the hub has no fundamentals: update it and run `hub data fundamentals import`) and `error` (Retry).

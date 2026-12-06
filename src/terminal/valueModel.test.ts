@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ValueRow, ValueScreen } from "@/core/value/types";
 import fixture from "@/test/fixtures/valueScreen.json";
-import { DEFAULT_FILTERS, crore, filterRows, hindsightCaption, nextSort, pct, sectorExposure, sortRows, sizeOf } from "./valueModel";
+import { DEFAULT_FILTERS, crore, filterRows, hindsightCaption, nextSort, ordinal, pct, sectorExposure, sortRows, sizeOf } from "./valueModel";
 
 const screen = fixture as unknown as ValueScreen;
 const rows = screen.rows;
@@ -14,6 +14,10 @@ describe("formatting", () => {
     expect(pct(0.05, 0, true)).toBe("+5%");
     expect(pct(-0.001)).toBe("0%");
     expect(pct(null)).toBe("–");
+  });
+
+  it("writes ordinals", () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 89, 101].map(ordinal)).toEqual(["1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "89th", "101st"]);
   });
 
   it("writes crore in lakh crore above 1,00,000", () => {

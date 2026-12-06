@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest";
 //  - on the server, the hub client is the only code that calls fetch().
 
 const SRC = path.resolve(__dirname);
-/** Research citations shown as links in the screen descriptions; never fetched. */
-const CITATIONS = new Set(["core/screener/screens.ts"]);
+/** Links shown to the user, never fetched: research citations in the screen descriptions, and the Value panel's "NSE quote" link (#105). */
+const CITATIONS = new Set(["core/screener/screens.ts", "terminal/ValueDrawer.tsx"]);
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {

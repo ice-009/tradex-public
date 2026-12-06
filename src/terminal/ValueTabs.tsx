@@ -15,6 +15,7 @@ import {
   dayLabel,
   filterRows,
   num,
+  ordinal,
   pct,
   sectorsOf,
   sortRows,
@@ -288,12 +289,12 @@ export function ValueMarket({ screen }: { screen: ValueScreen }) {
           <ul className="tx-val-rules">
             {cheap.length > 0 && (
               <li>
-                <b>Cheap against their own decade:</b> {cheap.map((i) => `${i.name} (${num(i.pe)}×, ${Math.round(i.percentile)}th percentile)`).join(", ")}.
+                <b>Cheap against their own decade:</b> {cheap.map((i) => `${i.name} (${num(i.pe)}×, ${ordinal(i.percentile)} percentile)`).join(", ")}.
               </li>
             )}
             {dear.length > 0 && (
               <li>
-                <b>Dear against their own decade:</b> {dear.map((i) => `${i.name} (${num(i.pe)}×, ${Math.round(i.percentile)}th)`).join(", ")}.
+                <b>Dear against their own decade:</b> {dear.map((i) => `${i.name} (${num(i.pe)}×, ${ordinal(i.percentile)})`).join(", ")}.
               </li>
             )}
             {bench && best && (

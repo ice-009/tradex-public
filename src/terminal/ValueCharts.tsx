@@ -197,6 +197,12 @@ export interface BarDatum {
 
 const ROW_H = 24;
 
+/** Shorten a row name to fit `width` px at ~6.6 px a character (the tooltip has it in full). */
+const fitName = (name: string, width: number) => {
+  const max = Math.max(6, Math.floor(width / 6.6));
+  return name.length <= max ? name : `${name.slice(0, max - 1).trimEnd()}…`;
+};
+
 /** Horizontal bars, one per row, from a zero line (negative values go left). */
 export function BarChart({ data, min, max, ticks, format, ariaLabel }: { data: BarDatum[]; min: number; max: number; ticks: number[]; format: (v: number) => string; ariaLabel: string }) {
   const [ref, width] = useWidth<HTMLDivElement>();
@@ -237,7 +243,7 @@ export function BarChart({ data, min, max, ticks, format, ariaLabel }: { data: B
               >
                 <rect className="tx-val-hit" x={0} y={top - 2} width={width} height={ROW_H} />
                 <text className="tx-val-barname" x={labelW - 8} y={top + 12} textAnchor="end">
-                  {d.name}
+                  {fitName(d.name, labelW - 12)}
                 </text>
                 <rect className={`tx-val-bar ${d.bench ? "is-bench" : "is-s1"}`} x={left} y={top + 3} width={barW} height={12} rx={2} />
                 <text className="tx-val-barvalue" x={Math.max(end, zero) + 6} y={top + 12}>
