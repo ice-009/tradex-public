@@ -255,8 +255,13 @@ export function hindsightCaption(stats: ValueBasketStats): string {
       `${harder ? "fell harder" : softer ? "fell less" : "fell about as far"} in their worst stretch (${pct(stats.maxDrawdown3y, 0)} vs ${pct(stats.benchMaxDrawdown3y, 0)})`,
     );
   }
-  const what = parts.length ? `Today's picks ${parts.join(" and ")}. ` : "";
   const lagged = stats.ret3y !== null && stats.benchRet3y !== null && stats.ret3y < stats.benchRet3y;
+  const beat = stats.ret3y !== null && stats.benchRet3y !== null && stats.ret3y > stats.benchRet3y;
+  const harder = stats.maxDrawdown3y !== null && stats.benchMaxDrawdown3y !== null && stats.maxDrawdown3y < stats.benchMaxDrawdown3y - 0.005;
+  const softer = stats.maxDrawdown3y !== null && stats.benchMaxDrawdown3y !== null && stats.maxDrawdown3y > stats.benchMaxDrawdown3y + 0.005;
+  // "but" when the two halves pull apart (beat but fell harder; lagged but fell less).
+  const joint = (beat && harder) || (lagged && softer) ? " but " : " and ";
+  const what = parts.length ? `Today's picks ${parts.join(joint)}. ` : "";
   return (
     `${what}These are today's picks run back in time, so this is not a backtest of the method: it shows how the stocks move together.` +
     (lagged ? " Lagging the market is partly why they are cheap now; expect deeper falls than the index when foreign investors sell." : "")

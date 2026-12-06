@@ -1,107 +1,122 @@
 {
- "symbol": "HUHTAMAKI",
+ "symbol": "HEROMOTOCO",
  "annual": [
   {
-   "end": 1672444800000,
-   "availableFrom": 1677628800000,
+   "end": 1648684800000,
+   "availableFrom": 1653868800000,
    "estimated": true,
-   "revenue": 2916.5,
-   "ebit": 87.83,
-   "netIncome": 49.64,
-   "operatingCashFlow": 132.65,
-   "freeCashFlow": 36.16,
-   "equity": 756.96,
-   "totalDebt": 409.75,
-   "roce": 0.0868,
-   "roe": 0.0656,
-   "dividendsPaid": 7.76
+   "revenue": null,
+   "ebit": null,
+   "netIncome": null,
+   "operatingCashFlow": null,
+   "freeCashFlow": null,
+   "equity": null,
+   "totalDebt": null,
+   "roce": null,
+   "roe": null,
+   "dividendsPaid": null
   },
   {
-   "end": 1703980800000,
-   "availableFrom": 1709164800000,
+   "end": 1680220800000,
+   "availableFrom": 1685404800000,
    "estimated": true,
-   "revenue": 2481.32,
-   "ebit": 530.34,
-   "netIncome": 122.86,
-   "operatingCashFlow": 273.58,
-   "freeCashFlow": 178.66,
-   "equity": 1150.46,
-   "totalDebt": 254.57,
-   "roce": 0.3746,
-   "roe": 0.1068,
-   "dividendsPaid": 15.18
+   "revenue": 33737.72,
+   "ebit": 3968.49,
+   "netIncome": 2809.96,
+   "operatingCashFlow": 2613.84,
+   "freeCashFlow": 2009.59,
+   "equity": 16655.57,
+   "totalDebt": 567.54,
+   "roce": 0.2216,
+   "roe": 0.1687,
+   "dividendsPaid": 1998.33
   },
   {
-   "end": 1735603200000,
-   "availableFrom": 1740787200000,
+   "end": 1711843200000,
+   "availableFrom": 1717027200000,
    "estimated": true,
-   "revenue": 2450.53,
-   "ebit": 134.38,
-   "netIncome": 87.97,
-   "operatingCashFlow": 142.34,
-   "freeCashFlow": 75.94,
-   "equity": 1193.55,
-   "totalDebt": 148.66,
-   "roce": 0.0988,
-   "roe": 0.0737,
-   "dividendsPaid": 37.77
+   "revenue": 37599.03,
+   "ebit": 5166.57,
+   "netIncome": 3744.83,
+   "operatingCashFlow": 4923.07,
+   "freeCashFlow": 4135.18,
+   "equity": 17698.92,
+   "totalDebt": 606.41,
+   "roce": 0.2704,
+   "roe": 0.2116,
+   "dividendsPaid": 2702.09
   },
   {
-   "end": 1767139200000,
-   "availableFrom": 1772323200000,
+   "end": 1743379200000,
+   "availableFrom": 1748563200000,
    "estimated": true,
-   "revenue": 2389.04,
-   "ebit": 174.83,
-   "netIncome": 118.16,
-   "operatingCashFlow": 237.81,
-   "freeCashFlow": 182.32,
-   "equity": 1293.53,
-   "totalDebt": 144.07,
-   "roce": 0.12,
-   "roe": 0.0913,
-   "dividendsPaid": 15.13
+   "revenue": 40712.48,
+   "ebit": 6004.21,
+   "netIncome": 4378.48,
+   "operatingCashFlow": 4297.39,
+   "freeCashFlow": 3440.96,
+   "equity": 19272.04,
+   "totalDebt": 699.93,
+   "roce": 0.2871,
+   "roe": 0.2272,
+   "dividendsPaid": 2799.83
+  },
+  {
+   "end": 1774915200000,
+   "availableFrom": 1780099200000,
+   "estimated": true,
+   "revenue": 47048.39,
+   "ebit": 7513.85,
+   "netIncome": 5741.73,
+   "operatingCashFlow": 8314.62,
+   "freeCashFlow": 7214.52,
+   "equity": 21611.19,
+   "totalDebt": 778.61,
+   "roce": 0.3191,
+   "roe": 0.2657,
+   "dividendsPaid": 3507.31
   }
  ],
  "quarterly": [
   {
-   "end": 1751241600000,
-   "availableFrom": 1755129600000,
+   "end": 1759190400000,
+   "availableFrom": 1763078400000,
    "estimated": true,
-   "revenue": 591.94,
-   "netIncome": 24.94,
-   "ebit": 36.46
+   "revenue": 12218.39,
+   "netIncome": 1308.89,
+   "ebit": 1796.13
   },
   {
    "end": 1767139200000,
    "availableFrom": 1771027200000,
    "estimated": true,
-   "revenue": 599.13,
-   "netIncome": 30.3,
-   "ebit": 48.56
+   "revenue": 12486.82,
+   "netIncome": 1267.55,
+   "ebit": 1711.81
   },
   {
    "end": 1774915200000,
    "availableFrom": 1778803200000,
    "estimated": true,
-   "revenue": 593.63,
-   "netIncome": 25.6,
-   "ebit": 38.57
+   "revenue": 12978.28,
+   "netIncome": 1460.0,
+   "ebit": 1859.24
   },
   {
    "end": 1782777600000,
    "availableFrom": 1786665600000,
    "estimated": true,
-   "revenue": 728.6,
-   "netIncome": 43.73,
-   "ebit": 62.16
+   "revenue": 13126.35,
+   "netIncome": 1412.36,
+   "ebit": 1942.13
   },
   {
    "end": 1790726400000,
    "availableFrom": 1794614400000,
    "estimated": true,
-   "revenue": 748.13,
-   "netIncome": 29.73,
-   "ebit": 42.5
+   "revenue": 14970.5,
+   "netIncome": 1861.33,
+   "ebit": 2384.12
   }
  ],
  "peHistory": [
@@ -119,187 +134,187 @@
   },
   {
    "t": 1680220800000,
-   "pe": 28.83
+   "pe": null
   },
   {
    "t": 1682640000000,
-   "pe": 34.71
+   "pe": null
   },
   {
    "t": 1685491200000,
-   "pe": 43.39
+   "pe": 19.66
   },
   {
    "t": 1688083200000,
-   "pe": 41.55
+   "pe": 20.73
   },
   {
    "t": 1690761600000,
-   "pe": 40.14
+   "pe": 22.82
   },
   {
    "t": 1693440000000,
-   "pe": 39.97
+   "pe": 20.77
   },
   {
    "t": 1695945600000,
-   "pe": 39.14
+   "pe": 21.78
   },
   {
    "t": 1698710400000,
-   "pe": 42.9
+   "pe": 22.0
   },
   {
    "t": 1701302400000,
-   "pe": 45.88
+   "pe": 27.2
   },
   {
    "t": 1703808000000,
-   "pe": 43.65
+   "pe": 29.49
   },
   {
    "t": 1706659200000,
-   "pe": 49.19
+   "pe": 32.92
   },
   {
    "t": 1709164800000,
-   "pe": 20.58
+   "pe": 31.53
   },
   {
    "t": 1711584000000,
-   "pe": 18.39
+   "pe": 33.64
   },
   {
    "t": 1714435200000,
-   "pe": 19.0
+   "pe": 32.36
   },
   {
    "t": 1717113600000,
-   "pe": 19.06
+   "pe": 27.36
   },
   {
    "t": 1719532800000,
-   "pe": 22.16
+   "pe": 29.82
   },
   {
    "t": 1722384000000,
-   "pe": 23.61
+   "pe": 29.34
   },
   {
    "t": 1724976000000,
-   "pe": 25.03
+   "pe": 29.16
   },
   {
    "t": 1727654400000,
-   "pe": 23.69
+   "pe": 30.53
   },
   {
    "t": 1730332800000,
-   "pe": 17.53
+   "pe": 26.67
   },
   {
    "t": 1732838400000,
-   "pe": 17.54
+   "pe": 25.45
   },
   {
    "t": 1735603200000,
-   "pe": 16.82
+   "pe": 22.24
   },
   {
    "t": 1738281600000,
-   "pe": 13.88
+   "pe": 23.19
   },
   {
    "t": 1740700800000,
-   "pe": 10.82
+   "pe": 19.68
   },
   {
    "t": 1743120000000,
-   "pe": 15.51
+   "pe": 19.9
   },
   {
    "t": 1745971200000,
-   "pe": 16.36
+   "pe": 20.46
   },
   {
    "t": 1748563200000,
-   "pe": 17.62
+   "pe": 19.7
   },
   {
    "t": 1751241600000,
-   "pe": 18.13
+   "pe": 19.37
   },
   {
    "t": 1753920000000,
-   "pe": 18.91
+   "pe": 19.48
   },
   {
    "t": 1756425600000,
-   "pe": 18.51
+   "pe": 23.26
   },
   {
    "t": 1759190400000,
-   "pe": 20.1
+   "pe": 25.02
   },
   {
    "t": 1761868800000,
-   "pe": 20.99
+   "pe": 25.34
   },
   {
    "t": 1764288000000,
-   "pe": 18.81
+   "pe": 28.23
   },
   {
    "t": 1767139200000,
-   "pe": 18.17
+   "pe": 26.38
   },
   {
    "t": 1769731200000,
-   "pe": 15.47
+   "pe": 25.3
   },
   {
    "t": 1772150400000,
-   "pe": 15.16
+   "pe": 26.1
   },
   {
    "t": 1774828800000,
-   "pe": 9.58
+   "pe": 23.15
   },
   {
    "t": 1777507200000,
-   "pe": 11.46
+   "pe": 23.31
   },
   {
    "t": 1780012800000,
-   "pe": 10.45
+   "pe": 22.41
   },
   {
    "t": 1782777600000,
-   "pe": 12.6
+   "pe": 16.71
   },
   {
    "t": 1785456000000,
-   "pe": 19.06
+   "pe": 18.78
   },
   {
    "t": 1788134400000,
-   "pe": 16.8
+   "pe": 20.02
   },
   {
    "t": 1790726400000,
-   "pe": 15.17
+   "pe": 19.25
   },
   {
    "t": 1793318400000,
-   "pe": 13.23
+   "pe": 18.98
   },
   {
    "t": 1795996800000,
-   "pe": 13.07
+   "pe": 19.12
   },
   {
    "t": 1796169600000,
-   "pe": 13.87
+   "pe": 17.85
   }
  ]
 }

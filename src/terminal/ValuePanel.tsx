@@ -199,7 +199,7 @@ function statusLine(data: ValueScreenResponse | null, loading: boolean, pastDay:
   if (!data) return loading ? "Loading the value screen…" : "";
   if (data.status === "ready") {
     const { screen } = data;
-    return `${pastDay ? "Time Machine · " : ""}prices to the close of ${dayLabel(screen.asOf)} · ${screen.counts.scored.toLocaleString("en-IN")} companies scored · ${screen.counts.passing.toLocaleString("en-IN")} pass the red flags`;
+    return `${pastDay ? "Time Machine · " : ""}prices to the close of ${dayLabel(screen.asOf)} · ${screen.counts.scored.toLocaleString("en-IN")} scored · ${screen.counts.passing.toLocaleString("en-IN")} pass the red flags`;
   }
   if (data.status === "syncing") return `Building the screen: ${data.stage} (${data.progress.done.toLocaleString("en-IN")} of ${data.progress.total.toLocaleString("en-IN")})`;
   if (data.status === "unavailable") return "No fundamentals in the Market Data Hub";

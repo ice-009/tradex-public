@@ -134,7 +134,12 @@ function HistoryCharts({ company }: { company: ValueCompany }) {
         </div>
       )}
 
-      {quarters.length > 0 && (
+      {quarters.length === 1 && (
+        <p className="tx-val-sub">
+          {fiscalQuarterLabel(quarters[0].end)} profit: <b className={quarters[0].yoy! < 0 ? "is-down" : "is-up"}>{pct(quarters[0].yoy, 0, true)}</b> against the same quarter a year earlier.
+        </p>
+      )}
+      {quarters.length > 1 && (
         <figure className="tx-val-fig">
           <figcaption>Quarterly profit against the same quarter a year earlier</figcaption>
           <ColumnChart

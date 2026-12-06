@@ -68,20 +68,21 @@ export function ideaLine(row: ValueRow): string {
 
 // ------------------------------------------------------------------ market temperature
 
-/** The indices the Overview reads the market's temperature from, in order (first match each). */
-export const TEMPERATURE_INDICES: ReadonlyArray<{ label: string; match: RegExp }> = [
-  { label: "Nifty 50", match: /^nifty 50$/i },
-  { label: "Nifty Bank", match: /^nifty bank$/i },
-  { label: "Smallcaps", match: /^nifty smallcap (250|100)$/i },
+/** The indices the Overview reads the market's temperature from, in order; within a slot, the first name found wins. */
+export const TEMPERATURE_INDICES: ReadonlyArray<{ label: string; names: RegExp[] }> = [
+  { label: "Nifty 50", names: [/^nifty 50$/i] },
+  { label: "Nifty Bank", names: [/^nifty bank$/i] },
+  { label: "Smallcaps", names: [/^nifty smallcap 250$/i, /^nifty smallcap 100$/i] },
 ];
 
 export function temperatureIndices(indices: readonly IndexValuation[]): IndexValuation[] {
-  const out: IndexValuation[] = [];
-  for (const { match } of TEMPERATURE_INDICES) {
-    const found = indices.filter((index) => match.test(index.name.trim())).sort((a, b) => a.name.localeCompare(b.name))[0];
-    if (found) out.push(found);
-  }
-  return out;
+  return TEMPERATURE_INDICES.flatMap(({ names }) => {
+    for (const name of names) {
+      const found = indices.find((index) => name.test(index.name.trim()));
+      if (found) return [found];
+    }
+    return [];
+  });
 }
 
 /** A P/E percentile (0 = cheapest in 10 years) in words. */
@@ -231,7 +232,7 @@ export const COMPARE_METRICS: CompareMetric[] = [
   { key: "quarterProfitYoy", label: "Last quarter profit YoY", get: (r) => r.quarterProfitYoy ?? null, format: (v) => pct(v, 0, true), better: "high" },
   { key: "ret1y", label: "1y return", get: (r) => r.ret1y, format: (v) => pct(v, 0, true), better: null },
   { key: "maxDrawdown3y", label: "Worst fall, 3y", get: (r) => r.maxDrawdown3y, format: (v) => pct(v), better: "high" },
-  { key: "deliveryPct", label: "Delivery %", title: "Share of traded volume taken into demat, last 60 sessions", get: (r) => r.deliveryPct ?? null, format: (v) => (finite(v) ? `${num(v, 0)}%` : "–"), better: null },
+  { key: "deliveryPct", label: "Delivery %", title: "Share of traded volume taken into demat, last 60 sessions", get: (r) => r.deliveryPct ?? null, format: (v) => pct(v), better: null },
 ];
 
 /** The column indices holding the best value of a metric (ties all win); empty when fewer than two have a value. */

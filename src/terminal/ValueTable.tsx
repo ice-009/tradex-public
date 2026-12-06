@@ -1,15 +1,16 @@
 "use client";
 
-import type { KeyboardEvent, ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ValueRow } from "@/core/value/types";
 import { FLAGS, STRATEGIES, crore, isExcluding, nextSort, num, pct, type ColumnKey, type Sort } from "./valueModel";
 
 // The Value panel's sortable stock table (issue #105): the Shortlists and
 // Explore tabs. A row opens the stock's drawer on click, Enter or Space; the
 // column heads sort (aria-sort says how). ↑/↓ (Home/End) move between rows,
-// and while a drawer is open it follows the focused row. Columns carry a
-// priority: the panel's CSS hides priority 3, then 2, as the table narrows
-// (a drawer open beside it), so the table rarely needs to scroll sideways.
+// and while a drawer is open it follows the focused row. Columns carry a tier
+// (the least useful hide first): the table measures itself and hides tiers
+// until it fits, so it narrows with the panel or an open drawer instead of
+// scrolling sideways, and shows every column when there is room.
 
 /** Open a stock's drawer; `keepFocus` leaves the keyboard focus where it is (arrow keys in a table). */
 export type OpenStock = (symbol: string, options?: { keepFocus?: boolean }) => void;
@@ -40,8 +41,8 @@ export interface Column {
   label: string;
   title?: string;
   left?: boolean;
-  /** 1 always shown; 2 hidden on narrow tables; 3 hidden first. */
-  priority?: 2 | 3;
+  /** Which tier hides it when the table doesn't fit: 1 first (least useful), then 2, then 3; unset = always shown. */
+  tier?: 1 | 2 | 3;
   cell: (row: ValueRow) => ReactNode;
   className?: (row: ValueRow) => string;
 }
@@ -91,32 +92,32 @@ export const COLUMNS: Record<ColumnKey, Column> = {
       </span>
     ),
   },
-  industry: { key: "industry", priority: 3, label: "Industry", left: true, cell: (r) => (
+  industry: { key: "industry", tier: 1, label: "Industry", left: true, cell: (r) => (
       <span className="tx-val-industry" title={[r.sector, r.industry].filter(Boolean).join(" · ")}>
         {r.industry || r.sector}
       </span>
     ),
   },
-  marketCap: { key: "marketCap", priority: 2, label: "Mcap ₹", title: "Market capitalisation", cell: (r) => crore(r.marketCap) },
+  marketCap: { key: "marketCap", tier: 2, label: "Mcap ₹", title: "Market capitalisation", cell: (r) => crore(r.marketCap) },
   pe: { key: "pe", label: "P/E", title: "Price ÷ trailing-12-month earnings", cell: (r) => num(r.pe) },
-  pb: { key: "pb", priority: 3, label: "P/B", title: "Price ÷ book value", cell: (r) => num(r.pb, 2) },
-  ebitEv: { key: "ebitEv", priority: 2, label: "EBIT/EV", title: "Operating earnings yield (ex one-offs); higher is cheaper", cell: (r) => pct(r.ebitEv) },
-  fcfYield: { key: "fcfYield", priority: 3, label: "FCF yld", title: "3-year average free cash flow ÷ market cap", cell: (r) => pct(r.fcfYield, 1), className: (r) => (r.fcfYield !== null && r.fcfYield < 0 ? "is-down" : "") },
-  dividendYield: { key: "dividendYield", priority: 3, label: "Div yld", title: "Trailing 12-month dividend yield", cell: (r) => pct(r.dividendYield, 1) },
-  roce: { key: "roce", priority: 2, label: "ROCE", title: "3-year average return on capital employed", cell: (r) => pct(r.roce3y) },
-  roe: { key: "roe", priority: 2, label: "ROE", title: "3-year average return on equity", cell: (r) => pct(r.roe3y) },
-  debtEquity: { key: "debtEquity", priority: 3, label: "D/E", title: "Debt ÷ equity", cell: (r) => num(r.debtEquity, 2) },
-  fscore: { key: "fscore", priority: 3, label: "F", title: "Piotroski F-score, 0–9", cell: (r) => (r.fscore === null ? "–" : String(Math.round(r.fscore))) },
+  pb: { key: "pb", tier: 1, label: "P/B", title: "Price ÷ book value", cell: (r) => num(r.pb, 2) },
+  ebitEv: { key: "ebitEv", tier: 2, label: "EBIT/EV", title: "Operating earnings yield (ex one-offs); higher is cheaper", cell: (r) => pct(r.ebitEv) },
+  fcfYield: { key: "fcfYield", tier: 1, label: "FCF yld", title: "3-year average free cash flow ÷ market cap", cell: (r) => pct(r.fcfYield, 1), className: (r) => (r.fcfYield !== null && r.fcfYield < 0 ? "is-down" : "") },
+  dividendYield: { key: "dividendYield", tier: 1, label: "Div yld", title: "Trailing 12-month dividend yield", cell: (r) => pct(r.dividendYield, 1) },
+  roce: { key: "roce", tier: 3, label: "ROCE", title: "3-year average return on capital employed", cell: (r) => pct(r.roce3y) },
+  roe: { key: "roe", tier: 3, label: "ROE", title: "3-year average return on equity", cell: (r) => pct(r.roe3y) },
+  debtEquity: { key: "debtEquity", tier: 1, label: "D/E", title: "Debt ÷ equity", cell: (r) => num(r.debtEquity, 2) },
+  fscore: { key: "fscore", tier: 1, label: "F", title: "Piotroski F-score, 0–9", cell: (r) => (r.fscore === null ? "–" : String(Math.round(r.fscore))) },
   peVsHistory: {
     key: "peVsHistory",
-    priority: 2,
+    tier: 2,
     label: "P/E vs own",
     title: "Today's P/E ÷ its median at recent fiscal year-ends; below 1 is cheaper than usual",
     cell: (r) => num(r.peVsHistory, 2),
     className: (r) => (r.peVsHistory !== null && r.peVsHistory < 0.8 ? "is-up" : ""),
   },
-  ttmGrowth: { key: "ttmGrowth", priority: 2, label: "TTM gr.", title: "Trailing-12-month profit vs the last fiscal year", cell: (r) => pct(r.ttmGrowth, 0, true), className: (r) => signed(r.ttmGrowth) },
-  ret1y: { key: "ret1y", priority: 2, label: "1y", title: "Price return over 1 year", cell: (r) => pct(r.ret1y, 0, true), className: (r) => signed(r.ret1y) },
+  ttmGrowth: { key: "ttmGrowth", tier: 2, label: "TTM gr.", title: "Trailing-12-month profit vs the last fiscal year", cell: (r) => pct(r.ttmGrowth, 0, true), className: (r) => signed(r.ttmGrowth) },
+  ret1y: { key: "ret1y", tier: 3, label: "1y", title: "Price return over 1 year", cell: (r) => pct(r.ret1y, 0, true), className: (r) => signed(r.ret1y) },
   score: { key: "score", label: "Score", title: "Composite score, 0–1 (a rank within its group, not a forecast)", cell: (r) => <ScoreCell value={r.scores.total} /> },
   screens: { key: "screens", label: "Screens", left: true, title: "Published strategies that pick it, and red flags (hover a chip)", cell: (r) => <StockChips row={r} /> },
 };
@@ -144,16 +145,36 @@ export function ValueTable({
   empty?: ReactNode;
   label: string;
 }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  // How many tiers are hidden (0–3), for the width and rows it was measured on.
+  const [fit, setFit] = useState({ key: "", hidden: 0 });
+  const key = `${width}|${columns.join()}|${rows.length}|${rows[0]?.symbol ?? ""}`;
+  const hidden = fit.key === key ? fit.hidden : 0;
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.round(entry.contentRect.width)));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  // Before paint: hide one more tier while the table is wider than its box.
+  useLayoutEffect(() => {
+    const el = wrapRef.current;
+    if (!el || !width) return;
+    if (hidden < 3 && el.scrollWidth > el.clientWidth + 1) setFit({ key, hidden: hidden + 1 });
+  }, [key, hidden, width]);
+
   return (
-    <div className="tx-val-tablewrap">
-      <table className="tx-scr-table tx-val-table" aria-label={label}>
+    <div className="tx-val-tablewrap" ref={wrapRef}>
+      <table className="tx-scr-table tx-val-table" data-hidden-tiers={hidden} aria-label={label}>
         <thead>
           <tr>
             {columns.map((key) => {
               const col = COLUMNS[key];
               const active = sort.key === key;
               return (
-                <th key={key} className={`${col.left ? "is-left" : ""} ${col.priority ? `is-p${col.priority}` : ""}`} aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"} title={col.title}>
+                <th key={key} className={`${col.left ? "is-left" : ""} ${col.tier ? `is-t${col.tier}` : ""}`} aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"} title={col.title}>
                   <button type="button" onClick={() => onSort(nextSort(sort, key))}>
                     {col.label}
                     {active && <span className="tx-val-arrow" aria-hidden>{sort.dir === 1 ? " ▲" : " ▼"}</span>}
@@ -177,7 +198,7 @@ export function ValueTable({
               {columns.map((key) => {
                 const col = COLUMNS[key];
                 return (
-                  <td key={key} className={`${col.left ? "is-left" : ""} ${col.priority ? `is-p${col.priority}` : ""} ${col.className?.(row) ?? ""}`}>
+                  <td key={key} className={`${col.left ? "is-left" : ""} ${col.tier ? `is-t${col.tier}` : ""} ${col.className?.(row) ?? ""}`}>
                     {col.cell(row)}
                   </td>
                 );

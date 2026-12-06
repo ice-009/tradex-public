@@ -437,7 +437,7 @@ function Timeline({ tranches, capital, plan, asOf, onCopy }: { tranches: Tranche
               {t.season ? `The ${t.season.label} results are due by ${dayLabel(t.when - DAY_MS)}. ` : ""}
               {TRANCHE_TEXT[t.index] ?? ""}
             </span>
-            <button type="button" className="tx-btn-small tx-val-tlcopy" onClick={() => onCopy(t)} disabled={!orders}>
+            <button type="button" className="tx-btn-outline tx-val-tlcopy" onClick={() => onCopy(t)} disabled={!orders}>
               <Icons.clone size={13} /> Copy tranche {t.index + 1} orders
             </button>
           </li>
@@ -480,7 +480,7 @@ function Mosaic({
                   key={h.symbol}
                   type="button"
                   className={`tx-val-tile-cell ${selected === h.symbol ? "is-selected" : ""}`}
-                  style={{ flexGrow: h.weight }}
+                  style={{ flexGrow: h.weight / (profile.bucketWeights[id] || 1) }}
                   onClick={() => onOpen(h.symbol)}
                   title={`${h.symbol}${row ? ` · ${row.name}` : ""}\n${labelOf(id)} · ${pct(h.weight, 1)} · ${inr(capital * h.weight)}`}
                   aria-label={`${h.symbol}, ${pct(h.weight, 1)} of the portfolio, ${labelOf(id)}`}

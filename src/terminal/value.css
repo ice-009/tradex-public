@@ -10,7 +10,12 @@
    theme only needs to redefine them.
    ============================================================ */
 
-.tx-val {
+/* The panel's only literal colours: its series tokens, dark steps (the
+   terminal's theme today) and the same palette's light steps for a light
+   terminal theme (<html data-theme="light">). Everything else below uses
+   these or the terminal's own tokens. Light s3/s4/s5 sit under 3:1 on a
+   white surface: every chart using them has a legend and a table view. */
+:root {
   --val-s1: #3987e5;
   --val-s2: #d95926;
   --val-s3: #199e70;
@@ -18,8 +23,17 @@
   --val-s5: #d55181;
   --val-bench: #8b95a3;
   --val-other: #5b626d;
-  container: val / inline-size;
 }
+:root[data-theme="light"] {
+  --val-s1: #2a78d6;
+  --val-s2: #eb6834;
+  --val-s3: #1baf7a;
+  --val-s4: #eda100;
+  --val-s5: #e87ba4;
+  --val-bench: #898781;
+  --val-other: #b9bcc2;
+}
+.tx-val { container: val / inline-size; }
 .tx-center.is-max > .tx-val { flex: 1; height: auto; }
 
 .tx-val-head { gap: var(--sp-3); }
@@ -32,7 +46,7 @@
 .tx-val-ellipsis { display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tx-val :focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .tx-val .tx-scr-tab:focus-visible { outline-offset: -2px; }
-.tx-val-page { display: flex; flex-direction: column; gap: var(--sp-3); max-width: 1280px; margin: 0 auto; }
+.tx-val-page { display: flex; flex-direction: column; gap: var(--sp-3); max-width: 1480px; margin: 0 auto; }
 
 /* ---------------------------------------------------------------- cards and text */
 .tx-val-card { display: flex; flex-direction: column; gap: var(--sp-2); min-width: 0; padding: var(--sp-3); border: 1px solid var(--border); border-radius: var(--r-md); }
@@ -109,15 +123,15 @@
 .tx-val-table tbody tr.is-static:hover { background: none; }
 .tx-val-group td { height: 30px; background: var(--surface-2); color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
 .tx-val-table tbody tr.tx-val-group:hover { background: var(--surface-2); }
-.tx-val-name { display: flex; flex-direction: column; min-width: 150px; max-width: 260px; line-height: 1.25; }
+.tx-val-name { display: flex; flex-direction: column; min-width: 150px; max-width: 230px; line-height: 1.25; }
 .tx-val-name.is-compact { min-width: 0; max-width: 170px; }
 .tx-val-name b { color: var(--text); font-weight: var(--fw-semibold); }
 .tx-val-name span { overflow: hidden; color: var(--text-subtle); font-size: var(--fs-xs); white-space: nowrap; text-overflow: ellipsis; }
-.tx-val-industry { display: inline-block; max-width: 180px; overflow: hidden; color: var(--text-muted); font-size: var(--fs-sm); vertical-align: middle; text-overflow: ellipsis; }
+.tx-val-industry { display: inline-block; max-width: 160px; overflow: hidden; color: var(--text-muted); font-size: var(--fs-sm); vertical-align: middle; text-overflow: ellipsis; }
 .tx-val-empty { height: 80px !important; color: var(--text-muted); text-align: center !important; white-space: normal !important; }
 
 .tx-val-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
-.tx-val-table .tx-val-chips { flex-wrap: nowrap; }
+.tx-val-table .tx-val-chips { max-width: 190px; padding: 3px 0; }
 .tx-val-chip {
   display: inline-flex;
   align-items: center;
@@ -218,12 +232,16 @@
 .tx-val-gauge-dot { position: absolute; top: 50%; width: 12px; height: 12px; border: 2px solid var(--surface); border-radius: 50%; background: var(--val-s1); transform: translate(-50%, -50%); }
 
 /* ---------------------------------------------------------------- adaptive columns (priority 3 hides first) */
-@container valmain (max-width: 1060px) {
-  .tx-val-table .is-p3 { display: none; }
-}
+/* Stock tables hide column tiers until they fit (ValueTable measures itself); the plan's and
+   the sector grid's tables (is-p2, is-p3) shed columns only when the panel is tight. */
+.tx-val-table[data-hidden-tiers="1"] .is-t1,
+.tx-val-table[data-hidden-tiers="2"] :is(.is-t1, .is-t2),
+.tx-val-table[data-hidden-tiers="3"] :is(.is-t1, .is-t2, .is-t3) { display: none; }
+@container valmain (max-width: 820px) { .tx-val-table .is-p3 { display: none; } }
 @container valmain (max-width: 760px) {
-  .tx-val-table .is-p2 { display: none; }
+  .tx-val-table .tx-val-name { min-width: 110px; max-width: 170px; }
 }
+@container valmain (max-width: 600px) { .tx-val-table .is-p2 { display: none; } }
 
 /* ---------------------------------------------------------------- overview */
 .tx-val-ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: var(--sp-2); }
@@ -250,7 +268,9 @@
 .tx-val-ideaname span { overflow: hidden; color: var(--text-subtle); font-size: var(--fs-xs); white-space: nowrap; text-overflow: ellipsis; }
 .tx-val-ideascore { flex: none; padding: 1px 6px; border-radius: var(--r-sm); background: var(--accent-soft); color: var(--accent-text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
 .tx-val-ideaspark { display: flex; align-items: center; gap: var(--sp-3); min-height: 34px; }
-.tx-val-ideastats { display: flex; flex-direction: column; gap: 1px; min-width: 0; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tx-val-ideastats { display: flex; flex-direction: column; gap: 1px; min-width: 0; overflow: hidden; font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tx-val-ideastats > span { overflow: hidden; text-overflow: ellipsis; }
+.tx-val-ideaspark svg { flex: none; }
 .tx-val-ideastats .is-up { color: var(--pos); }
 .tx-val-ideastats .is-down { color: var(--neg); }
 .tx-val-idealine { display: -webkit-box; min-height: calc(2 * 1.4em); overflow: hidden; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.4; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
@@ -350,7 +370,10 @@
 .tx-val-cardhead { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
 .tx-val-cardhead .tx-btn { height: 28px; }
 .tx-val-mosaic { display: flex; gap: 2px; height: 200px; }
-.tx-val-mosaiccol { display: flex; flex-basis: 0; flex-direction: column; gap: 2px; min-width: 0; }
+.tx-val-mosaiccol { display: flex; flex-basis: 0; flex-direction: column; gap: 2px; min-width: 0; container: valtile / inline-size; }
+@container valtile (max-width: 96px) {
+  .tx-val-tile-cell > .tx-val-tile-w { display: none; }
+}
 .tx-val-tile-cell {
   position: relative;
   display: flex;
@@ -381,7 +404,7 @@
 .tx-val-tlnode { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin-bottom: 4px; border: 2px solid var(--border-strong); border-radius: 50%; background: var(--surface); color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
 .tx-val-timeline li.is-now .tx-val-tlnode { border-color: var(--accent); background: var(--accent); color: var(--text-on-accent); }
 .tx-val-tldate { color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
-.tx-val-tlcopy { align-self: flex-start; margin-top: 2px; }
+.tx-val-tlcopy { align-self: flex-start; margin-top: auto; }
 .tx-val-copystatus { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--text-muted); font-size: var(--fs-sm); }
 .tx-val-copystatus.is-ok { color: var(--pos); }
 .tx-val-copyfallback { display: flex; flex-direction: column; gap: 6px; }
@@ -425,7 +448,7 @@
 .tx-val-peers th, .tx-val-peers td { height: 32px; }
 .tx-val-peers { width: 100%; }
 .tx-val-actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
-.tx-val-actions .tx-btn { flex: 1 1 140px; }
+.tx-val-actions .tx-btn { flex: 1 1 100px; padding: 0 var(--sp-2); white-space: nowrap; }
 .tx-val-kv { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0; }
 .tx-val-kv div { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 6px var(--sp-2); border-radius: var(--r-sm); background: var(--surface-2); }
 .tx-val-kv dt { overflow: hidden; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; text-overflow: ellipsis; }
@@ -445,12 +468,18 @@
 .tx-val-syncbar > div { height: 100%; background: var(--accent); transition: width 0.4s ease; }
 .tx-val-unavailable { max-width: 520px; }
 .tx-val-unavailable code { padding: 1px 5px; border-radius: var(--r-sm); background: var(--surface-3); color: var(--text); font-family: var(--font-mono); font-size: var(--fs-sm); }
-.tx-val-notes { max-width: 1280px; margin: var(--sp-4) auto 0; color: var(--text-subtle); font-size: var(--fs-xs); line-height: var(--lh-normal); }
+.tx-val-notes { max-width: 1480px; margin: var(--sp-4) auto 0; color: var(--text-subtle); font-size: var(--fs-xs); line-height: var(--lh-normal); }
 .tx-val-notes p { margin: 2px 0; }
 
 /* ---------------------------------------------------------------- narrow panels (container width) */
+/* Beside the content down to ~760px of panel (the table sheds columns to fit); over it below that. */
+@container val (max-width: 1100px) {
+  .tx-val-drawer { width: 360px; }
+}
 @container val (max-width: 980px) {
   .tx-val-two { grid-template-columns: minmax(0, 1fr); }
+}
+@container val (max-width: 760px) {
   .tx-val-drawer { position: absolute; top: 0; right: 0; bottom: 0; z-index: 4; width: min(400px, 100%); box-shadow: var(--shadow-2); }
 }
 @container val (max-width: 640px) {
@@ -463,3 +492,6 @@
   .tx-val-check { margin-left: 0; }
   .tx-val-stratname { display: none; }
 }
+.tx-val-sub b { color: var(--text); font-weight: var(--fw-semibold); }
+.tx-val-sub b.is-up { color: var(--pos); }
+.tx-val-sub b.is-down { color: var(--neg); }

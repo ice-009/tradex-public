@@ -67,7 +67,7 @@ function ThemeCard({ view, onOpen, onExploreTheme }: { view: ThemeView; onOpen: 
           {theme.label}
         </h3>
         <span className="tx-dim">
-          {members.length} scored · {passing} pass
+          {members.length} here · {passing} pass
         </span>
       </header>
       {theme.index ? (
@@ -84,11 +84,11 @@ function ThemeCard({ view, onOpen, onExploreTheme }: { view: ThemeView; onOpen: 
       )}
       <dl className="tx-val-kv is-compact">
         <div>
-          <dt>Median score</dt>
+          <dt title="Median composite score of every scored member in the market">Median score</dt>
           <dd>{theme.medianScore === null ? "–" : theme.medianScore.toFixed(2)}</dd>
         </div>
         <div>
-          <dt>Median P/E</dt>
+          <dt title="Median P/E of every scored member in the market">Median P/E</dt>
           <dd>{num(theme.medianPe)}</dd>
         </div>
       </dl>

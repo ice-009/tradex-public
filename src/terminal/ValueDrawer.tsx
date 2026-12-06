@@ -91,12 +91,12 @@ export function ValueDrawer({
     ...(row.financial ? [] : ([["Growth", row.scores.growth]] as Array<[string, number | null]>)),
   ];
   const signals = [
-    metric("Last quarter profit", pct(row.quarterProfitYoy ?? null, 0, true), "Latest quarter's net profit against the same quarter a year earlier"),
+    metric("Qtr profit YoY", pct(row.quarterProfitYoy ?? null, 0, true), "Latest quarter's net profit against the same quarter a year earlier"),
     metric("Earnings acceleration", pct(row.earningsAcceleration ?? null, 0, true), "That growth minus the previous quarter's: positive = speeding up"),
     metric("P/E ex one-offs", num(row.peClean ?? null), "P/E on TTM profit without unusual items (taxed at 25%)"),
-    metric("Shareholder yield", pct(row.shareholderYield ?? null, 1), "Dividends plus net buybacks over the last fiscal year ÷ market cap"),
-    metric("Delivery", row.deliveryPct === null || row.deliveryPct === undefined ? "–" : `${num(row.deliveryPct, 0)}%`, "Share of traded volume taken into demat, last 60 sessions"),
-    metric("Cheaper than peers", row.peerCheapness === null || row.peerCheapness === undefined ? "–" : `${Math.round(row.peerCheapness * 100)}%`, "EBIT/EV percentile within its industry: higher = cheaper than more of its peers"),
+    metric("Shareholder yld", pct(row.shareholderYield ?? null, 1), "Dividends plus net buybacks over the last fiscal year ÷ market cap"),
+    metric("Delivery", pct(row.deliveryPct ?? null), "Share of traded volume taken into demat, last 60 sessions"),
+    metric("Cheaper than", row.peerCheapness === null || row.peerCheapness === undefined ? "–" : `${Math.round(row.peerCheapness * 100)}% of peers`, "EBIT/EV percentile within its industry: higher = cheaper than more of its peers"),
   ].filter((m) => m.value !== "–");
   const thesis = (row.thesis ?? []).filter((line) => line.trim());
   const risks = (row.risks ?? []).filter((line) => line.trim());
@@ -247,7 +247,7 @@ export function ValueDrawer({
                       <b>{peer}</b>
                     </td>
                     <td colSpan={3} className="tx-dim">
-                      not scored
+                      not in this screen
                     </td>
                   </tr>
                 ) : (

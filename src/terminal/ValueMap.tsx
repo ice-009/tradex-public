@@ -236,6 +236,7 @@ function Scatter({ rows, sector, selected, onOpen }: { rows: ValueRow[]; sector:
             {points.map((p) => (
               <circle
                 key={p.row.symbol}
+                data-symbol={p.row.symbol}
                 className={`tx-val-bubble is-${p.group} ${sector && p.row.sector !== sector ? "is-dim" : ""} ${p.row.passes ? "" : "is-flagged"}`}
                 cx={p.x}
                 cy={p.y}
@@ -291,11 +292,20 @@ function Scatter({ rows, sector, selected, onOpen }: { rows: ValueRow[]; sector:
 /** Each sector's median scores and 1-year return; intensity grows with the value (one hue for scores, up/down for returns). */
 function SectorGrid({ cells, onExploreSector }: { cells: SectorCell[]; onExploreSector: (sector: string) => void }) {
   const maxRet = Math.max(0.01, ...cells.map((cell) => Math.abs(cell.ret1y ?? 0)));
+  // Scores shade by where they sit between this grid's lowest and highest, so the differences show.
+  const span = (pick: (cell: SectorCell) => number | null) => {
+    const values = cells.map(pick).filter((v): v is number => v !== null);
+    const lo = Math.min(...values);
+    const hi = Math.max(...values);
+    return (v: number | null) => (v === null ? null : hi > lo ? (v - lo) / (hi - lo) : 0.5);
+  };
+  const valueShade = span((cell) => cell.value);
+  const qualityShade = span((cell) => cell.quality);
   if (!cells.length) return null;
   return (
     <section className="tx-val-card">
       <h3>
-        Sectors at a glance <span className="tx-dim">medians of the scored companies; cheapest first. Select a sector to explore it.</span>
+        Sectors at a glance <span className="tx-dim">medians of the scored companies, cheapest first; darker = higher in this table. Select a sector to explore it.</span>
       </h3>
       <div className="tx-val-tablewrap">
         <table className="tx-scr-table tx-val-table tx-val-heat" aria-label="Sector medians">
@@ -320,8 +330,8 @@ function SectorGrid({ cells, onExploreSector }: { cells: SectorCell[]; onExplore
                 <td>
                   {cell.count} <span className="tx-dim">· {cell.passing} pass</span>
                 </td>
-                <HeatCell value={cell.value} intensity={cell.value} tone="s1" text={cell.value === null ? "–" : String(Math.round(cell.value * 100))} />
-                <HeatCell value={cell.quality} intensity={cell.quality} tone="s1" text={cell.quality === null ? "–" : String(Math.round(cell.quality * 100))} />
+                <HeatCell value={cell.value} intensity={valueShade(cell.value)} tone="s1" text={cell.value === null ? "–" : String(Math.round(cell.value * 100))} />
+                <HeatCell value={cell.quality} intensity={qualityShade(cell.quality)} tone="s1" text={cell.quality === null ? "–" : String(Math.round(cell.quality * 100))} />
                 <HeatCell value={cell.ret1y} intensity={cell.ret1y === null ? null : Math.abs(cell.ret1y) / maxRet} tone={(cell.ret1y ?? 0) < 0 ? "neg" : "pos"} text={pct(cell.ret1y, 0, true)} />
                 <td className="is-p3">{num(cell.pe)}</td>
               </tr>
@@ -336,7 +346,7 @@ function SectorGrid({ cells, onExploreSector }: { cells: SectorCell[]; onExplore
 function HeatCell({ value, intensity, tone, text }: { value: number | null; intensity: number | null; tone: "s1" | "pos" | "neg"; text: string }) {
   return (
     <td className="tx-val-heatcell">
-      {value !== null && intensity !== null && <i className={`is-${tone}`} style={{ opacity: 0.12 + Math.max(0, Math.min(1, intensity)) * 0.5 }} />}
+      {value !== null && intensity !== null && <i className={`is-${tone}`} style={{ opacity: 0.08 + Math.max(0, Math.min(1, intensity)) * 0.47 }} />}
       <span>{text}</span>
     </td>
   );

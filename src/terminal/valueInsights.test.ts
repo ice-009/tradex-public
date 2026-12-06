@@ -67,7 +67,7 @@ describe("ideaLine", () => {
 
   it("builds a line from the numbers when the thesis is missing (an older screen)", () => {
     const line = ideaLine({ ...row, thesis: undefined as unknown as string[] });
-    expect(line).toContain("P/E 10.9");
+    expect(line).toContain(`P/E ${row.pe!.toFixed(1)}`);
     expect(line).toContain("under its usual");
     expect(line).toContain("ROCE 58%");
   });
@@ -75,9 +75,11 @@ describe("ideaLine", () => {
 
 describe("market temperature", () => {
   it("finds Nifty 50, Nifty Bank and a smallcap index, in that order", () => {
-    expect(temperatureIndices(screen.indices).map((index) => index.name)).toEqual(["Nifty 50", "Nifty Bank", "Nifty Smallcap 100"]);
+    expect(temperatureIndices(screen.indices).map((index) => index.name)).toEqual(["Nifty 50", "Nifty Bank", "Nifty Smallcap 250"]);
     const only = temperatureIndices([{ name: "NIFTY 50", pe: 20, pb: null, dividendYield: null, medianPe10y: 22, percentile: 14, since: 0 } satisfies IndexValuation]);
     expect(only.map((index) => index.name)).toEqual(["NIFTY 50"]);
+    const small100 = { ...only[0], name: "Nifty Smallcap 100" };
+    expect(temperatureIndices([small100]).map((index) => index.name)).toEqual(["Nifty Smallcap 100"]);
   });
 
   it("puts a percentile into words", () => {

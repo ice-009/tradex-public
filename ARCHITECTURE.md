@@ -481,17 +481,25 @@ Results so far: [lottery-max-volatility.md](docs/research/lottery-max-volatility
 The **Value** tab in the bottom dock is a long-term research screen, not a trading one: which NSE companies are cheap against their profits, cash flows, peers and own history while still being good businesses, and a model portfolio to buy them with. The engine and the hub contract are in [docs/value-screen.md](docs/value-screen.md).
 
 ```
- GET /api/value[?asOf] ── src/client/valueFeed.ts (polls every 2 s while "syncing", re-reads after 30 min)
+ GET /api/value[?asOf] ─────────────── src/client/valueFeed.ts: useValueScreen (polls every 2 s while "syncing", re-reads after 30 min)
+ GET /api/value/company?symbol[&asOf] ─ src/client/valueFeed.ts: useValueCompany (kept per day and symbol for the session)
         │
         ▼
- ValuePanel.tsx ── Plan (ValuePlan.tsx) · Shortlists / Explore / Market (ValueTabs.tsx, ValueTable.tsx) · stock side panel (ValueDrawer.tsx)
-        │            charts: ValueCharts.tsx (SVG)   words, sorting, filters: valueModel.ts (pure, tested)
+ ValuePanel.tsx ── Overview (ValueOverview.tsx) · Plan (ValuePlan.tsx) · Shortlists / Explore / Market (ValueTabs.tsx, ValueTable.tsx)
+        │          · Map (ValueMap.tsx) · Themes (ValueThemes.tsx) · Compare (ValueCompare.tsx)
+        │          · stock side panel (ValueDrawer.tsx, statement history: ValueHistory.tsx)
+        │            charts: ValueCharts.tsx (SVG)   words, sorting, filters: valueModel.ts; derived views: valueInsights.ts (pure, tested)
         ▼
- src/core/value/entryPlan.ts: the three tranches (40% now, 30% after each of the next two results seasons), whole shares filled cumulatively
+ src/core/value/entryPlan.ts: the three tranches (40% now, 30% after each of the next two results seasons), whole shares filled
+                              cumulatively; the tranche order list (clipboard) and the holdings CSV
 ```
 
-- **Plan**: capital and risk profile (kept in `uiPrefs` as `valueCapital` / `valueProfile`, apart from the trading capital), basket stats, allocation by bucket, sector exposure against the 25% cap, holdings with each tranche's shares, the entry plan and the hindsight chart of today's picks against NIFTY 500. Its caption is written from the numbers and always says it is not a backtest.
+- **Overview** (the opening tab): today's best ideas (passing, listed, strategy-backed, best composite first, one per industry; each led by its first thesis line), the market's temperature (Nifty 50, Nifty Bank and Smallcap 250 P/E percentiles of 10 years), how the screen narrows the market, each shortlist's leaders and the strongest themes.
+- **Plan**: capital and risk profile (kept in `uiPrefs` as `valueCapital` / `valueProfile`, apart from the trading capital), basket stats, an allocation mosaic (every holding, grouped by bucket), sector exposure against the 25% cap, the entry-plan timeline (each tranche's orders copy to the clipboard, or show in a box to copy by hand when the browser refuses), holdings with each tranche's shares (CSV download, as the Paper panel does) and the hindsight chart of today's picks against NIFTY 500. Its caption is written from the numbers (beat or lagged, fell harder or less) and always says it is not a backtest.
+- **Map**: value score against quality score for every scored company (bubble area = market cap; three validated hues for the large, mid & small and financials lists plus a recessive grey; hover or arrow keys for a company, click or Enter to open it), and each sector's medians as a shaded grid that leads to Explore. **Themes**: a card per investment theme (its NSE index's P/E percentile, median score and P/E, best three) that opens Explore filtered to it. **Compare**: up to four pinned stocks side by side, the best of each row marked.
 - **Results seasons** end on SEBI's LODR deadlines (45 days after a quarter, 60 after March); a season that ends within 3 weeks of the screen is skipped. The early-buy level is 8% under NIFTY 50's close on the screen day, read from the NIFTY daily chart (left out when the chart has no bar that day).
-- A stock's side panel opens it on the active chart (`openIdea`) and adds it to the open watchlist; Escape closes it and focus returns to its row.
-- In the Time Machine the screen is the one for that day (`asOf` is added by `api.ts`); the panel says so in its status line.
+- A stock's side panel shows why the screen likes it and what to check, its year, scores, latest signals, five years of statements (revenue, profit, free cash flow, ROCE, quarterly profit against a year earlier, point-in-time P/E against its median; its own loading, unavailable and error states) and its peers; it opens the stock on the active chart (`openIdea`), adds it to the open watchlist or pins it to Compare. Escape closes it and focus returns to its row; ↑/↓ in a table move it along.
+- Keyboard: the tabs follow the ARIA tabs pattern (←/→/Home/End); table rows take Enter/Space and ↑/↓/Home/End. Stock tables hide their least useful columns as the panel or an open drawer narrows them, so they don't scroll sideways.
+- Colours: the panel's series colours are tokens (`--val-s1`…`--val-s5`, `--val-bench`, `--val-other` in `value.css`, with light steps under `:root[data-theme="light"]`); everything else uses the terminal's tokens.
+- In the Time Machine the screen is the one for that day (`asOf` is added by `api.ts`); the panel says so in its header and status line.
 - States: loading, `syncing` (progress), `unavailable` (the hub has no fundamentals: update it and run `hub data fundamentals import`) and `error` (Retry).

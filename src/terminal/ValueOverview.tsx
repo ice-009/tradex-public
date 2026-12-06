@@ -202,10 +202,10 @@ function IdeaCard({ row, rank, onOpen }: { row: ValueRow; rank: number; onOpen: 
         </span>
       </span>
       <span className="tx-val-ideaspark">
-        <MiniSpark spark={row.spark} width={132} height={34} />
+        <MiniSpark spark={row.spark} width={104} height={34} />
         <span className="tx-val-ideastats">
           <span className={tone(row.ret1y)}>{pct(row.ret1y, 0, true)} 1y</span>
-          <span className="tx-dim">
+          <span className="tx-dim" title={`P/E ${num(row.pe)} · market cap ₹${crore(row.marketCap)}`}>
             P/E {num(row.pe)} · ₹{crore(row.marketCap)}
           </span>
         </span>
