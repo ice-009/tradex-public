@@ -17,12 +17,18 @@ import { EXCLUDING_FLAGS, type ValueFlag, type ValueScores } from "./types";
 //             its industry) + 0.15 × the P/E-vs-history percentile (0.5 when
 //             missing). EBIT/EV and the earnings yield use the lower of the
 //             current and the cycle-normalised yield, so peak-cycle profits
-//             don't look cheap. The industry percentile falls back to the
-//             sector when the industry has fewer than 5 companies.
+//             don't look cheap; the current earnings yield is on TTM profit
+//             ex unusual items (the clean P/E), so a one-off gain doesn't
+//             either (round 2; docs/research/value-screen.md). The industry
+//             percentile falls back to the sector when the industry has
+//             fewer than 5 companies.
 //   Quality = mean(ROCE 3y, ROCE min, gross profitability, F-score, low
 //             accruals, cash conversion capped at 1.5, low debt).
 //   Trend   = mean(residual momentum, 12-1 momentum, distance from the high).
-//   Growth  = mean(revenue CAGR, TTM profit growth).
+//   Growth  = mean(revenue CAGR, TTM profit growth, earnings surprise: the
+//             newest quarter's profit change YoY ÷ market cap — post-earnings
+//             drift, round 2; missing for most companies until the hub holds
+//             5 quarters).
 //   Total   = 0.40 V + 0.35 Q + 0.10 G + 0.15 T (null when any part is).
 // Financials:
 //   Value   = mean(P/B ÷ ROE% (low is good), P/E (low), P/E vs history (low; 0.5 when missing)).
@@ -149,7 +155,7 @@ export interface RawScores {
 }
 
 export function scoreNonFinancials(group: readonly Candidate[]): RawScores {
-  const ey = (c: Candidate) => c.metrics.netIncomeTtm / c.metrics.marketCap;
+  const ey = (c: Candidate) => c.metrics.netIncomeClean / c.metrics.marketCap;
   const value4 = rowMeans([
     pct(group, (c) => fmin(c.metrics.ebitEv, c.metrics.ebitEvNorm)),
     pct(group, (c) => fmin(ey(c), c.metrics.earningsYieldNorm)),
@@ -170,7 +176,7 @@ export function scoreNonFinancials(group: readonly Candidate[]): RawScores {
     pct(group, (c) => Math.min(c.metrics.cashConversion, 1.5)),
     pct(group, (c) => -c.metrics.debtEquity),
   ]);
-  const growth = rowMeans([pct(group, (c) => c.metrics.revenueCagr), pct(group, (c) => c.metrics.ttmGrowth)]);
+  const growth = rowMeans([pct(group, (c) => c.metrics.revenueCagr), pct(group, (c) => c.metrics.ttmGrowth), pct(group, (c) => c.metrics.earningsSurprise)]);
   const trend = trendScores(group);
   const total = value.map((v, i) => 0.4 * v + 0.35 * quality[i] + 0.1 * growth[i] + 0.15 * trend[i]);
   return { value, quality, trend, growth, total };

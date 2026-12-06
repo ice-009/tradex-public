@@ -37,6 +37,7 @@ export function metrics(overrides: Partial<Metrics> = {}): Metrics {
     mscore: -2.5,
     peHistory: 25,
     peVsHistory: 0.8,
+    netIncomeClean: 2_500e7,
     peClean: 20,
     unusualShare: 0,
     quarterProfitYoy: 0.1,

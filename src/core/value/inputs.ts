@@ -51,6 +51,8 @@ export interface StatementPeriod {
   end: number;
   /** The day the numbers were public (day key): the filing day, or end + 45 / + 60 days. */
   availableFrom: number;
+  /** True when availableFrom is the SEBI-deadline estimate, not a filing day (the per-symbol endpoint says; absent otherwise). */
+  estimated?: boolean;
   values: StatementValues;
 }
 

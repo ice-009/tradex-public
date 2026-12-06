@@ -7,6 +7,7 @@ import { DAY_MS } from "@/core/market/session";
 import { laterFactor } from "@/core/reference/pointInTime";
 import { dayLabel, isoDay } from "@/core/reference/timeMachine";
 import { FACTOR_INDICES, VALUATION_INDICES } from "@/core/value/indices";
+import { THEME_INDICES } from "@/core/value/themes";
 import type { Close, CompanyStatements, IndexValuationSeries, LiquidityRow, StatementPeriod, ValueInput } from "@/core/value/inputs";
 import { MIN_TURNOVER_CR, buildValueScreen } from "@/core/value/screen";
 import type { ValueScreen } from "@/core/value/types";
@@ -43,7 +44,7 @@ import type { PastDay } from "@/server/services/timeMachine";
 // session (the evening's bhavcopy), it is rebuilt while the old one is served.
 
 /** Bump when the engine's output changes, so screens cached on disk are rebuilt. */
-export const VALUE_ENGINE_VERSION = 1;
+export const VALUE_ENGINE_VERSION = 2;
 const BAR_YEARS_DAYS = 5 * 366;
 const FACTOR_DAYS = 10 * 366 + 30;
 /** The window the `restructured` flag looks back over (~20 months). */
@@ -84,7 +85,7 @@ const dayKey = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
 // ------------------------------------------------------------------ the hub's shapes → the engine's
 
 function period(raw: HubStatementPeriod): StatementPeriod {
-  return { end: dayKey(raw.end), availableFrom: dayKey(raw.availableFrom), values: raw.values ?? {} };
+  return { end: dayKey(raw.end), availableFrom: dayKey(raw.availableFrom), ...(raw.estimated === undefined ? {} : { estimated: raw.estimated }), values: raw.values ?? {} };
 }
 
 export function toCompany(raw: HubFundamentalsCompany): CompanyStatements {
@@ -100,9 +101,9 @@ export function toCompany(raw: HubFundamentalsCompany): CompanyStatements {
   };
 }
 
-/** Bars as traded → closes adjusted to today: × every later split/bonus/demerger factor. */
-export function adjustedCloses(bars: ReadonlyArray<{ t: number; c: number }>, factors: ReadonlyArray<{ day: number; factor: number }>): Close[] {
-  return bars.map((bar) => ({ t: bar.t, c: bar.c * laterFactor(factors, bar.t) }));
+/** Bars as traded → closes adjusted to today: × every later split/bonus/demerger factor (delivery % kept). */
+export function adjustedCloses(bars: ReadonlyArray<{ t: number; c: number; dp?: number | null }>, factors: ReadonlyArray<{ day: number; factor: number }>): Close[] {
+  return bars.map((bar) => ({ t: bar.t, c: bar.c * laterFactor(factors, bar.t), ...(typeof bar.dp === "number" ? { dp: bar.dp } : {}) }));
 }
 
 const unavailableOn404 = (error: unknown): never => {
@@ -182,9 +183,9 @@ async function run(build: Build, hub: HubClient, past: PastDay | null): Promise<
   build.stage = "Reading corporate actions and index history";
   const actions = await optional("corporate actions", () => hub.corporateActions(day - RESTRUCTURED_DAYS * DAY_MS, day));
   const restructured = actions ? new Set(actions.actions.filter((action) => RESTRUCTURING.test(action.purpose) || action.kinds?.some((kind) => /demerger|merger|amalgamation/.test(kind))).map((action) => action.symbol)) : null;
-  const names = [...new Set([...VALUATION_INDICES, ...FACTOR_INDICES])];
+  const names = [...new Set([...VALUATION_INDICES, ...FACTOR_INDICES, ...THEME_INDICES])];
   const valuations = await optional("index valuations", () => hub.indexValuations(names, isoDay(day - FACTOR_DAYS * DAY_MS), session));
-  const indexValuations: IndexValuationSeries[] = VALUATION_INDICES.flatMap((name) => {
+  const indexValuations: IndexValuationSeries[] = [...new Set([...VALUATION_INDICES, ...THEME_INDICES])].flatMap((name) => {
     const series = valuations?.series[name];
     return series ? [{ name, days: series.days.map(dayKey), pe: series.pe, pb: series.pb, dy: series.dy }] : [];
   });
@@ -199,7 +200,8 @@ async function run(build: Build, hub: HubClient, past: PastDay | null): Promise<
   if (!valuations) notes.push("Index P/E history isn't available from this Market Data Hub: the Market tab's valuations are empty.");
   const unserved = FACTOR_INDICES.filter((name) => !factorCloses.some((entry) => entry.name === name));
   if (unserved.length) notes.push(`The Market Data Hub serves no price history for ${unserved.join(", ")}: left out of the factor table.`);
-  notes.push("Approximations: TTM is the last 4 quarters only when they span a year (else the last fiscal year); 'restructured' comes from NSE's corporate-action purposes (demerger, merger, amalgamation, arrangement); the five names the research run dropped by hand after reading their news are not dropped.");
+  if (!companies.some((company) => company.annual.some((p) => typeof p.values.buybacks === "number"))) notes.push("Shareholder yield is dividends only: the Market Data Hub serves no buyback figures.");
+  notes.push("Approximations: TTM is the last 4 quarters only when they span a year (else the last fiscal year); 'restructured' comes from NSE's corporate-action purposes (demerger, merger, amalgamation, arrangement); themes are groups of industries and hand-kept symbols, priced by the NSE index named, not its constituents. Nothing is dropped after reading the news, as the research run did: one-off profits and unexplained falls are flagged and kept off the lists instead.");
 
   build.stage = "Scoring";
   const input: ValueInput = { asOf: day, liquidity: rows, companies, closes, benchmark: set.bars.get(NIFTY500) ?? [], restructured, indexValuations, factorCloses, notes };

@@ -87,7 +87,8 @@ export interface Metrics {
   mscore: number;
   peHistory: number;
   peVsHistory: number;
-  /** P/E on TTM profit ex unusual items (after 25% tax). */
+  /** TTM profit ex unusual items (after 25% tax), rupees, and the P/E on it. */
+  netIncomeClean: number;
   peClean: number;
   /** TTM unusual items ÷ TTM pre-tax profit (NaN when pre-tax profit ≤ 0). */
   unusualShare: number;
@@ -162,7 +163,7 @@ export function closeOn(closes: readonly Close[], day: number): number {
  * the market cap on any past day, splits and bonuses included), else its
  * market cap ÷ the close on the day it was fetched, else the newest balance sheet.
  */
-function shareCount(company: CompanyStatements, closes: readonly Close[], balance: readonly StatementPeriod[], quarters: readonly StatementPeriod[]): { shares: number; source: Metrics["sharesSource"] } | null {
+export function shareCount(company: CompanyStatements, closes: readonly Close[], balance: readonly StatementPeriod[], quarters: readonly StatementPeriod[]): { shares: number; source: Metrics["sharesSource"] } | null {
   const quote = company.quote;
   if (isNum(quote?.sharesOutstanding) && quote.sharesOutstanding > 0) return { shares: quote.sharesOutstanding, source: "quote" };
   if (isNum(quote?.marketCap) && quote.marketCap > 0 && company.fetchedAt !== null) {
@@ -272,6 +273,7 @@ export function companyMetrics(company: CompanyStatements, asOf: number, closes:
     mscore: beneish(yrs, byrs, rev, ni, gp, ta, ca, cl, ltd, cfo),
     peHistory: history,
     peVsHistory: pe / history,
+    netIncomeClean: cleanProfit,
     peClean: cleanProfit > 0 ? mcap / cleanProfit : NaN,
     unusualShare: pretaxTtm > 0 ? unusualProfit / pretaxTtm : NaN,
     quarterProfitYoy: momentum.yoy,

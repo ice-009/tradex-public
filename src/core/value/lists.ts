@@ -1,4 +1,4 @@
-import type { ValueList, ValueRow } from "./types";
+import type { ValueFlag, ValueList, ValueRow } from "./types";
 
 // The shortlists (issue #105), ported from the research run's report.py.
 // Each is a ranked, capped list of symbols; a row's `lists` says which it is on.
@@ -14,10 +14,17 @@ import type { ValueList, ValueRow } from "./types";
 //    history first.
 //  - fin: financials passing the flags with ROE 3y ≥ 12% and a positive P/E; by total.
 //
-// The reference also dropped five names by hand after reading their news; a
-// screen can't, so they may appear here (the panel's notes say why to check).
+// The reference also dropped five names by hand after reading their news. A
+// screen can't read news, so two warnings stand in where the numbers show
+// the problem: a company with one_off_profit (unusual items > 30% of pre-tax
+// profit: ASHOKA) or unexplained_drop (> 40% down in a year with residual
+// momentum < −2: PGHH) is on no list. Both underperformed the universe over
+// the following 3–12 months in the point-in-time check
+// (docs/research/value-screen.md); they stay in Explore, flagged.
 
 export const LIST_SIZES: Record<ValueList, number> = { core: 15, small: 20, cyclical: 12, hist: 14, fin: 14 };
+/** Warnings that keep a company off every list (see the file comment). */
+export const LIST_EXCLUDING: readonly ValueFlag[] = ["one_off_profit", "unexplained_drop"];
 const LIST_ORDER: readonly ValueList[] = ["core", "small", "fin", "hist", "cyclical"];
 
 const byTotal = (a: ValueRow, b: ValueRow) => (b.scores.total ?? -Infinity) - (a.scores.total ?? -Infinity) || a.symbol.localeCompare(b.symbol);
@@ -25,7 +32,8 @@ const lt = (value: number | null, limit: number) => value !== null && value < li
 const gt = (value: number | null, limit: number) => value !== null && value > limit;
 
 /** Each list's symbols, best first (`capped` false: every company that qualifies). Rows must carry unrounded numbers. */
-export function buildLists(rows: readonly ValueRow[], capped = true): Record<ValueList, string[]> {
+export function buildLists(all: readonly ValueRow[], capped = true): Record<ValueList, string[]> {
+  const rows = all.filter((row) => !row.flags.some((flag) => LIST_EXCLUDING.includes(flag)));
   const nonFin = rows.filter((row) => !row.financial);
   const ok = nonFin.filter((row) => row.passes);
   const spike = (row: ValueRow) => row.flags.includes("earnings_spike");
