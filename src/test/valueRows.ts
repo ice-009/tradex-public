@@ -1,7 +1,7 @@
 import type { Metrics } from "@/core/value/metrics";
 import type { PriceFactors } from "@/core/value/priceFactors";
 import type { Candidate } from "@/core/value/scoring";
-import type { ValueRow } from "@/core/value/types";
+import type { ValueDip, ValueRow } from "@/core/value/types";
 
 // Builders for the value screen's unit tests: a plausible company, with any
 // field overridden.
@@ -121,6 +121,21 @@ export function row(symbol: string, overrides: Partial<ValueRow> = {}): ValueRow
     lists: [],
     fiscalYearEnd: Date.UTC(2026, 2, 31),
     ttmThrough: Date.UTC(2026, 8, 30),
+    ...overrides,
+  };
+}
+
+/** A Dip finder state: at its rising 200-day average, 18% under the high, unless overridden. */
+export function dip(overrides: Partial<ValueDip> = {}): ValueDip {
+  return {
+    state: "at_support",
+    offHigh: -0.18,
+    trendUp: true,
+    daysInDip: 40,
+    supports: [{ kind: "ma200", price: 98, distance: 0.0204, touches: 1 }],
+    turnedOn: null,
+    volumeDryUp: 0.8,
+    note: "At its rising 200-day average (₹98, 2.0% below the price) after a 18% pullback; a close under ₹95 breaks it.",
     ...overrides,
   };
 }
