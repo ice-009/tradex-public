@@ -68,14 +68,14 @@ export function useValueScreen(): ValueFeed {
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
-    const tick = async () => {
-      const entry = entries.get(day);
-      const age = entry ? Date.now() - entry.at : Infinity;
-      if (!entry?.data || age >= delayFor(entry.data.status)) await load(day);
+    // On mount, ask only if the kept answer is missing or stale; after that each timer asks again.
+    const tick = async (due: boolean) => {
+      if (due) await load(day);
       if (cancelled) return;
-      timer = setTimeout(tick, delayFor(entries.get(day)?.data?.status));
+      timer = setTimeout(() => void tick(true), delayFor(entries.get(day)?.data?.status));
     };
-    void tick();
+    const entry = entries.get(day);
+    void tick(!entry?.data || Date.now() - entry.at >= delayFor(entry.data.status));
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);

@@ -121,7 +121,7 @@ export function ValueTable({
                 <th key={key} className={col.left ? "is-left" : ""} aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"} title={col.title}>
                   <button type="button" onClick={() => onSort(nextSort(sort, key))}>
                     {col.label}
-                    {active && <span className="tx-val-arrow">{sort.dir === 1 ? " ▲" : " ▼"}</span>}
+                    {active && <span className="tx-val-arrow" aria-hidden>{sort.dir === 1 ? " ▲" : " ▼"}</span>}
                   </button>
                 </th>
               );
