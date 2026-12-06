@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Tool } from "@/chart/types";
 import { DEFAULT_CORRELATION_SETTINGS } from "@/core/risk/sizing";
+import type { ValueProfileId } from "@/core/value/types";
 
 // Small UI-preference store for the drawing/chart chrome (kept apart from the
 // terminal store): hide-all-drawings, crosshair sync, and the tool last used in
@@ -24,10 +25,13 @@ export interface UIPrefs {
   corrSizing: boolean;
   maxCorrRisk: number;
   corrThreshold: number;
+  /** Value panel (issue #105): the long-term capital its model portfolio is sized for (₹, apart from the trading capital above), and the risk profile. */
+  valueCapital: number;
+  valueProfile: ValueProfileId;
 }
 
 const STORAGE_KEY = "tradex.uiprefs.v1";
-const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, showPlans: true, autoPatterns: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold };
+const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, showPlans: true, autoPatterns: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold, valueCapital: 500_000, valueProfile: "balanced" };
 
 let prefs: UIPrefs | null = null;
 const listeners = new Set<() => void>();
@@ -103,5 +107,9 @@ export function toggleAutoPatterns() {
 }
 
 export function setCorrelationSizing(patch: Partial<Pick<UIPrefs, "corrSizing" | "maxCorrRisk" | "corrThreshold">>) {
+  setPrefs((current) => ({ ...current, ...patch }));
+}
+
+export function setValuePlan(patch: Partial<Pick<UIPrefs, "valueCapital" | "valueProfile">>) {
   setPrefs((current) => ({ ...current, ...patch }));
 }

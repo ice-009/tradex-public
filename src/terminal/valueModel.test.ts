@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import type { ValueRow, ValueScreen } from "@/core/value/types";
+import fixture from "@/test/fixtures/valueScreen.json";
+import { DEFAULT_FILTERS, crore, filterRows, hindsightCaption, nextSort, pct, sectorExposure, sortRows, sizeOf } from "./valueModel";
+
+const screen = fixture as unknown as ValueScreen;
+const rows = screen.rows;
+const bySymbol = new Map(rows.map((row) => [row.symbol, row]));
+
+describe("formatting", () => {
+  it("writes percentages with a real minus sign and no negative zero", () => {
+    expect(pct(0.123)).toBe("12%");
+    expect(pct(-0.123, 1)).toBe("−12.3%");
+    expect(pct(0.05, 0, true)).toBe("+5%");
+    expect(pct(-0.001)).toBe("0%");
+    expect(pct(null)).toBe("–");
+  });
+
+  it("writes crore in lakh crore above 1,00,000", () => {
+    expect(crore(227_364)).toBe("2.27 L cr");
+    expect(crore(4_500)).toBe("4,500 cr");
+  });
+});
+
+describe("sortRows", () => {
+  it("sorts numbers with missing values last in both directions", () => {
+    const asc = sortRows(rows, { key: "pe", dir: 1 });
+    const desc = sortRows(rows, { key: "pe", dir: -1 });
+    const firstNull = (list: ValueRow[]) => list.findIndex((row) => row.pe === null);
+    expect(asc[0].pe!).toBeLessThanOrEqual(asc[1].pe!);
+    expect(desc[0].pe!).toBeGreaterThanOrEqual(desc[1].pe!);
+    if (firstNull(asc) >= 0) expect(asc.slice(firstNull(asc)).every((row) => row.pe === null)).toBe(true);
+    if (firstNull(desc) >= 0) expect(desc.slice(firstNull(desc)).every((row) => row.pe === null)).toBe(true);
+  });
+
+  it("flips the same column and starts text A→Z, numbers high→low", () => {
+    expect(nextSort({ key: "score", dir: -1 }, "score")).toEqual({ key: "score", dir: 1 });
+    expect(nextSort({ key: "score", dir: -1 }, "name")).toEqual({ key: "name", dir: 1 });
+    expect(nextSort({ key: "name", dir: 1 }, "pe")).toEqual({ key: "pe", dir: -1 });
+  });
+});
+
+describe("filterRows", () => {
+  it("hides red-flagged rows by default and needs every chosen strategy", () => {
+    const passing = filterRows(rows, DEFAULT_FILTERS);
+    expect(passing.length).toBe(rows.filter((row) => row.passes).length);
+    const both = filterRows(rows, { ...DEFAULT_FILTERS, hideFlagged: false, strategies: ["magic", "acquirer"] });
+    expect(both.length).toBeGreaterThan(0);
+    expect(both.every((row) => row.strategies.includes("magic") && row.strategies.includes("acquirer"))).toBe(true);
+  });
+
+  it("searches symbol and name, and filters size and type", () => {
+    expect(filterRows(rows, { ...DEFAULT_FILTERS, hideFlagged: false, query: "consultancy" }).map((row) => row.symbol)).toContain("TCS");
+    const fin = filterRows(rows, { ...DEFAULT_FILTERS, hideFlagged: false, kind: "fin" });
+    expect(fin.every((row) => row.financial)).toBe(true);
+    const large = filterRows(rows, { ...DEFAULT_FILTERS, hideFlagged: false, size: "L" });
+    expect(large.every((row) => sizeOf(row) === "L" && row.marketCap >= 20_000)).toBe(true);
+  });
+});
+
+describe("plan helpers", () => {
+  it("adds up each sector's weight in a model portfolio", () => {
+    const balanced = screen.profiles.find((profile) => profile.id === "balanced")!;
+    const sectors = sectorExposure(balanced.holdings, (symbol) => bySymbol.get(symbol));
+    expect(sectors.reduce((sum, entry) => sum + entry.weight, 0)).toBeCloseTo(1, 6);
+    expect(sectors[0].weight).toBeGreaterThanOrEqual(sectors.at(-1)!.weight);
+  });
+
+  it("says the fixture's basket lagged and fell harder, and that it isn't a backtest", () => {
+    const caption = hindsightCaption(screen.profiles[1].stats);
+    expect(caption).toContain("lagged NIFTY 500");
+    expect(caption).toContain("fell harder");
+    expect(caption).toContain("not a backtest");
+  });
+});
