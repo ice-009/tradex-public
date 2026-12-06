@@ -5,6 +5,7 @@
 //
 // Types only: this module has no runtime code and imports only from src/core.
 
+import type { ValueScreen } from "@/core/value/types";
 import type { CostModel, CostPresetId } from "@/core/backtest/costs";
 import type { BacktestResult, EntryMode } from "@/core/backtest/portfolio";
 import type { ChartInterval, ChartRange } from "@/core/market/intervals";
@@ -467,6 +468,15 @@ export interface TradesResponse {
  * of the stocks and NIFTY, lined up on NIFTY's sessions; the browser builds issue #40's risk model
  * from them (src/core/risk). In the Time Machine the window ends at that day's close.
  */
+/** GET /api/value (issue #105): the value screen; ?asOf=YYYY-MM-DD uses only statements public by that day. */
+export type ValueScreenResponse =
+  | { status: "ready"; screen: ValueScreen }
+  /** The first build of the day reads ~1,400 stocks' bars from the hub: poll. */
+  | { status: "syncing"; progress: { done: number; total: number }; stage: string }
+  /** The hub has no fundamentals (an older hub, or `hub data fundamentals` never run). */
+  | { status: "unavailable"; reason: string }
+  | { status: "error"; error: string };
+
 export type RiskReturnsResponse =
   | {
       status: "ready";
