@@ -123,17 +123,18 @@ export const Icons = {
       <path d="M5 6V4h14v2M12 4v16M9 20h6" />
     </Svg>
   ),
+  // Position tools: the up / down tokens, so the icons follow the theme.
   long: (p: IconProps) => (
     <Svg {...p}>
-      <rect x={4} y={3} width={16} height={10} rx={1} fill="rgba(38, 166, 154, 0.3)" stroke="#26a69a" />
-      <rect x={4} y={13} width={16} height={7} rx={1} fill="rgba(239, 83, 80, 0.26)" stroke="#ef5350" />
+      <rect x={4} y={3} width={16} height={10} rx={1} style={{ fill: "color-mix(in srgb, var(--pos) 30%, transparent)", stroke: "var(--pos)" }} />
+      <rect x={4} y={13} width={16} height={7} rx={1} style={{ fill: "color-mix(in srgb, var(--neg) 26%, transparent)", stroke: "var(--neg)" }} />
       <path d="M8 10l4-4 4 4" stroke="currentColor" />
     </Svg>
   ),
   short: (p: IconProps) => (
     <Svg {...p}>
-      <rect x={4} y={4} width={16} height={7} rx={1} fill="rgba(239, 83, 80, 0.26)" stroke="#ef5350" />
-      <rect x={4} y={11} width={16} height={10} rx={1} fill="rgba(38, 166, 154, 0.3)" stroke="#26a69a" />
+      <rect x={4} y={4} width={16} height={7} rx={1} style={{ fill: "color-mix(in srgb, var(--neg) 26%, transparent)", stroke: "var(--neg)" }} />
+      <rect x={4} y={11} width={16} height={10} rx={1} style={{ fill: "color-mix(in srgb, var(--pos) 30%, transparent)", stroke: "var(--pos)" }} />
       <path d="M8 14l4 4 4-4" stroke="currentColor" />
     </Svg>
   ),
@@ -370,6 +371,24 @@ export const Icons = {
   screener: (p: IconProps) => (
     <Svg {...p}>
       <path d="M3 5h18l-7 8v6l-4 2v-8z" />
+    </Svg>
+  ),
+  // Theme switcher: light, dark, follow the system.
+  sun: (p: IconProps) => (
+    <Svg {...p}>
+      <circle cx={12} cy={12} r={4} />
+      <path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4" />
+    </Svg>
+  ),
+  moon: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" />
+    </Svg>
+  ),
+  monitor: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x={3} y={4} width={18} height={12} rx={1.5} />
+      <path d="M8 20h8M12 16v4" />
     </Svg>
   ),
   logout: (p: IconProps) => (

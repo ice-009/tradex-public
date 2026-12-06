@@ -19,6 +19,8 @@ import {
 import { commitDrawings, redoDrawings, undoDrawings } from "./drawingHistory";
 import { publishCrosshair, subscribeCrosshair } from "./crosshairSync";
 import { toggleAutoPatterns, toggleShowPlans, toggleSyncCrosshair, usePrefs } from "./uiPrefs";
+import { readTheme, useResolvedTheme } from "./ThemeController";
+import { CHART_THEMES } from "@/chart/theme";
 import { GROUP_LABEL, focusedHit, useIdea, useScreenerFeed } from "@/client/screenerFeed";
 import { DrawingProperties } from "./DrawingProperties";
 import { CHART_INTERVAL_CONFIG, INTERVAL_META } from "@/core/market/intervals";
@@ -145,6 +147,7 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
       },
       onNeedOlder: () => needOlderRef.current?.(),
     });
+    engine.setTheme(CHART_THEMES[readTheme()]);
     engineRef.current = engine;
     engines.set(index, engine);
     const unsubscribeSync = subscribeCrosshair((source, time) => {
@@ -159,6 +162,9 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
     };
   }, [index]);
 
+  // The canvas can't read CSS variables cheaply per frame: it gets the matching chart theme and repaints.
+  const scheme = useResolvedTheme();
+  useEffect(() => engineRef.current?.setTheme(CHART_THEMES[scheme]), [scheme]);
   useEffect(() => engineRef.current?.setChartType(cell.chartType), [cell.chartType]);
   useEffect(() => engineRef.current?.setScaleMode(cell.scaleMode), [cell.scaleMode]);
   useEffect(() => engineRef.current?.setShowVolume(cell.showVolume), [cell.showVolume]);

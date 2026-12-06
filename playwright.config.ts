@@ -33,12 +33,15 @@ export default defineConfig({
     timezoneId: "Asia/Kolkata",
   },
   projects: [
-    { name: "setup", testMatch: /auth\.setup\.ts/, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } } },
+    { name: "setup", testMatch: /auth\.setup\.ts/, use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, colorScheme: "dark" } },
     {
       name: "chromium",
       testMatch: /\.spec\.ts/,
       dependencies: ["setup"],
-      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, storageState: "e2e/.run/user.json" },
+      // The theme defaults to "System" and Playwright emulates a light OS unless told
+      // otherwise: emulate dark so every spec (and the dark chart baselines) sees the
+      // dark theme. Light-theme specs opt in with test.use({ colorScheme: "light" }).
+      use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, storageState: "e2e/.run/user.json", colorScheme: "dark" },
     },
   ],
   webServer: [

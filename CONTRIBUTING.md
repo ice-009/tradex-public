@@ -44,7 +44,7 @@ CI's `docker` job runs the real stack instead: `docker compose up` with no `.env
 
 - `e2e/smoke.spec.ts`: sign in, open a chart, run a screen, run a backtest, open the plan.
 - `e2e/value.spec.ts`: the Value panel (#105) on a real screen (`/api/value` answered from `src/test/fixtures/valueScreen.json`): each tab, sorting, a strategy filter, the stock side panel and opening it on the chart, the syncing, unavailable, error and Time Machine states.
-- `e2e/chart.visual.spec.ts`: screenshots of the chart canvas (candles, the trade-plan overlay, drawings) compared with the baselines in `e2e/__screenshots__`, with a small tolerance for anti-aliasing.
+- `e2e/chart.visual.spec.ts`: screenshots of the chart canvas (candles, the trade-plan overlay, drawings) compared with the baselines in `e2e/__screenshots__`, with a small tolerance for anti-aliasing, in the dark theme and again in the light theme (`*-light.png`). The specs emulate a dark OS by default (`playwright.config.ts`), so the theme, which follows the OS until the user picks one, is dark unless a test asks for `colorScheme: "light"`.
 
 The baselines are rendered on Linux in the Playwright container CI uses, so the screenshot tests are skipped on macOS and Windows. To run them locally, or to re-render the baselines after an intended change to the chart, use Docker:
 
