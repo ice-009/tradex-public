@@ -32,7 +32,7 @@ function through(closes: readonly Close[], day: number): readonly Close[] {
   return end === closes.length ? closes : closes.slice(0, end);
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 export function buildValueScreen(input: ValueInput): ValueScreen {
   const notes = [...(input.notes ?? [])];
@@ -163,9 +163,9 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
   const profiles: ValueProfile[] = buildProfiles(chosen, bySymbol, calendar, (symbol) => returns.get(symbol) ?? [], market);
 
   if (input.restructured === null) notes.push("Demergers and mergers couldn't be read from the Market Data Hub: no company is flagged as restructured.");
-  if (noBars) notes.push(`${plural(noBars, "liquid company")} with statements had no daily bars and wasn't scored.`);
-  if (annualTtm) notes.push(`${plural(annualTtm, "company")} had no 4 recent quarters: TTM figures are the last fiscal year's.`);
-  if (balanceShares) notes.push(`${plural(balanceShares, "company")}' share count came from the last balance sheet (no quote): market caps may be off after a split, bonus or issue since.`);
+  if (noBars) notes.push(`${plural(noBars, "liquid company", "liquid companies")} with statements had no daily bars: not scored.`);
+  if (annualTtm) notes.push(`${plural(annualTtm, "company", "companies")} had no 4 recent quarters: TTM figures are the last fiscal year's.`);
+  if (balanceShares) notes.push(`${plural(balanceShares, "company's", "companies'")} share count came from the last balance sheet (no quote): market caps may be off after a split, bonus or issue since.`);
   if (!benchmark.length) notes.push("No NIFTY 500 bars: beta, residual momentum and the benchmark's statistics are missing.");
 
   rows.sort((a, b) => (b.scores.total ?? -Infinity) - (a.scores.total ?? -Infinity) || a.symbol.localeCompare(b.symbol));
