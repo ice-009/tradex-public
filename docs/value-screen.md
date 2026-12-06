@@ -9,9 +9,10 @@ A full-market, long-term shortlist: which NSE companies are cheap against their 
 | Fundamentals, liquidity and index valuations | market-data-hub (#65) | statements with point-in-time `availableFrom`, `/v1/fundamentals*`, `/v1/market/liquidity`, `/v1/indices/valuations` |
 | Engine | `src/core/value/` (pure) | price factors, metrics, flags, scores, strategies, lists, model portfolio, basket stats |
 | Service + route | `src/server/services/valueScreen.ts`, `GET /api/value` | reads the hub, runs the engine once per day (and per Time Machine day), caches |
+| Company history | `src/server/services/valueCompany.ts`, `GET /api/value/company?symbol=&asOf=` | one company's statements and monthly point-in-time P/E for the stock drawer (`src/core/value/company.ts`) |
 | Panel | `src/terminal/Value*.tsx` | Plan, Shortlists, Explore, Market tabs and the stock drawer |
 
-The shapes the engine produces and the panel shows are in `src/core/value/types.ts`. The route's answer is `ValueScreenResponse` in `src/contracts/api.ts`. `src/test/fixtures/valueScreen.json` is a real screen (2 Dec 2026, trimmed to ~250 companies) for UI work and tests.
+The shapes the engine produces and the panel shows are in `src/core/value/types.ts`. The route's answer is `ValueScreenResponse` in `src/contracts/api.ts`. `src/test/fixtures/valueScreen.json` is a real screen (2 Dec 2026, trimmed to 250 companies: every list member and holding, the top 6 of each theme, then the best totals; a theme's `symbols` are trimmed to those rows, `peers` are not) for UI work and tests. Whether the screen picks stocks is tested point in time in [docs/research/value-screen.md](research/value-screen.md).
 
 ## Hub contract (market-data-hub#65)
 
@@ -50,13 +51,15 @@ Every company the hub has statements for (or only `symbols`), with only the peri
 
 - Income: `revenue, grossProfit, ebit, operatingIncome, unusualItems, pretaxIncome, taxProvision, netIncome, interestExpense, sga, depreciation, dilutedEps`
 - Balance sheet (annual; quarterly when available): `totalAssets, currentAssets, currentLiabilities, equity, totalDebt, longTermDebt, cash, receivables, netPpe, sharesOutstanding`
-- Cash flow (annual): `operatingCashFlow, capex, freeCashFlow, dividendsPaid`
+- Cash flow (annual): `operatingCashFlow, capex, freeCashFlow, dividendsPaid, buybacks` (`buybacks`: Yahoo's "Repurchase Of Capital Stock", negative; read when served)
 
 `netIncome` is profit to common shareholders.
 
 ### `GET /v1/fundamentals?symbols=A,B&asOf=`
 
-The same shape for a few symbols. Use it for the stock drawer's statement history.
+The same shape for a few symbols. Use it for the stock drawer's statement history. Periods also carry `estimated` (true when `availableFrom` is the SEBI-deadline estimate).
+
+Daily bars (`/v1/candles/batch`) carry `dp`, NSE's delivery %: the engine means the last 60 sessions' for `deliveryPct`.
 
 ### `GET /v1/market/liquidity?asOf=&minCr=1`
 
@@ -99,14 +102,33 @@ Metrics:
 - M-score: the 8-variable Beneish formula.
 - `peVsHistory`: the market cap at each past fiscal year-end (via the adjusted price path) ÷ that year's net income. Its median against today's P/E. Null if shares changed by more than 5% (merger, split, issue).
 
-Flags, lists and strategies follow `types.ts`.
+Round 2 (sharper signals):
+- `peClean`: market cap ÷ (TTM profit − 0.75 × TTM unusual items). Yahoo's "Total Unusual Items" is pre-tax, gains positive, and is taken over the same span as the TTM profit.
+- `quarterProfitYoy`: the newest quarter's net profit ÷ the quarter ending 365 ± 20 days earlier − 1 (null unless that quarter made a profit). `earningsAcceleration`: that minus the previous quarter's own YoY growth, clipped to ±1.
+- Earnings surprise (internal, not shown): the same quarter-on-year-ago change in rupees ÷ market cap.
+- `shareholderYield`: the last fiscal year's dividends paid + buybacks (outflows) ÷ market cap.
+- `deliveryPct` (a fraction): the mean of the last 60 bars' delivery %, needing 20 of them. Without that, the liquidity list's last session is used and the notes say so.
+- `peerCheapness`: the percentile of EBIT/EV within the industry, or within the sector when the industry has fewer than 5 companies (financials: earnings yield among financials). `peers`: up to 6 others of the same industry by market cap, else of the sector.
+- `thesis` / `risks` (`narrative.ts`): 2–4 lines each, generated from thresholds on the row's numbers. Red flags come first among the risks.
+
+Flags, lists and strategies follow `types.ts`, with these additions:
+- `one_off_profit`: unusual items > 30% of TTM pre-tax profit.
+- `unexplained_drop`: 1-year return < −40% with residual momentum < −2.
+- `thin_data`: fewer than 3 fiscal years of income statements.
+
+All three are warnings: `passes` doesn't change. A company with `one_off_profit` or `unexplained_drop` is on no list (they stand in for the research run's hand exclusions). The model portfolio skips all three.
+
+Themes (`themes.ts`): 14 groups.
+- Membership is by Yahoo industry or sector, plus hand-kept symbols for defence, railways, EV and PSUs. NSE's constituent lists aren't in the hub.
+- Each theme shows its members (best total first), their median total and positive P/E, and its NSE index's P/E percentile over 10 years (`indexValuation`; null when the hub has no such series).
+- The service asks the hub for those indices' P/E history too. The Market tab still shows only its own list.
 
 Composite:
 - Each input is a percentile within its group.
-- Value: 0.85 × mean(EBIT/EV, earnings yield, FCF yield, within-industry EBIT/EV percentile; industries with fewer than 5 peers fall back to the sector) + 0.15 × the P/E-vs-history percentile (0.5 when missing).
+- Value: 0.85 × mean(EBIT/EV, earnings yield, FCF yield, within-industry EBIT/EV percentile; industries with fewer than 5 peers fall back to the sector) + 0.15 × the P/E-vs-history percentile (0.5 when missing). Since round 2, the current earnings yield is on clean profit (ex unusual items).
 - Quality: mean of ROCE 3y, ROCE min, gross profitability, F-score, low accruals, cash conversion (capped at 1.5) and low debt.
 - Trend: mean of residual momentum, 12-1 momentum and distance from the high.
-- Growth: mean of revenue CAGR and TTM growth.
+- Growth: mean of revenue CAGR, TTM growth and the earnings surprise (round 2).
 - Financials: value = mean(P/B ÷ ROE% (low is good), P/E (low is good), P/E vs history); quality = mean(ROE, profit CAGR, TTM growth); trend as above.
 
 Model portfolio:
@@ -116,7 +138,12 @@ Model portfolio:
   - fin: 6 large lenders from "fin", market cap ≥ ₹20,000 cr preferred
   - small: 8 from "small"
   - cyc: 3 from "cyclical", but only those with debt/equity < 0.5, dividend yield ≥ 3% and no earnings spike
-- Within each bucket, take the highest totals that pass the flags, prefer ≥ 2 strategies, allow at most 2 per industry, and keep any sector at 25% or less of the portfolio.
+- Within each bucket:
+  - take the highest totals that pass the flags, skipping `one_off_profit`, `unexplained_drop` and `thin_data`;
+  - break near-ties (the same total to the hundredth) by peer cheapness, then delivery %;
+  - prefer ≥ 2 strategies;
+  - allow at most 2 per industry;
+  - keep any sector at 25% or less of the portfolio.
 - Equal weight inside a bucket.
 - Profiles (core / hist / fin / small / cyc):
   - conservative: 0.35 / 0.20 / 0.20 / 0.10 / 0.15
@@ -125,3 +152,11 @@ Model portfolio:
 - Basket stats use daily-rebalanced weights over the last 756 sessions.
 
 Entry plan (UI): 40% now, 30% after the next quarterly results season, 30% after the one after. Buy the next tranche early if NIFTY 50 closes 8% under the screen day's close. Shares are whole and filled cumulatively, so a position whose target buys at least one share always gets one in tranche 1.
+
+## `GET /api/value/company?symbol=TCS[&asOf=YYYY-MM-DD]`
+
+Answers `ValueCompanyResponse` (`src/contracts/api.ts`): `ready` with a `ValueCompany`, `unavailable` (no hub, no statements for the symbol, or a hub without the endpoint), or `error`.
+- The service reads `/v1/fundamentals?symbols=X&asOf=` and ~4 years of the stock's bars as traded, adjusted with its split and bonus factors.
+- `annual` and `quarterly` hold the periods public by the day, oldest first, in ₹ crore. ROCE = EBIT ÷ (total assets − current liabilities); ROE = profit ÷ equity.
+- `peHistory` is the P/E at each month end: today's share count × the adjusted close, over the TTM profit published by that month end (4 quarters spanning a year, else the last fiscal year). It is null where that profit is ≤ 0.
+- Answers are kept in memory for an hour; a Time Machine day's are kept until evicted.
