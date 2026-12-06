@@ -15,6 +15,8 @@ export interface UIPrefs {
   groupTools: Record<string, Tool>;
   /** Draw the screener's entry/stop/target zones on charts of stocks with a setup. */
   showPlans: boolean;
+  /** Draw a stock's support levels when it was opened from the Value panel's Dip finder (issue #113). */
+  showSupports: boolean;
   /** Draw automatic chart patterns + S/R zones on every chart. */
   autoPatterns: boolean;
   /** Position sizing (setup card): trading capital in ₹ and the most one trade may lose, % of capital. */
@@ -35,7 +37,7 @@ export interface UIPrefs {
 }
 
 const STORAGE_KEY = UI_PREFS_KEY;
-const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, showPlans: true, autoPatterns: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold, valueCapital: 500_000, valueProfile: "balanced", theme: DEFAULT_THEME_CHOICE };
+const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, showPlans: true, showSupports: true, autoPatterns: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold, valueCapital: 500_000, valueProfile: "balanced", theme: DEFAULT_THEME_CHOICE };
 
 let prefs: UIPrefs | null = null;
 const listeners = new Set<() => void>();
@@ -100,6 +102,10 @@ export function setGroupTool(group: string, tool: Tool) {
 
 export function toggleShowPlans() {
   setPrefs((current) => ({ ...current, showPlans: !current.showPlans }));
+}
+
+export function toggleShowSupports() {
+  setPrefs((current) => ({ ...current, showSupports: !current.showSupports }));
 }
 
 export function setSizing(patch: Partial<Pick<UIPrefs, "capital" | "riskPct" | "maxOpen" | "maxLeverage">>) {
