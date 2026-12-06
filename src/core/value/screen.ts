@@ -159,7 +159,7 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
   const lists = buildLists(rows);
   markLists(rows, lists);
   const bySymbol = new Map(rows.map((row) => [row.symbol, row]));
-  const chosen = chooseHoldings(rows, lists);
+  const chosen = chooseHoldings(rows, buildLists(rows, false));
   const profiles: ValueProfile[] = buildProfiles(chosen, bySymbol, calendar, (symbol) => returns.get(symbol) ?? [], market);
 
   if (input.restructured === null) notes.push("Demergers and mergers couldn't be read from the Market Data Hub: no company is flagged as restructured.");

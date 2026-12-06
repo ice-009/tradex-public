@@ -6,7 +6,9 @@ import type { ValueBasketStats, ValueBucket, ValueBucketId, ValueHolding, ValueL
 // three risk profiles that weight them, and each profile's basket statistics.
 //
 // The research run picked the holdings by hand. Here they are chosen by rule
-// (docs/value-screen.md), bucket by bucket in this order:
+// (docs/value-screen.md), bucket by bucket in this order, each from its list's
+// rule without the list's display cap (so a bucket whose extra conditions
+// rule out most of a 12-name list can still fill up):
 //
 //   core 8 from "core" · hist 5 from "hist" · fin 6 from "fin" (market cap
 //   ≥ ₹20,000 cr first) · small 8 from "small" · cyc 3 from "cyclical" (only
@@ -57,7 +59,7 @@ function fits(bucket: ValueBucketId, row: ValueRow): boolean {
 /** Preferred candidates come first within a bucket. */
 const preferred = (bucket: ValueBucketId, row: ValueRow) => (bucket === "fin" ? row.marketCap >= LARGE_LENDER_CR : row.strategies.length >= 2);
 
-/** The holdings of every bucket, chosen by the rules in the file comment. */
+/** The holdings of every bucket, chosen by the rules in the file comment (`lists`: buildLists(rows, false)). */
 export function chooseHoldings(rows: readonly ValueRow[], lists: Record<ValueList, string[]>): Record<ValueBucketId, string[]> {
   const bySymbol = new Map(rows.map((row) => [row.symbol, row]));
   const held = new Map<string, ValueBucketId>();

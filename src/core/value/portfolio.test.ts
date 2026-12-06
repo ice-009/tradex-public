@@ -35,6 +35,15 @@ describe("value shortlists", () => {
   });
 });
 
+describe("value shortlist caps", () => {
+  it("caps a list for display, not the pool the portfolio draws from", () => {
+    const rows = Array.from({ length: 25 }, (_, i) => row(`S${i}`, { marketCap: 5_000, turnover: 5, scores: total(i / 100) }));
+    expect(buildLists(rows).small).toHaveLength(20);
+    expect(buildLists(rows).small[0]).toBe("S24");
+    expect(buildLists(rows, false).small).toHaveLength(25);
+  });
+});
+
 describe("value model portfolio", () => {
   const lists = (entries: Partial<Record<ValueList, string[]>>): Record<ValueList, string[]> => ({ core: [], small: [], fin: [], hist: [], cyclical: [], ...entries });
 

@@ -24,13 +24,13 @@ const byTotal = (a: ValueRow, b: ValueRow) => (b.scores.total ?? -Infinity) - (a
 const lt = (value: number | null, limit: number) => value !== null && value < limit;
 const gt = (value: number | null, limit: number) => value !== null && value > limit;
 
-/** Each list's symbols, best first. Rows must carry unrounded numbers. */
-export function buildLists(rows: readonly ValueRow[]): Record<ValueList, string[]> {
+/** Each list's symbols, best first (`capped` false: every company that qualifies). Rows must carry unrounded numbers. */
+export function buildLists(rows: readonly ValueRow[], capped = true): Record<ValueList, string[]> {
   const nonFin = rows.filter((row) => !row.financial);
   const ok = nonFin.filter((row) => row.passes);
   const spike = (row: ValueRow) => row.flags.includes("earnings_spike");
   const picked = (row: ValueRow) => row.strategies.length >= 1 && lt(row.pe, 30) && !row.cyclical && !spike(row);
-  const take = (list: ValueList, candidates: ValueRow[], order = byTotal) => candidates.sort(order).slice(0, LIST_SIZES[list]).map((row) => row.symbol);
+  const take = (list: ValueList, candidates: ValueRow[], order = byTotal) => candidates.sort(order).slice(0, capped ? LIST_SIZES[list] : undefined).map((row) => row.symbol);
   return {
     core: take(
       "core",
