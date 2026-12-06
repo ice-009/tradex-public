@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import type { ValueList, ValueRow, ValueScreen, ValueStrategy } from "@/core/value/types";
 import { BarChart, type BarDatum } from "./ValueCharts";
-import { EXPLORE_COLUMNS, FIN_COLUMNS, NONFIN_COLUMNS, ValueTable } from "./ValueTable";
+import { EXPLORE_COLUMNS, FIN_COLUMNS, NONFIN_COLUMNS, ValueTable, type OpenStock } from "./ValueTable";
 import { Icons } from "./icons";
 import {
   DEFAULT_FILTERS,
@@ -36,9 +36,14 @@ const kept: { list: ValueList; listSorts: Partial<Record<ValueList, Sort>>; filt
 };
 const remember = (patch: Partial<typeof kept>) => Object.assign(kept, patch);
 
+/** Open Explore with these filters next time it mounts (Themes, Map and Overview lead here); the rest reset. */
+export const presetExplore = (patch: Partial<ExploreFilters>) => remember({ filters: { ...DEFAULT_FILTERS, hideFlagged: false, ...patch } });
+/** Open Shortlists on this list next time it mounts. */
+export const presetList = (list: ValueList) => remember({ list });
+
 interface TabProps {
   screen: ValueScreen;
-  onOpen: (symbol: string) => void;
+  onOpen: OpenStock;
   selected: string | null;
 }
 
@@ -101,7 +106,10 @@ export function ValueExplore({ screen, onOpen, selected }: TabProps) {
   const [sort, setSortState] = useState<Sort>(kept.exploreSort);
   const [limit, setLimit] = useState(PAGE);
   const sectors = useMemo(() => sectorsOf(screen.rows), [screen.rows]);
-  const matches = useMemo(() => sortRows(filterRows(screen.rows, filters), sort), [screen.rows, filters, sort]);
+  const themes = screen.themes ?? [];
+  const theme = themes.find((t) => t.id === filters.theme) ?? null;
+  const themeSymbols = useMemo(() => (theme ? new Set(theme.symbols) : null), [theme]);
+  const matches = useMemo(() => sortRows(filterRows(screen.rows, filters, themeSymbols), sort), [screen.rows, filters, themeSymbols, sort]);
   const setFilters = (patch: Partial<ExploreFilters>) => {
     const next = { ...filters, ...patch };
     remember({ filters: next });
@@ -132,6 +140,16 @@ export function ValueExplore({ screen, onOpen, selected }: TabProps) {
             </option>
           ))}
         </select>
+        {themes.length > 0 && (
+          <select className="tx-input" aria-label="Theme" value={filters.theme} onChange={(event) => setFilters({ theme: event.target.value })}>
+            <option value="">All themes</option>
+            {themes.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        )}
         <select className="tx-input" aria-label="Type" value={filters.kind} onChange={(event) => setFilters({ kind: event.target.value as ExploreFilters["kind"] })}>
           <option value="">Financials and others</option>
           <option value="nonfin">Non-financial</option>
@@ -159,7 +177,16 @@ export function ValueExplore({ screen, onOpen, selected }: TabProps) {
       </div>
       <p className="tx-val-count" aria-live="polite">
         {matches.length.toLocaleString("en-IN")} of {screen.rows.length.toLocaleString("en-IN")} scored companies
+        {theme ? ` in ${theme.label}` : ""}
         {matches.length > limit ? ` · showing ${limit}` : ""}
+        {JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS) && (
+          <>
+            {" · "}
+            <button type="button" className="tx-scr-clear" onClick={() => setFilters(DEFAULT_FILTERS)}>
+              Reset filters
+            </button>
+          </>
+        )}
       </p>
       <ValueTable
         label="Every scored company"

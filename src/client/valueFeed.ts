@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import type { ValueScreenResponse } from "@/contracts/api";
+import type { ValueCompanyResponse, ValueScreenResponse } from "@/contracts/api";
 import { api } from "@/client/api";
 import { useAsOfKey } from "@/client/timeMachine";
 
@@ -87,5 +87,66 @@ export function useValueScreen(): ValueFeed {
     () => EMPTY,
   );
   const retry = useCallback(() => void load(day), [day]);
+  return { data: entry.data, loading: entry.loading, retry };
+}
+
+// ------------------------------------------------------------------ one company's history
+
+// The stock drawer's statement history (GET /api/value/company), one answer per
+// day shown and symbol, kept for the session (statements change at most once a
+// quarter). An error is kept too, until Retry, so flicking through stocks never
+// hammers a failing endpoint.
+
+const MAX_COMPANIES = 40;
+const companies = new Map<string, { data: ValueCompanyResponse | null; loading: boolean }>();
+const companyListeners = new Set<() => void>();
+const notifyCompanies = () => companyListeners.forEach((listener) => listener());
+
+function subscribeCompanies(listener: () => void) {
+  companyListeners.add(listener);
+  return () => {
+    companyListeners.delete(listener);
+  };
+}
+
+async function loadCompany(key: string, symbol: string) {
+  if (companies.get(key)?.loading) return;
+  companies.set(key, { data: companies.get(key)?.data ?? null, loading: true });
+  notifyCompanies();
+  let data: ValueCompanyResponse;
+  try {
+    data = await api.valueCompany(symbol);
+  } catch (error) {
+    data = { status: "error", error: (error as Error).message };
+  }
+  companies.delete(key);
+  companies.set(key, { data, loading: false });
+  while (companies.size > MAX_COMPANIES) companies.delete(companies.keys().next().value!);
+  notifyCompanies();
+}
+
+const NO_COMPANY = { data: null, loading: true } as const;
+
+export interface ValueCompanyFeed {
+  data: ValueCompanyResponse | null;
+  loading: boolean;
+  retry: () => void;
+}
+
+/** A company's statement history for the day the terminal shows (null symbol: nothing). */
+export function useValueCompany(symbol: string | null): ValueCompanyFeed {
+  const day = useAsOfKey();
+  const key = symbol ? `${day}|${symbol}` : "";
+  useEffect(() => {
+    if (symbol && !companies.get(key)?.data) void loadCompany(key, symbol);
+  }, [key, symbol]);
+  const entry = useSyncExternalStore(
+    subscribeCompanies,
+    () => (key ? (companies.get(key) ?? NO_COMPANY) : NO_COMPANY),
+    () => NO_COMPANY,
+  );
+  const retry = useCallback(() => {
+    if (symbol) void loadCompany(key, symbol);
+  }, [key, symbol]);
   return { data: entry.data, loading: entry.loading, retry };
 }

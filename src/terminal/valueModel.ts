@@ -198,15 +198,20 @@ export interface ExploreFilters {
   /** Every one of these must pick the stock. */
   strategies: ValueStrategy[];
   hideFlagged: boolean;
+  /** A theme's id (Themes tab → Explore): only its members. */
+  theme: string;
 }
 
-export const DEFAULT_FILTERS: ExploreFilters = { query: "", sector: "", size: "", kind: "", strategies: [], hideFlagged: true };
+export const DEFAULT_FILTERS: ExploreFilters = { query: "", sector: "", size: "", kind: "", strategies: [], hideFlagged: true, theme: "" };
 
-export function filterRows(rows: readonly ValueRow[], filters: ExploreFilters): ValueRow[] {
+/** `themeSymbols`: the chosen theme's members (ignored when no theme is chosen). */
+export function filterRows(rows: readonly ValueRow[], filters: ExploreFilters, themeSymbols?: ReadonlySet<string> | null): ValueRow[] {
   const query = filters.query.trim().toLowerCase();
+  const theme = filters.theme ? (themeSymbols ?? new Set<string>()) : null;
   return rows.filter(
     (row) =>
       (!query || row.symbol.toLowerCase().includes(query) || row.name.toLowerCase().includes(query)) &&
+      (!theme || theme.has(row.symbol)) &&
       (!filters.sector || row.sector === filters.sector) &&
       (!filters.size || sizeOf(row) === filters.size) &&
       (!filters.kind || (filters.kind === "fin") === row.financial) &&
@@ -250,8 +255,13 @@ export function hindsightCaption(stats: ValueBasketStats): string {
       `${harder ? "fell harder" : softer ? "fell less" : "fell about as far"} in their worst stretch (${pct(stats.maxDrawdown3y, 0)} vs ${pct(stats.benchMaxDrawdown3y, 0)})`,
     );
   }
-  const what = parts.length ? `Today's picks ${parts.join(" and ")}. ` : "";
   const lagged = stats.ret3y !== null && stats.benchRet3y !== null && stats.ret3y < stats.benchRet3y;
+  const beat = stats.ret3y !== null && stats.benchRet3y !== null && stats.ret3y > stats.benchRet3y;
+  const harder = stats.maxDrawdown3y !== null && stats.benchMaxDrawdown3y !== null && stats.maxDrawdown3y < stats.benchMaxDrawdown3y - 0.005;
+  const softer = stats.maxDrawdown3y !== null && stats.benchMaxDrawdown3y !== null && stats.maxDrawdown3y > stats.benchMaxDrawdown3y + 0.005;
+  // "but" when the two halves pull apart (beat but fell harder; lagged but fell less).
+  const joint = (beat && harder) || (lagged && softer) ? " but " : " and ";
+  const what = parts.length ? `Today's picks ${parts.join(joint)}. ` : "";
   return (
     `${what}These are today's picks run back in time, so this is not a backtest of the method: it shows how the stocks move together.` +
     (lagged ? " Lagging the market is partly why they are cheap now; expect deeper falls than the index when foreign investors sell." : "")

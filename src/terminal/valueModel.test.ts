@@ -70,10 +70,27 @@ describe("plan helpers", () => {
     expect(sectors[0].weight).toBeGreaterThanOrEqual(sectors.at(-1)!.weight);
   });
 
-  it("says the fixture's basket lagged and fell harder, and that it isn't a backtest", () => {
-    const caption = hindsightCaption(screen.profiles[1].stats);
-    expect(caption).toContain("lagged NIFTY 500");
-    expect(caption).toContain("fell harder");
+  it("says whether the fixture's basket beat or lagged and fell harder or less, and that it isn't a backtest", () => {
+    const stats = screen.profiles.find((profile) => profile.id === "balanced")!.stats;
+    const caption = hindsightCaption(stats);
+    expect(caption).toContain(stats.ret3y! > stats.benchRet3y! ? "beat NIFTY 500 over 3 years" : "lagged NIFTY 500 over 3 years");
+    expect(caption).toContain(stats.maxDrawdown3y! < stats.benchMaxDrawdown3y! ? "fell harder" : "fell less");
     expect(caption).toContain("not a backtest");
+    // The final fixture: beat over 3 years (+47% vs +39%) but fell harder (−27% vs −19%).
+    expect(caption).toContain("Today's picks beat NIFTY 500 over 3 years (+47% vs +39%) but fell harder in their worst stretch (−27% vs −19%).");
+  });
+
+  it("words each case of the hindsight caption", () => {
+    const base = screen.profiles[0].stats;
+    const lagged = hindsightCaption({ ...base, ret3y: 0.2, benchRet3y: 0.4, maxDrawdown3y: -0.1, benchMaxDrawdown3y: -0.2 });
+    expect(lagged).toContain("lagged NIFTY 500 over 3 years (+20% vs +40%)");
+    expect(lagged).toContain("but fell less");
+    expect(lagged).toContain("partly why they are cheap");
+    const beat = hindsightCaption({ ...base, ret3y: 0.5, benchRet3y: 0.4, maxDrawdown3y: -0.3, benchMaxDrawdown3y: -0.2 });
+    expect(beat).toContain("beat NIFTY 500");
+    expect(beat).toContain("but fell harder");
+    const both = hindsightCaption({ ...base, ret3y: 0.5, benchRet3y: 0.4, maxDrawdown3y: -0.1, benchMaxDrawdown3y: -0.2 });
+    expect(both).toContain("beat NIFTY 500 over 3 years (+50% vs +40%) and fell less");
+    expect(beat).not.toContain("partly why they are cheap");
   });
 });

@@ -164,3 +164,52 @@ export function planPortfolio(
   });
   return { positions, spent, planned: fractions.map((f) => capital * f), unaffordable };
 }
+
+// ------------------------------------------------------------------ order list and export
+
+const isoDay = (key: number) => new Date(key).toISOString().slice(0, 10);
+const rupees = (value: number) => `₹${Math.round(value).toLocaleString("en-IN")}`;
+const priceText = (value: number) => value.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * One tranche's orders as plain text to paste into a broker's basket or a note:
+ * a header line, then one line per stock that buys at least one share
+ * ("BUY TCS 2 @ ≈2,522.30 CNC"), then the total. Prices are the screen day's
+ * closes, so they are marked as approximate.
+ */
+export function orderList(plan: PortfolioPlan, tranche: Tranche, label: string, screenDay: number): string {
+  const lines = plan.positions.flatMap((position) => {
+    const shares = position.shares[tranche.index] ?? 0;
+    return shares > 0 && position.price !== null ? [`BUY ${position.symbol} ${shares} @ ≈${priceText(position.price)} CNC`] : [];
+  });
+  const spent = plan.spent[tranche.index] ?? 0;
+  return [
+    `${label}: ${lines.length} order${lines.length === 1 ? "" : "s"}, ${rupees(spent)} at the ${isoDay(screenDay)} closes`,
+    ...lines,
+    `Total ≈${rupees(spent)}. Delivery (CNC) limit orders near the last price; recheck prices before sending.`,
+  ].join("\n");
+}
+
+const csvCell = (value: string) => (/[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
+
+/** The model portfolio's holdings and tranche shares as CSV, for a spreadsheet. */
+export function planCsv(plan: PortfolioPlan, tranches: readonly Tranche[], describe: (symbol: string) => { name: string; bucket: string; sector: string }): string {
+  const head = ["symbol", "name", "bucket", "sector", "weight", "target_inr", "price", ...tranches.map((t) => `tranche_${t.index + 1}_${isoDay(t.when)}`), "total_shares", "cost_inr"];
+  const rows = plan.positions.map((position) => {
+    const info = describe(position.symbol);
+    const total = position.shares.reduce((a, b) => a + b, 0);
+    return [
+      position.symbol,
+      info.name,
+      info.bucket,
+      info.sector,
+      position.weight.toFixed(4),
+      Math.round(position.target).toString(),
+      position.price === null ? "" : position.price.toFixed(2),
+      ...position.shares.map(String),
+      String(total),
+      position.price === null ? "" : Math.round(total * position.price).toString(),
+    ].map(csvCell);
+  });
+  return [head.join(","), ...rows.map((row) => row.join(","))].join("\n") + "\n";
+}

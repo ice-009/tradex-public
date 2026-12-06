@@ -1,17 +1,20 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState } from "react";
-import type { ValueProfileId, ValueRow, ValueScreen } from "@/core/value/types";
-import { EARLY_BUY_DROP, earlyBuyLevel, entryPlan, planPortfolio } from "@/core/value/entryPlan";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import type { ValueBucketId, ValueProfile, ValueProfileId, ValueRow, ValueScreen } from "@/core/value/types";
+import { EARLY_BUY_DROP, earlyBuyLevel, entryPlan, orderList, planCsv, planPortfolio, type PortfolioPlan, type Tranche } from "@/core/value/entryPlan";
 import { api } from "@/client/api";
 import { HindsightChart } from "./ValueCharts";
-import { ScoreCell } from "./ValueTable";
+import { ScoreCell, onRowKey, type OpenStock } from "./ValueTable";
+import { Icons } from "./icons";
 import { setValuePlan, usePrefs } from "./uiPrefs";
 import { BUCKET_ORDER, PROFILE_NOTES, SECTOR_CAP, dayLabel, hindsightCaption, inr, monthLabel, num, pct, price, sectorExposure } from "./valueModel";
 
 // The Value panel's Plan tab (issue #105): a model portfolio for your capital
-// and risk profile, how it is spread, what to buy in each of three tranches,
-// how the basket has moved (hindsight, not a backtest) and when to sell.
+// and risk profile, how it is spread (a mosaic of every holding by bucket, and
+// sector exposure), when to buy (a three-tranche timeline whose orders copy to
+// the clipboard), what each tranche buys (the holdings table, exportable as
+// CSV), how the basket has moved (hindsight, not a backtest) and when to sell.
 
 const MIN_CAPITAL = 10_000;
 
@@ -49,10 +52,25 @@ const TRANCHE_TEXT = [
   "The last 30% once those results are out too. Re-run the screen after the full-year (March-quarter) results.",
 ];
 
-export function ValuePlan({ screen, rows, onOpen, selected }: { screen: ValueScreen; rows: Map<string, ValueRow>; onOpen: (symbol: string) => void; selected: string | null }) {
+/** Save text as a file (the browser's download), as the Paper panel does. */
+function download(name: string, type: string, text: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+const isoDay = (key: number) => new Date(key).toISOString().slice(0, 10);
+const trancheLabel = (t: Tranche) => (t.index === 0 ? "Tranche 1 (buy now)" : `Tranche ${t.index + 1} (after ${t.season!.quarter} results)`);
+
+export function ValuePlan({ screen, rows, onOpen, selected }: { screen: ValueScreen; rows: Map<string, ValueRow>; onOpen: OpenStock; selected: string | null }) {
   const capital = usePrefs((prefs) => prefs.valueCapital);
   const profileId = usePrefs((prefs) => prefs.valueProfile);
   const [draft, setDraft] = useState<string | null>(null);
+  const { copied, copy, dismiss } = useCopy();
   const profile = screen.profiles.find((p) => p.id === profileId) ?? screen.profiles.find((p) => p.id === "balanced") ?? screen.profiles[0];
   const tranches = useMemo(() => entryPlan(screen.asOf), [screen.asOf]);
   const niftyClose = useNiftyClose(screen.asOf);
@@ -72,6 +90,11 @@ export function ValuePlan({ screen, rows, onOpen, selected }: { screen: ValueScr
   const maxSector = Math.max(SECTOR_CAP * 1.2, ...sectors.map((s) => s.weight));
   const cyclicals = profile.holdings.filter((h) => h.bucket === "cyc").map((h) => rows.get(h.symbol)?.name ?? h.symbol);
   const positionOf = new Map(plan.positions.map((p) => [p.symbol, p]));
+  const describe = (symbol: string) => {
+    const holding = profile.holdings.find((h) => h.symbol === symbol);
+    const row = rows.get(symbol);
+    return { name: row?.name ?? "", bucket: holding ? labelOf(holding.bucket) : "", sector: row?.sector ?? "" };
+  };
   const commitCapital = (text: string) => {
     const value = Number(text.replace(/[^\d.]/g, ""));
     if (Number.isFinite(value) && value >= MIN_CAPITAL) setValuePlan({ valueCapital: Math.round(value) });
@@ -123,12 +146,10 @@ export function ValuePlan({ screen, rows, onOpen, selected }: { screen: ValueScr
 
       <div className="tx-val-two">
         <section className="tx-val-card">
-          <h3>Allocation by bucket</h3>
-          <div className="tx-val-alloc" role="img" aria-label={buckets.map((id) => `${labelOf(id)} ${pct(profile.bucketWeights[id])}`).join(", ")}>
-            {buckets.map((id) => (
-              <span key={id} className={`is-${id}`} style={{ flexGrow: profile.bucketWeights[id] }} title={`${labelOf(id)}: ${pct(profile.bucketWeights[id])} · ${inr(capital * profile.bucketWeights[id])}`} />
-            ))}
-          </div>
+          <h3>
+            Allocation <span className="tx-dim">every holding, sized by weight and grouped by bucket</span>
+          </h3>
+          <Mosaic profile={profile} buckets={buckets} labelOf={labelOf} rows={rows} capital={capital} selected={selected} onOpen={onOpen} />
           <ul className="tx-val-legendlist">
             {buckets.map((id) => (
               <li key={id}>
@@ -163,23 +184,62 @@ export function ValuePlan({ screen, rows, onOpen, selected }: { screen: ValueScr
 
       <section className="tx-val-card">
         <h3>
-          Holdings and what each tranche buys <span className="tx-dim">select a stock for its profile</span>
+          Entry plan: three tranches <span className="tx-dim">each later tranche waits for a fresh results season</span>
         </h3>
+        <Timeline tranches={tranches} capital={capital} plan={plan} asOf={screen.asOf} onCopy={(t) => copy("timeline", trancheLabel(t), orderList(plan, t, trancheLabel(t), screen.asOf))} />
+        <CopyStatus copied={copied?.where === "timeline" ? copied : null} onDismiss={dismiss} />
+        <ul className="tx-val-rules">
+          <li>
+            <b>Speed-up rule:</b>{" "}
+            {niftyClose !== null
+              ? `if NIFTY 50 closes below ${Math.round(earlyBuyLevel(niftyClose)).toLocaleString("en-IN")} (${pct(EARLY_BUY_DROP)} under the ${dayLabel(screen.asOf)} close of ${Math.round(niftyClose).toLocaleString("en-IN")}), `
+              : `if NIFTY 50 closes ${pct(EARLY_BUY_DROP)} or more under its ${dayLabel(screen.asOf)} close, `}
+            buy the next tranche straight away instead of waiting for its date.
+          </li>
+          <li>
+            <b>Before every tranche,</b> re-read each holding&apos;s latest quarter. Skip a stock (and spread its money over the rest of its bucket) if profit fell more than 25% for a
+            reason that isn&apos;t one-off, debt jumped, or a governance issue appeared.
+          </li>
+          <li>
+            <b>Small caps fill slowly:</b> use limit orders near the last price and keep each order under 5% of the day&apos;s traded value.
+          </li>
+        </ul>
+      </section>
+
+      <section className="tx-val-card">
+        <div className="tx-val-cardhead">
+          <h3>
+            Holdings and what each tranche buys <span className="tx-dim">select a stock for its profile</span>
+          </h3>
+          <span className="tx-tb-spacer" />
+          <button type="button" className="tx-btn" onClick={() => copy("holdings", trancheLabel(tranches[0]), orderList(plan, tranches[0], trancheLabel(tranches[0]), screen.asOf))} title="Copy tranche 1's orders as text">
+            <Icons.clone size={14} /> Copy buy-now orders
+          </button>
+          <button
+            type="button"
+            className="tx-btn"
+            onClick={() => download(`tradex-value-plan-${profile.id}-${isoDay(screen.asOf)}.csv`, "text/csv", planCsv(plan, tranches, (symbol) => describe(symbol)))}
+            title="Download the holdings and tranche shares as CSV"
+          >
+            <Icons.list size={14} /> Download CSV
+          </button>
+        </div>
+        <CopyStatus copied={copied?.where === "holdings" ? copied : null} onDismiss={dismiss} />
         <div className="tx-val-tablewrap">
           <table className="tx-scr-table tx-val-table tx-val-holdings" aria-label="Model portfolio holdings">
             <thead>
               <tr>
                 <th className="is-left">Stock</th>
                 <th>Weight</th>
-                <th>Target ₹</th>
-                <th>Price</th>
+                <th className="is-p2">Target ₹</th>
+                <th className="is-p3">Price</th>
                 {tranches.map((t) => (
                   <th key={t.index} title={`Shares in tranche ${t.index + 1} (${pct(t.fraction)} of the target)`}>
                     {t.index === 0 ? "Buy now" : monthLabel(t.when)}
                   </th>
                 ))}
-                <th>P/E</th>
-                <th>Score</th>
+                <th className="is-p3">P/E</th>
+                <th className="is-p2">Score</th>
               </tr>
             </thead>
             <tbody>
@@ -204,29 +264,24 @@ export function ValuePlan({ screen, rows, onOpen, selected }: { screen: ValueScr
                           className={selected === h.symbol ? "is-active" : ""}
                           aria-selected={selected === h.symbol}
                           onClick={() => onOpen(h.symbol)}
-                          onKeyDown={(event) => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              onOpen(h.symbol);
-                            }
-                          }}
+                          onKeyDown={(event) => onRowKey(event, h.symbol, onOpen, selected !== null)}
                         >
                           <td className="is-left">
-                            <span className="tx-val-name">
+                            <span className="tx-val-name" title={row?.name}>
                               <b>{h.symbol}</b>
                               <span>{row?.name ?? ""}</span>
                             </span>
                           </td>
                           <td>{pct(h.weight, 1)}</td>
-                          <td>{inr(pos?.target ?? 0)}</td>
-                          <td>{price(row?.price)}</td>
+                          <td className="is-p2">{inr(pos?.target ?? 0)}</td>
+                          <td className="is-p3">{price(row?.price)}</td>
                           {(pos?.shares ?? tranches.map(() => 0)).map((n, i) => (
                             <td key={i} className={n === 0 ? "tx-dim" : ""}>
                               {n}
                             </td>
                           ))}
-                          <td>{num(row?.pe)}</td>
-                          <td>
+                          <td className="is-p3">{num(row?.pe)}</td>
+                          <td className="is-p2">
                             <ScoreCell value={row?.scores.total ?? null} />
                           </td>
                         </tr>
@@ -243,39 +298,6 @@ export function ValuePlan({ screen, rows, onOpen, selected }: { screen: ValueScr
           {plan.unaffordable.length > 0 && ` At this capital, ${plan.unaffordable.join(", ")} can't be bought at all (one share costs more than its whole target): raise the capital or leave it out.`}{" "}
           Prices are the {dayLabel(screen.asOf)} closes, so recompute before ordering.
         </p>
-      </section>
-
-      <section className="tx-val-card">
-        <h3>Entry plan: three tranches</h3>
-        <ol className="tx-val-steps">
-          {tranches.map((t) => (
-            <li key={t.index}>
-              <span className="tx-val-when">{t.index === 0 ? `Now · ${dayLabel(t.when)}` : `After ${t.season!.quarter} results · ${dayLabel(t.when)}`}</span>
-              <span className="tx-val-amount">{inr(capital * t.fraction)}</span>
-              <span className="tx-val-sub">
-                Tranche {t.index + 1}, {pct(t.fraction)}
-                {t.season ? ` (the ${t.season.label} results are due by ${dayLabel(t.when - 86_400_000)}). ` : ". "}
-                {TRANCHE_TEXT[t.index] ?? ""}
-              </span>
-            </li>
-          ))}
-        </ol>
-        <ul className="tx-val-rules">
-          <li>
-            <b>Speed-up rule:</b>{" "}
-            {niftyClose !== null
-              ? `if NIFTY 50 closes below ${Math.round(earlyBuyLevel(niftyClose)).toLocaleString("en-IN")} (${pct(EARLY_BUY_DROP)} under the ${dayLabel(screen.asOf)} close of ${Math.round(niftyClose).toLocaleString("en-IN")}), `
-              : `if NIFTY 50 closes ${pct(EARLY_BUY_DROP)} or more under its ${dayLabel(screen.asOf)} close, `}
-            buy the next tranche straight away instead of waiting for its date.
-          </li>
-          <li>
-            <b>Before every tranche,</b> re-read each holding&apos;s latest quarter. Skip a stock (and spread its money over the rest of its bucket) if profit fell more than 25% for a
-            reason that isn&apos;t one-off, debt jumped, or a governance issue appeared.
-          </li>
-          <li>
-            <b>Small caps fill slowly:</b> use limit orders near the last price and keep each order under 5% of the day&apos;s traded value.
-          </li>
-        </ul>
       </section>
 
       <section className="tx-val-card">
@@ -325,6 +347,153 @@ function Tile({ label, value, sub }: { label: string; value: string; sub: string
       <span className="tx-val-tile-label">{label}</span>
       <span className="tx-val-tile-value">{value}</span>
       <span className="tx-val-tile-sub">{sub}</span>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ copying orders
+
+interface Copied {
+  /** Which button asked (the status shows beside it). */
+  where: "timeline" | "holdings";
+  label: string;
+  text: string;
+  ok: boolean;
+}
+
+/** Copy text to the clipboard; when the browser refuses (no permission, not a secure context), keep the text to show for copying by hand. */
+function useCopy() {
+  const [copied, setCopied] = useState<Copied | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+  const copy = async (where: Copied["where"], label: string, text: string) => {
+    if (timer.current) clearTimeout(timer.current);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(text);
+      setCopied({ where, label, text, ok: true });
+      timer.current = setTimeout(() => setCopied(null), 3000);
+    } catch {
+      setCopied({ where, label, text, ok: false });
+    }
+  };
+  return { copied, copy, dismiss: () => setCopied(null) };
+}
+
+function CopyStatus({ copied, onDismiss }: { copied: Copied | null; onDismiss?: () => void }) {
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (copied && !copied.ok) area.current?.select();
+  }, [copied]);
+  if (!copied) return null;
+  if (copied.ok) {
+    const count = copied.text.split("\n").filter((line) => line.startsWith("BUY ")).length;
+    return (
+      <p className="tx-val-copystatus is-ok" role="status" data-testid="value-copy-status">
+        <Icons.check size={14} /> Copied {copied.label}: {count} order{count === 1 ? "" : "s"}.
+      </p>
+    );
+  }
+  return (
+    <div className="tx-val-copyfallback" data-testid="value-copy-fallback">
+      <p className="tx-val-copystatus" role="status">
+        This browser didn&apos;t allow copying. The orders are selected below: press Ctrl+C (⌘C on a Mac).
+        {onDismiss && (
+          <button type="button" className="tx-scr-clear" onClick={onDismiss}>
+            Close
+          </button>
+        )}
+      </p>
+      <textarea ref={area} className="tx-input" readOnly rows={Math.min(10, copied.text.split("\n").length)} value={copied.text} aria-label={`${copied.label} orders`} />
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ the tranche timeline
+
+const DAY_MS = 86_400_000;
+
+function Timeline({ tranches, capital, plan, asOf, onCopy }: { tranches: Tranche[]; capital: number; plan: PortfolioPlan; asOf: number; onCopy: (tranche: Tranche) => void }) {
+  return (
+    <ol className="tx-val-timeline" aria-label="Entry plan timeline">
+      {tranches.map((t) => {
+        const weeks = Math.round((t.when - asOf) / (7 * DAY_MS));
+        const orders = plan.positions.filter((p) => (p.shares[t.index] ?? 0) > 0).length;
+        return (
+          <li key={t.index} className={t.index === 0 ? "is-now" : ""}>
+            <span className="tx-val-tlnode" aria-hidden>
+              {t.index + 1}
+            </span>
+            <span className="tx-val-when">{t.index === 0 ? "Now" : `After ${t.season!.quarter} results`}</span>
+            <span className="tx-val-tldate">
+              {dayLabel(t.when)}
+              {t.index > 0 && <span className="tx-dim"> · in ~{weeks} weeks</span>}
+            </span>
+            <span className="tx-val-amount">{inr(capital * t.fraction)}</span>
+            <span className="tx-val-sub">
+              {pct(t.fraction)} of each position · {orders} order{orders === 1 ? "" : "s"} · {inr(plan.spent[t.index] ?? 0)} at today&apos;s prices
+            </span>
+            <span className="tx-val-sub">
+              {t.season ? `The ${t.season.label} results are due by ${dayLabel(t.when - DAY_MS)}. ` : ""}
+              {TRANCHE_TEXT[t.index] ?? ""}
+            </span>
+            <button type="button" className="tx-btn-outline tx-val-tlcopy" onClick={() => onCopy(t)} disabled={!orders}>
+              <Icons.clone size={13} /> Copy tranche {t.index + 1} orders
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+// ------------------------------------------------------------------ the allocation mosaic
+
+/** Every holding as a tile: a column per bucket (width = the bucket's weight), each stock a cell (height = its weight). */
+function Mosaic({
+  profile,
+  buckets,
+  labelOf,
+  rows,
+  capital,
+  selected,
+  onOpen,
+}: {
+  profile: ValueProfile;
+  buckets: ValueBucketId[];
+  labelOf: (id: string) => string;
+  rows: Map<string, ValueRow>;
+  capital: number;
+  selected: string | null;
+  onOpen: OpenStock;
+}) {
+  return (
+    <div className="tx-val-mosaic" role="group" aria-label={`Allocation: ${buckets.map((id) => `${labelOf(id)} ${pct(profile.bucketWeights[id])}`).join(", ")}`}>
+      {buckets.map((id) => {
+        const holdings = profile.holdings.filter((h) => h.bucket === id);
+        return (
+          <div key={id} className="tx-val-mosaiccol" style={{ flexGrow: profile.bucketWeights[id] }}>
+            {holdings.map((h) => {
+              const row = rows.get(h.symbol);
+              return (
+                <button
+                  key={h.symbol}
+                  type="button"
+                  className={`tx-val-tile-cell ${selected === h.symbol ? "is-selected" : ""}`}
+                  style={{ flexGrow: h.weight / (profile.bucketWeights[id] || 1) }}
+                  onClick={() => onOpen(h.symbol)}
+                  title={`${h.symbol}${row ? ` · ${row.name}` : ""}\n${labelOf(id)} · ${pct(h.weight, 1)} · ${inr(capital * h.weight)}`}
+                  aria-label={`${h.symbol}, ${pct(h.weight, 1)} of the portfolio, ${labelOf(id)}`}
+                >
+                  <i className={`is-${id}`} aria-hidden />
+                  <span>{h.symbol}</span>
+                  <span className="tx-val-tile-w">{pct(h.weight, 1)}</span>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })}
     </div>
   );
 }
