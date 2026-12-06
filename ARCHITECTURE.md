@@ -80,6 +80,8 @@ Tradex fetches no market data itself. Everything — candles, quotes, live price
    /v1/lots/history, /v1/fo/ban/history,                                ├▶ providers/asOf.ts ─▶ screener, plan, backtests
    /v1/adjustments/batch, /v1/symbols/changes ▶ providers/referenceHistory.ts ┘   (the only door to reference data for them)
    /v1/universe/fno ──────────────────────────▶ providers/universe.ts (index lists are snapshots in data/universe)
+   /v1/fundamentals/latest, /v1/market/liquidity,
+   /v1/indices/valuations, /v1/corporate-actions ▶ services/valueScreen.ts ─▶ /api/value (the value screen)
    /v1/status ────────────────────────────────▶ providers/hub/index.ts ─▶ budget pacing, top bar, "Market data" panel
 ```
 
@@ -406,6 +408,16 @@ Further warnings flag one trade making most of the profit, most signals being sk
 - **Delivery-based screens** need NSE delivery data, which exists only for completed sessions in the bhavcopy.
 
 The daily bars come from the hub's `/v1/candles/batch`; a symbol the hub doesn't hold yet is downloaded by the hub in the background, and the panel says so until it arrives.
+
+## Value screen (`src/core/value`, issue #105)
+
+A full-market, long-term shortlist — NSE companies cheap against their profits, cash flows, peers and their own history while still good businesses — with a model portfolio. [docs/value-screen.md](docs/value-screen.md) is the contract (the hub's endpoints, the engine's rules); `src/core/value/types.ts` holds the shapes the panel shows. The rules are a port of a Python research run (6 Dec 2026), checked against its output.
+
+- **Data** (`services/valueScreen.ts`, `GET /api/value`): the hub's liquidity list (`/v1/market/liquidity`; its `asOf` is the session), statements public by that day (`/v1/fundamentals/latest`, market-data-hub#65; each period has an `availableFrom`), 5 years of daily bars of the liquid companies with statements and NIFTY 500 — read as traded (`adjust=none`: the stored bhavcopies, nothing queued for the broker) in 40-symbol batches through `LongBars`, and adjusted here with the hub's split/bonus/demerger factors — demergers and mergers of the last ~20 months (`/v1/corporate-actions`, the `restructured` flag), index P/E history (`/v1/indices/valuations`) and the factor indices' closes. A hub without the fundamentals endpoints answers 404: the route says `unavailable`, with what to run.
+- **Engine** (pure, ~0.2 s for ~1,100 companies): `priceFactors` (returns, volatility, beta, distance from the high and the 200-day average, drawdown, residual momentum, on one session calendar), `metrics` (TTM, EV, normalised yields, ROCE, F-score, M-score, P/E vs its own fiscal year-ends), `scoring` (red flags; percentile composites for non-financials and financials apart), `strategies` (six published screens), `lists` (five shortlists), `portfolio` (five buckets chosen by rule — passes the flags, ≥ 2 strategies first, ≤ 2 per industry, no sector over 25% in any profile — three profiles, basket statistics), `indices` (index P/E percentiles, factor returns), and `screen` tying them together.
+- **Builds**: one per session day and per Time Machine day, in the background (the route answers `syncing` with progress); finished screens are kept in memory (4) and in `.cache/value/<day>.json` (bump `VALUE_ENGINE_VERSION` when the output changes); the live one is re-checked every 2 hours for a newer session.
+- **Time Machine**: `?asOf=` → statements with `availableFrom` ≤ the day, bars through its close, the liquidity list of that session. Prices stay adjusted to today and market caps use today's share count (equivalent for splits and bonuses, not for issues since).
+- **Checks**: `golden.test.ts` runs the engine on 10 real companies (`src/test/fixtures/valueGolden.json`: seed statements in the hub's shape, closes from the hub's bhavcopies) and matches the research run's metrics and price factors to 0.1%. On the full market (offline) the composite's rank correlation with the run's is 0.99 and its core list is identical; the differences are where the port fixes the run (see the PR for #105).
 
 ## Signal Lab (`src/core/lab`)
 
