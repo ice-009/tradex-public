@@ -1,0 +1,26 @@
+/* ============================================================
+   Graded plan and drift (src/terminal/PlanGrades.tsx)
+   Uses the theme tokens from globals.css; tables share ledger.css.
+   ============================================================ */
+
+.tx-grades-line { margin: 0 0 4px; font-size: var(--fs-sm); line-height: var(--lh-normal); color: var(--text); }
+.tx-grades-line.tx-dim { color: var(--text-muted); }
+.tx-grades .is-up { color: var(--pos); }
+.tx-grades .is-down { color: var(--neg); }
+.tx-grades-scroll { overflow-x: auto; }
+.tx-grades-setups td { white-space: nowrap; }
+.tx-grades-setups tr:not(.tx-grades-reason) td { border-bottom: none; }
+.tx-grades-reason td { padding-top: 0; color: var(--text-subtle); font-size: var(--fs-xs); line-height: var(--lh-normal); white-space: normal; }
+.tx-grades-ideas td { white-space: nowrap; }
+.tx-grades-ideas td:nth-child(2) { white-space: normal; min-width: 120px; }
+.tx-grades-verdict { display: inline-block; padding: 0 6px; border-radius: var(--r-full); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-xs); }
+.tx-grades-verdict.is-demoted { background: var(--neg-soft); color: var(--neg); }
+.tx-grades-verdict.is-watch { background: var(--warn-soft); color: var(--warn); }
+.tx-grades-verdict.is-in-range { background: var(--pos-soft); color: var(--pos); }
+.tx-grades-meter { display: inline-block; width: 48px; height: 6px; border-radius: var(--r-full); background: var(--surface-2); border: 1px solid var(--border); vertical-align: middle; overflow: hidden; }
+.tx-grades-meter i { display: block; height: 100%; background: var(--warn); }
+.tx-grades-setups tr.is-demoted .tx-grades-meter i { background: var(--pos); }
+.tx-grades-ideas tr.is-held td { color: var(--text-muted); }
+.tx-plan-demoted { margin: 4px 0; padding: 6px var(--sp-2); border: 1px solid var(--neg-border); border-radius: var(--r-md); background: var(--neg-soft); font-size: var(--fs-sm); line-height: var(--lh-normal); }
+.tx-plan-demoted ul { margin: 2px 0 0; padding-left: 18px; }
+.tx-grades-sub { color: var(--text-subtle); font-size: var(--fs-xs); white-space: normal; }

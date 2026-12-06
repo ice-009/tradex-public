@@ -1,9 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { DailyBar } from "@/core/types";
-import { simulatePlan } from "./backtest";
+import { simulatePlan, walkPlan } from "./backtest";
 import { rsPercentile, rsScore } from "./run";
 
 const bar = (o: number, h: number, l: number, c: number, t = 0): DailyBar => ({ t, o, h, l, c, v: 1 });
+
+describe("walkPlan", () => {
+  const bar = (o: number, h: number, l: number, c: number, t = 0) => ({ t, o, h, l, c, v: 1000 });
+  it("says where the trade filled and ended, and can be told a buy-stop is one", () => {
+    const bars = [bar(100, 101, 99, 100, 0), bar(103, 104, 102, 103.5, 1), bar(103, 112, 102, 111, 2)];
+    expect(walkPlan(bars, 0, { entry: 102, stop: 98, target: 110 }, 10)).toMatchObject({ kind: "target", entry: 103, entryIndex: 1, exit: 110, exitIndex: 2 });
+    // The close (103.5) is above the level: "auto" would buy at the signal close; "buy-stop" waits for the next session.
+    const closedAbove = [bar(100, 104, 99, 103.5, 0), bar(104, 105, 103, 104.5, 1)];
+    expect(walkPlan(closedAbove, 0, { entry: 102, stop: 98, target: null }, 1)).toMatchObject({ entry: 102, entryIndex: 0 });
+    expect(walkPlan(closedAbove, 0, { entry: 102, stop: 98, target: null }, 1, undefined, { entry: "buy-stop" })).toMatchObject({ entry: 104, entryIndex: 1, exit: 104.5 });
+  });
+});
 
 describe("simulatePlan", () => {
   const signal = bar(100, 101, 99, 100);

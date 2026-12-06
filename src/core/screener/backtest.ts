@@ -69,6 +69,37 @@ export function simulatePlan(
   holdBars: number,
   exit?: ScreenDef["exit"],
 ): { kind: "target" | "stop" | "open"; r: number } | null {
+  const walk = walkPlan(bars, signalIndex, plan, holdBars, exit);
+  return walk && { kind: walk.kind, r: walk.r };
+}
+
+/** One plan walked forward: how it ended, and where. */
+export interface PlanWalk {
+  kind: "target" | "stop" | "open";
+  /** R on the fill's own risk (entry − stop), before costs. */
+  r: number;
+  /** Fill (before slippage), and the bar it was bought on (the signal bar, or the next one for a buy-stop). */
+  entry: number;
+  entryIndex: number;
+  /** Exit price (before slippage) and the bar it happened on. */
+  exit: number;
+  exitIndex: number;
+}
+
+/**
+ * `simulatePlan` with where the trade was filled and where it ended (the sealed
+ * plan's grading, src/core/plan/grade.ts, needs the exit day). `entry`: "auto"
+ * (default) decides a buy-stop from the plan's entry against the signal close,
+ * as the evidence does; a sealed idea already says which it is.
+ */
+export function walkPlan(
+  bars: DailyBar[],
+  signalIndex: number,
+  plan: { entry: number; stop: number; target: number | null },
+  holdBars: number,
+  exit?: ScreenDef["exit"],
+  options: { entry?: "auto" | "close" | "buy-stop" } = {},
+): PlanWalk | null {
   const risk = plan.entry - plan.stop;
   if (!(risk > 0)) return null;
   const { stop, target } = plan;
@@ -78,36 +109,39 @@ export function simulatePlan(
   // Stop and target only count if a session's open has already gone through them.
   if (exit === "next-open") {
     const R = (price: number) => (price - entry) / risk;
+    const out = (kind: PlanWalk["kind"], price: number, index: number): PlanWalk => ({ kind, r: R(price), entry, entryIndex: signalIndex, exit: price, exitIndex: index });
     const last = Math.min(bars.length - 1, signalIndex + holdBars);
     for (let i = signalIndex + 1; i < last; i += 1) {
       const bar = bars[i];
-      if (bar.l <= stop) return { kind: "stop", r: R(Math.min(stop, bar.o)) };
-      if (target !== null && bar.h >= target) return { kind: "target", r: R(Math.max(target, bar.o)) };
+      if (bar.l <= stop) return out("stop", Math.min(stop, bar.o), i);
+      if (target !== null && bar.h >= target) return out("target", Math.max(target, bar.o), i);
     }
     const open = bars[last].o;
-    if (open <= stop) return { kind: "stop", r: R(open) };
-    if (target !== null && open >= target) return { kind: "target", r: R(open) };
-    return { kind: "open", r: R(open) };
+    if (open <= stop) return out("stop", open, last);
+    if (target !== null && open >= target) return out("target", open, last);
+    return out("open", open, last);
   }
   let fillBar = -1; // bar on which a buy-stop entry filled (no gap logic on that bar)
 
   // An entry above the signal close is a buy-stop for the next session.
-  if (plan.entry > bars[signalIndex].c * 1.0005) {
+  const buyStop = options.entry === "buy-stop" || ((options.entry ?? "auto") === "auto" && plan.entry > bars[signalIndex].c * 1.0005);
+  if (buyStop) {
     const next = bars[signalIndex + 1];
     if (!next || next.h < plan.entry) return null;
     entry = Math.max(next.o, plan.entry);
     fillBar = signalIndex + 1;
   }
   const R = (price: number) => (price - entry) / (entry - stop);
+  const out = (kind: PlanWalk["kind"], price: number, index: number): PlanWalk => ({ kind, r: R(price), entry, entryIndex: buyStop ? signalIndex + 1 : signalIndex, exit: price, exitIndex: index });
 
   const last = Math.min(bars.length - 1, signalIndex + holdBars);
   for (let i = signalIndex + 1; i <= last; i += 1) {
     const bar = bars[i];
     const gaps = i !== fillBar;
-    if (bar.l <= stop) return { kind: "stop", r: R(gaps ? Math.min(stop, bar.o) : stop) };
-    if (target !== null && bar.h >= target) return { kind: "target", r: R(gaps ? Math.max(target, bar.o) : target) };
+    if (bar.l <= stop) return out("stop", gaps ? Math.min(stop, bar.o) : stop, i);
+    if (target !== null && bar.h >= target) return out("target", gaps ? Math.max(target, bar.o) : target, i);
   }
-  return { kind: "open", r: R(bars[last].c) };
+  return out("open", bars[last].c, last);
 }
 
 function planMultiple(screen: ScreenDef, f: Features): number | null {

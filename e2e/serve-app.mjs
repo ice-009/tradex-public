@@ -45,6 +45,9 @@ const env = {
 
 const push = spawnSync(bin("prisma"), ["db", "push"], { cwd: ROOT, env, stdio: "inherit" });
 if (push.status !== 0) process.exit(push.status ?? 1);
+// A few weeks of sealed plans on the stub's bars, for the graded plan (#34) to grade (the job itself is off).
+const seed = spawnSync(process.execPath, [path.join(ROOT, "e2e", "seed-ledger.mjs")], { cwd: ROOT, env, stdio: "inherit" });
+if (seed.status !== 0) process.exit(seed.status ?? 1);
 
 const server = spawn(bin("next"), ["start", ROOT, "--port", PORT, "--hostname", "127.0.0.1"], { cwd: RUN, env, stdio: "inherit" });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.kill(signal));
