@@ -51,6 +51,8 @@ import type {
   TradeDto,
   TradesResponse,
   TradeUpdateRequest,
+  ValueCompanyResponse,
+  ValueScreenResponse,
 } from "@/contracts/api";
 import { asOfParam } from "@/client/timeMachine";
 import { replayActive } from "@/client/replay";
@@ -161,6 +163,12 @@ export const api = {
 
   /** Daily returns of open trades and plan ideas for the risk model (issue #40); "syncing" while a past day's bars are read. */
   riskReturns: (symbols: string[]) => getStatusJson<RiskReturnsResponse>("/api/plan/returns", withAsOf({ symbols: csv(symbols) })),
+
+  /** The value screen (#105): the full-market value + quality shortlist, as of the Time Machine's day when set; "syncing" while the day's first build runs. */
+  value: (signal?: AbortSignal) => getStatusJson<ValueScreenResponse>("/api/value", withAsOf({}), signal),
+
+  /** One company's statement history and point-in-time P/E for the Value panel's stock drawer (#105), as of the Time Machine's day when set. */
+  valueCompany: (symbol: string, signal?: AbortSignal) => getStatusJson<ValueCompanyResponse>("/api/value/company", withAsOf({ symbol }), signal),
 
   /** The sealed daily plans (#33) between two YYYY-MM-DD dates (default: the last 30 days); "past" in the Time Machine. */
   planLedger: (range?: { from?: string; to?: string }) => getStatusJson<PlanLedgerResponse>("/api/plan/ledger", withAsOf({ ...(range?.from ? { from: range.from } : {}), ...(range?.to ? { to: range.to } : {}) })),
