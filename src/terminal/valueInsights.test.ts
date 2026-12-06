@@ -45,6 +45,10 @@ describe("bestIdeas", () => {
     for (const row of ideas) {
       expect(row.passes).toBe(true);
       expect(row.lists.length).toBeGreaterThan(0);
+      // No commodity cyclicals or profit-quality warnings in the headline ideas.
+      expect(row.cyclical).toBe(false);
+      expect(row.lists.some((list) => list !== "cyclical")).toBe(true);
+      expect(row.flags.filter((flag) => ["earnings_spike", "one_off_profit", "unexplained_drop", "thin_data"].includes(flag))).toEqual([]);
       expect(row.strategies.length).toBeGreaterThan(0);
     }
     const scores = ideas.map((row) => row.scores.total!);
@@ -53,7 +57,7 @@ describe("bestIdeas", () => {
   });
 
   it("fills from the same industry when there are too few industries", () => {
-    const steel = rows.filter((row) => row.passes && row.lists.length && row.strategies.length).slice(0, 3).map((row) => ({ ...row, industry: "Steel" }));
+    const steel = bestIdeas(rows, 3).map((row) => ({ ...row, industry: "Steel" }));
     expect(bestIdeas(steel, 3)).toHaveLength(3);
   });
 });

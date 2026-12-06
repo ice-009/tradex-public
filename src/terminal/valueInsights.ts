@@ -19,14 +19,29 @@ export function median(values: ReadonlyArray<number | null | undefined>): number
 
 // ------------------------------------------------------------------ best ideas
 
+/** Lists an idea may come from: not "cyclical" — the screen itself calls those the likeliest value traps. */
+const IDEA_LISTS: readonly ValueList[] = ["core", "small", "fin", "hist"];
+/** Warnings that keep a company out of the headline ideas (they stay visible in Explore and the lists). */
+const IDEA_WARNINGS: readonly ValueRow["flags"][number][] = ["earnings_spike", "one_off_profit", "unexplained_drop", "thin_data"];
+
 /**
- * Today's best ideas for the Overview: companies that pass the red flags, made
- * a shortlist and are picked by at least one strategy, highest composite score
- * first, at most one per industry so the cards aren't six steel makers.
+ * Today's best ideas for the Overview: companies that pass the red flags, sit
+ * on a non-cyclical shortlist, carry no profit-quality warning and are picked
+ * by at least one strategy; highest composite score first, at most one per
+ * industry so the cards aren't six steel makers. Commodity names and peak-cycle
+ * profits are left to the Cyclicals list rather than headlined.
  */
 export function bestIdeas(rows: readonly ValueRow[], count = 6): ValueRow[] {
   const candidates = rows
-    .filter((row) => row.passes && row.lists.length > 0 && row.strategies.length > 0 && finite(row.scores.total))
+    .filter(
+      (row) =>
+        row.passes &&
+        !row.cyclical &&
+        row.lists.some((list) => IDEA_LISTS.includes(list)) &&
+        !row.flags.some((flag) => IDEA_WARNINGS.includes(flag)) &&
+        row.strategies.length > 0 &&
+        finite(row.scores.total),
+    )
     .sort((a, b) => b.scores.total! - a.scores.total! || b.strategies.length - a.strategies.length || a.symbol.localeCompare(b.symbol));
   const out: ValueRow[] = [];
   const industries = new Set<string>();

@@ -355,6 +355,8 @@ export interface LinePoint {
 }
 
 const LINE_H = 120;
+/** Least horizontal room between two x-axis labels of a line chart, px ("FY26" in the axis font is ~26 px). */
+const MIN_LABEL_GAP = 36;
 const LPAD = { top: 10, right: 40, bottom: 18, left: 4 };
 
 /**
@@ -406,10 +408,17 @@ export function LineChart({
       pen = true;
     });
     // Few points (fiscal years): label each with `tickLabel`; many (months): mark each new calendar year.
-    const years: number[] = [];
+    const candidates: number[] = [];
     points.forEach((p, i) => {
-      if (n <= 8 || (i && new Date(p.t).getUTCFullYear() !== new Date(points[i - 1].t).getUTCFullYear())) years.push(i);
+      if (n <= 8 || (i && new Date(p.t).getUTCFullYear() !== new Date(points[i - 1].t).getUTCFullYear())) candidates.push(i);
     });
+    // Keep labels at least MIN_LABEL_GAP px apart (a narrow drawer chart can't fit "FY22 … FY26"): always the last, then every one that clears the gap going back.
+    const years: number[] = [];
+    for (let k = candidates.length - 1; k >= 0; k -= 1) {
+      const i = candidates[k];
+      if (!years.length || x(years[years.length - 1]) - x(i) >= MIN_LABEL_GAP) years.push(i);
+    }
+    years.reverse();
     return { x, y, plotW, d, ticks: niceTicks(y0, y1, 3), years };
   }, [width, n, points, reference]);
 

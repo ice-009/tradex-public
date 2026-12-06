@@ -62,7 +62,7 @@ export function ValueOverview({
           Today&apos;s best ideas{" "}
           <span className="tx-dim">
             {pastDay ? "Time Machine · " : ""}
-            {dayLabel(screen.asOf)} · the highest composite scores that pass the red flags, one per industry
+            {dayLabel(screen.asOf)} · the highest composite scores on the shortlists, no cyclicals or profit warnings, one per industry
           </span>
         </h3>
         {ideas.length ? (
