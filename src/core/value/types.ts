@@ -30,7 +30,10 @@ export type ValueFlag =
   | "restructured" // demerged or merged in the last ~20 months: statements not comparable
   | "accruals" // (profit − operating cash flow) ÷ assets in the top decile
   | "mscore" // Beneish M-score > −1.78
-  | "earnings_spike"; // TTM profit yield > 1.8 × the 4-year average (one-off or cycle peak)
+  | "earnings_spike" // TTM profit yield > 1.8 × the 4-year average (one-off or cycle peak)
+  | "one_off_profit" // unusual items > 30% of TTM pre-tax profit: P/E flattered by one-offs
+  | "unexplained_drop" // > 40% down in a year with residual momentum < −2: the market may know something
+  | "thin_data"; // fewer than 3 fiscal years of statements: scores rest on little history
 
 export const EXCLUDING_FLAGS: readonly ValueFlag[] = ["loss", "levered", "weak_fscore", "cash_conv", "falling_knife", "restructured"];
 
@@ -121,6 +124,25 @@ export interface ValueRow {
   /** Weekly closes over the last year, the first = 1. */
   spark: number[];
 
+  // round 2 (issue #105 follow-up): sharper signals
+  /** P/E on TTM profit ex unusual items (after tax at 25%). */
+  peClean: number | null;
+  /** Latest quarter's net profit vs the same quarter a year earlier − 1. */
+  quarterProfitYoy: number | null;
+  /** Earnings momentum: that YoY growth minus the previous quarter's YoY growth (acceleration), clipped to ±1. */
+  earningsAcceleration: number | null;
+  /** Dividends paid + net buybacks over the last fiscal year ÷ market cap. */
+  shareholderYield: number | null;
+  /** Mean delivery % over the last 60 sessions (NSE: share of traded volume taken into demat). */
+  deliveryPct: number | null;
+  /** Percentile (0–1) of EBIT/EV within the industry (sector when < 5 peers); higher = cheaper than peers. */
+  peerCheapness: number | null;
+  /** Symbols of up to 6 industry peers by market cap (same industry, else sector). */
+  peers: string[];
+  /** One line each: why the screen likes it, and what to check before buying (generated from the numbers). */
+  thesis: string[];
+  risks: string[];
+
   scores: ValueScores;
   strategies: ValueStrategy[];
   flags: ValueFlag[];
@@ -210,4 +232,28 @@ export interface ValueScreen {
   factors: FactorReturn[];
   /** Data caveats to show (stand-ins, missing data, approximations). */
   notes: string[];
+  /** Investment themes (NSE thematic indices and hand-kept keyword groups): which scored companies fall in each, and how cheap the theme is. */
+  themes: ValueTheme[];
+}
+
+export interface ValueTheme {
+  id: string;
+  label: string;
+  /** NSE index it follows when one exists (e.g. "Nifty India Defence"), with its P/E percentile vs 10 years. */
+  index: string | null;
+  indexPercentile: number | null;
+  symbols: string[];
+  /** Median composite score and P/E of its scored members. */
+  medianScore: number | null;
+  medianPe: number | null;
+}
+
+/** One company's statement history, for the stock drawer (GET /api/value/company). */
+export interface ValueCompany {
+  symbol: string;
+  /** Newest last. Values in ₹ crore; ratios as fractions. Null when the statement lacks it. */
+  annual: Array<{ end: number; availableFrom: number; estimated: boolean; revenue: number | null; ebit: number | null; netIncome: number | null; operatingCashFlow: number | null; freeCashFlow: number | null; equity: number | null; totalDebt: number | null; roce: number | null; roe: number | null; dividendsPaid: number | null }>;
+  quarterly: Array<{ end: number; availableFrom: number; estimated: boolean; revenue: number | null; netIncome: number | null; ebit: number | null }>;
+  /** Monthly P/E on trailing profit as known at each month end (point in time), ~4 years; null where profit ≤ 0. */
+  peHistory: Array<{ t: number; pe: number | null }>;
 }

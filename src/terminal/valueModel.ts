@@ -26,6 +26,9 @@ export const FLAGS: Record<ValueFlag, { short: string; explain: string }> = {
   accruals: { short: "accruals", explain: "Profit far ahead of cash from operations (top decile of accruals): a warning only." },
   mscore: { short: "M-score", explain: "Beneish M-score above −1.78. Often just fast growth, but read the notes to the accounts. A warning only." },
   earnings_spike: { short: "profit spike", explain: "TTM profit more than 1.8× the 4-year average: a one-off or a cycle peak. A warning only." },
+  one_off_profit: { short: "one-offs", explain: "Unusual items are more than 30% of TTM pre-tax profit: the P/E is flattered. A warning only." },
+  unexplained_drop: { short: "big drop", explain: "Down more than 40% in a year and lagging the market badly: find out why before buying. A warning only." },
+  thin_data: { short: "thin data", explain: "Fewer than 3 fiscal years of statements: the scores rest on little history. A warning only." },
 };
 export const isExcluding = (flag: ValueFlag) => EXCLUDING_FLAGS.includes(flag);
 

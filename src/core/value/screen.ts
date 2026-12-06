@@ -105,6 +105,16 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
     const score = scoreOf.get(i)!;
     const raw = (value: number) => nullable(value);
     return {
+      // Round-2 fields: placeholders until the engine fills them (issue #105 follow-up).
+      peClean: null,
+      quarterProfitYoy: null,
+      earningsAcceleration: null,
+      shareholderYield: null,
+      deliveryPct: null,
+      peerCheapness: null,
+      peers: [],
+      thesis: [],
+      risks: [],
       symbol: c.symbol,
       name: c.name,
       sector: c.sector,
@@ -174,6 +184,7 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
     counts: { universe: universe.length, liquid: liquid.size, scored: rows.length, passing: rows.filter((row) => row.passes).length },
     rows: rows.map(roundRow),
     buckets: BUCKETS.map((bucket) => ({ ...bucket })),
+    themes: [],
     profiles: profiles.map(roundProfile),
     indices: input.indexValuations
       .map((series) => indexValuation(series, session))

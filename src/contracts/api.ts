@@ -5,7 +5,7 @@
 //
 // Types only: this module has no runtime code and imports only from src/core.
 
-import type { ValueScreen } from "@/core/value/types";
+import type { ValueCompany, ValueScreen } from "@/core/value/types";
 import type { CostModel, CostPresetId } from "@/core/backtest/costs";
 import type { BacktestResult, EntryMode } from "@/core/backtest/portfolio";
 import type { ChartInterval, ChartRange } from "@/core/market/intervals";
@@ -469,6 +469,9 @@ export interface TradesResponse {
  * from them (src/core/risk). In the Time Machine the window ends at that day's close.
  */
 /** GET /api/value (issue #105): the value screen; ?asOf=YYYY-MM-DD uses only statements public by that day. */
+/** GET /api/value/company?symbol= (issue #105): a company's statement history and point-in-time P/E; ?asOf= as /api/value. */
+export type ValueCompanyResponse = { status: "ready"; company: ValueCompany } | { status: "unavailable"; reason: string } | { status: "error"; error: string };
+
 export type ValueScreenResponse =
   | { status: "ready"; screen: ValueScreen }
   /** The first build of the day reads ~1,400 stocks' bars from the hub: poll. */

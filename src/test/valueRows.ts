@@ -54,6 +54,15 @@ export function candidate(symbol: string, m: Partial<Metrics> = {}, f: Partial<P
 
 export function row(symbol: string, overrides: Partial<ValueRow> = {}): ValueRow {
   return {
+    peClean: null,
+    quarterProfitYoy: null,
+    earningsAcceleration: null,
+    shareholderYield: null,
+    deliveryPct: null,
+    peerCheapness: null,
+    peers: [],
+    thesis: [],
+    risks: [],
     symbol,
     name: symbol,
     sector: "Industrials",
