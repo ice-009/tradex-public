@@ -39,6 +39,7 @@ import type {
   ReplayRequest,
   ResultsResponse,
   RiskReturnsResponse,
+  StressPathsResponse,
   ScreenerResponse,
   SymbolsResponse,
   TimeMachineResponse,
@@ -161,6 +162,7 @@ export const api = {
 
   /** Daily returns of open trades and plan ideas for the risk model (issue #40); "syncing" while a past day's bars are read. */
   riskReturns: (symbols: string[]) => getStatusJson<RiskReturnsResponse>("/api/plan/returns", withAsOf({ symbols: csv(symbols) })),
+  stressPaths: (symbols: string[]) => getStatusJson<StressPathsResponse>("/api/plan/stress", { symbols: csv(symbols) }),
 
   /** The sealed daily plans (#33) between two YYYY-MM-DD dates (default: the last 30 days); "past" in the Time Machine. */
   planLedger: (range?: { from?: string; to?: string }) => getStatusJson<PlanLedgerResponse>("/api/plan/ledger", withAsOf({ ...(range?.from ? { from: range.from } : {}), ...(range?.to ? { to: range.to } : {}) })),

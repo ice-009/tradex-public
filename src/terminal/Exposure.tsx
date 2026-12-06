@@ -10,6 +10,7 @@ import { portfolioExposure, riskPosition, type Exposure, type RiskPosition } fro
 import { SCREEN_MAP } from "@/core/screener/screens";
 import { useTimeMachine } from "@/client/timeMachine";
 import { openIdea } from "./ideaActions";
+import { StressTest } from "./StressTest";
 import { usePrefs } from "./uiPrefs";
 import type { PlanRisk } from "./usePlan";
 
@@ -149,6 +150,7 @@ export function ExposureSection({ plan, risk }: { plan: Plan | null; risk: PlanR
               ))}
             </ul>
           )}
+          <StressTest positions={after.positions} beta={model?.beta ?? {}} perTrade={perTrade} />
           {status && <p className="tx-scr-note">{status}</p>}
           {model && (
             <p className="tx-scr-note">
