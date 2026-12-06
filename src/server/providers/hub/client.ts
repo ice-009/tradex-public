@@ -481,7 +481,10 @@ export interface HubOptionDay {
 /** One statement period (market-data-hub#65): `end` and `availableFrom` are YYYY-MM-DD; values in rupees (or null). */
 export interface HubStatementPeriod {
   end: string;
+  /** The filing day, or an estimate from SEBI LODR deadlines: end + 45 days for a quarter, + 60 for a fiscal year (and the quarter that ends it). */
   availableFrom: string;
+  /** /v1/fundamentals only: true when availableFrom is an estimate. */
+  estimated?: boolean;
   values: Record<string, number | null>;
 }
 
@@ -504,9 +507,11 @@ export interface HubFundamentalsCompany {
 export interface HubFundamentals {
   asOf: string;
   companies: HubFundamentalsCompany[];
+  /** /v1/fundamentals only: symbols asked for that the hub has no statements for. */
+  missing?: string[];
 }
 
-/** GET /v1/market/liquidity: every EQ/BE/BZ symbol traded on `asOf` (or the session before). */
+/** GET /v1/market/liquidity: every EQ/BE/BZ symbol traded on the session `asOf` names (the asked day, or the last session before it). `sessions` counts the ticker's own sessions (not across renames). */
 export interface HubLiquidity {
   asOf: string;
   rows: Array<{ symbol: string; series: string; close: number; turnoverCr: number; sessions: number; delivPct: number | null }>;
@@ -879,12 +884,12 @@ export class HubClient {
   // ---------------------------------------------------------------- fundamentals (market-data-hub#65)
   // A hub before #65 answers 404 not_found to each of these; they aren't retried.
 
-  /** Every company's statements public by `asOf` (YYYY-MM-DD; default today), or only `symbols`. */
+  /** Every company's newest 5 annual and 8 quarterly periods public by `asOf` (YYYY-MM-DD; default today), or only `symbols`'. */
   fundamentalsLatest(asOf?: string, symbols?: string[]): Promise<HubFundamentals> {
     return this.get<HubFundamentals>("/v1/fundamentals/latest", { asOf, symbols: symbols?.join(",") }, { retries: 0, finalCodes: ["not_ready"] });
   }
 
-  /** A few companies' statements public by `asOf`: the stock drawer's statement history. */
+  /** Up to 50 companies' every stored period public by `asOf` (the stock drawer's statement history); unknown symbols in `missing`. */
   fundamentals(symbols: string[], asOf?: string): Promise<HubFundamentals> {
     return this.get<HubFundamentals>("/v1/fundamentals", { symbols: symbols.join(","), asOf }, { retries: 0, finalCodes: ["not_ready"] });
   }

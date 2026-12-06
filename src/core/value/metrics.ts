@@ -17,6 +17,9 @@ import { isNum, mean, median, nansum, num } from "./stats";
 //    summed them anyway) and none is missing the value; else the last fiscal
 //    year.
 //  - EV = market cap + total debt − cash (missing debt or cash count as 0).
+//  - EBIT is the hub's `ebit` (Yahoo's EBIT row, missing for banks and some
+//    others), else operating income, as the reference read it. Free cash flow
+//    is the FCF row, else operating cash flow + capex (capex is negative).
 //  - Normalised yields: the mean of up to 4 fiscal years plus TTM.
 //  - F-score: the 9 Piotroski signals; M-score: Beneish's 8 variables (null
 //    when any input is missing or a ratio divides by zero).
@@ -78,6 +81,11 @@ const value = (period: StatementPeriod | undefined, key: StatementKey) => num(pe
 const ebitOf = (period: StatementPeriod | undefined) => {
   const ebit = value(period, "ebit");
   return Number.isNaN(ebit) ? value(period, "operatingIncome") : ebit;
+};
+/** Free cash flow, or operating cash flow + capex (Yahoo's sign: negative) when the source gives no FCF row. */
+const freeCashFlow = (period: StatementPeriod) => {
+  const fcf = value(period, "freeCashFlow");
+  return Number.isNaN(fcf) ? value(period, "operatingCashFlow") + value(period, "capex") : fcf;
 };
 /** Python's division: NaN when the denominator is 0 (where the reference would have raised and given up). */
 const div = (a: number, b: number) => (b === 0 ? NaN : a / b);
@@ -166,7 +174,7 @@ export function companyMetrics(company: CompanyStatements, asOf: number, closes:
   const ltd = byrs.map((p) => value(p, "longTermDebt"));
   const shares = byrs.map((p) => value(p, "sharesOutstanding"));
   const cfo = cyrs.map((p) => value(p, "operatingCashFlow"));
-  const fcf = cyrs.map((p) => value(p, "freeCashFlow"));
+  const fcf = cyrs.map(freeCashFlow);
 
   // TTM from quarters (fresher than the fiscal year).
   const niTtm = ttm(quarters, (p) => value(p, "netIncome"));

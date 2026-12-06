@@ -14,6 +14,11 @@ import type { FactorReturn, IndexValuation } from "./types";
 //    years (null when its history doesn't reach back that far) and its worst
 //    drawdown over 5 years. Price indices: dividends are not included.
 
+/** Indices whose P/E the Market tab places in their 10-year range (NSE's names). */
+export const VALUATION_INDICES: readonly string[] = ["Nifty 50", "Nifty Next 50", "Nifty Midcap 150", "Nifty Smallcap 100", "Nifty Smallcap 250", "Nifty Bank", "Nifty Private Bank", "Nifty PSU Bank", "Nifty Financial Services", "Nifty IT", "Nifty FMCG", "Nifty Auto", "Nifty Pharma", "NIFTY500 Value 50"];
+/** Factor and size indices whose returns the Market tab compares (NSE's names). */
+export const FACTOR_INDICES: readonly string[] = ["Nifty 500", "Nifty 50", "Nifty Midcap 150", "Nifty Smallcap 250", "NIFTY500 Value 50", "NIFTY100 Quality 30", "NIFTY200 Quality 30", "NIFTY Midcap150 Quality 50", "Nifty200 Momentum 30", "Nifty Alpha 50", "Nifty Low Volatility 50", "NIFTY Alpha Quality Value Low-Volatility 30"];
+
 const DAY_MS = 86_400_000;
 const WINDOW_MS = 10 * 365 * DAY_MS;
 const MAX_STALE_MS = 7 * DAY_MS;

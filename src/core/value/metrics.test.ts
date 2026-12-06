@@ -124,6 +124,19 @@ describe("value metrics", () => {
     expect(old.dividendYield).toBeCloseTo(20 / 1000, 10);
   });
 
+  it("takes EBIT from operating income and FCF from cash flow + capex when the rows are missing", () => {
+    const base = company();
+    const bank = {
+      ...base,
+      quarterly: [],
+      annual: base.annual.map((p) => ({ ...p, values: { ...p.values, ebit: null, operatingIncome: p.values.ebit, freeCashFlow: undefined, capex: -30 * CR } })),
+    };
+    const m = companyMetrics(bank, AS_OF, closes, 1000)!;
+    expect(m.ebitEv).toBeCloseTo(150 / 1050, 10);
+    // OCF 120, 110, 100 minus capex 30 each.
+    expect(m.fcfYield).toBeCloseTo(80 / 1000, 10);
+  });
+
   it("gives up without statements, and marks financials", () => {
     expect(companyMetrics(company({ annual: [] }), AS_OF, closes, 1000)).toBeNull();
     expect(companyMetrics(company(), AS_OF, closes, 0)).toBeNull();
