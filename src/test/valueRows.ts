@@ -72,6 +72,7 @@ export function row(symbol: string, overrides: Partial<ValueRow> = {}): ValueRow
     peers: [],
     thesis: [],
     risks: [],
+    dip: null,
     symbol,
     name: symbol,
     sector: "Industrials",

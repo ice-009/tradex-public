@@ -22,7 +22,7 @@ import type { ValueFlag, ValueList, ValueRow } from "./types";
 // the following 3–12 months in the point-in-time check
 // (docs/research/value-screen.md); they stay in Explore, flagged.
 
-export const LIST_SIZES: Record<ValueList, number> = { core: 15, small: 20, cyclical: 12, hist: 14, fin: 14 };
+export const LIST_SIZES: Record<ValueList, number> = { core: 15, small: 20, cyclical: 12, hist: 14, fin: 14, dip: 25 };
 /** Warnings that keep a company off every list (see the file comment). */
 export const LIST_EXCLUDING: readonly ValueFlag[] = ["one_off_profit", "unexplained_drop"];
 const LIST_ORDER: readonly ValueList[] = ["core", "small", "fin", "hist", "cyclical"];
@@ -61,6 +61,7 @@ export function buildLists(all: readonly ValueRow[], capped = true): Record<Valu
       "fin",
       rows.filter((row) => row.financial && row.passes && row.roe3y !== null && row.roe3y >= 0.12 && gt(row.pe, 0)),
     ),
+    dip: [], // Dip finder (issue #113): filled by the engine
   };
 }
 

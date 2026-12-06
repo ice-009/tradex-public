@@ -43,6 +43,7 @@ export const LISTS: Record<ValueList, { label: string; intro: string }> = {
     intro: "Banks, NBFCs and insurers ranked on their own: P/B per point of ROE, P/E and profit growth, with ROE of at least 12%. Credit quality (NPAs) isn't in the data.",
   },
   hist: { label: "Quality on sale", intro: "ROCE above 20% and a P/E at most 0.85× the stock's own median at recent fiscal year-ends. Not cheap in absolute terms, but cheap for these businesses." },
+  dip: { label: "Dips", intro: "Good businesses 10–35% under their 52-week high, long trend still rising, near a support level." },
   cyclical: {
     label: "Cyclicals",
     intro: "Commodity, refining, shipping and metals names, plus any company whose TTM profit is far above its 4-year average. Cheapest on paper and the most likely value traps.",

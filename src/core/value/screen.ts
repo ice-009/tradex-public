@@ -125,6 +125,7 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
       peers: peers[i],
       thesis: [],
       risks: [],
+      dip: null, // Dip finder (issue #113): filled by the engine
       symbol: c.symbol,
       name: c.name,
       sector: c.sector,
