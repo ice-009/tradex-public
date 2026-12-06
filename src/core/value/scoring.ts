@@ -64,12 +64,19 @@ export interface Candidate {
   factors: PriceFactors;
 }
 
-const PEERS_MIN = 5;
+export const PEERS_MIN = 5;
 const SPIKE = 1.8;
 const ACCRUALS_DECILE = 0.9;
+/** one_off_profit: unusual items above this share of TTM pre-tax profit. */
+export const ONE_OFF_SHARE = 0.3;
+/** unexplained_drop: down more than this in a year with residual momentum under −2. */
+const DROP_1Y = -0.4;
+const DROP_RESIDUAL = -2;
+/** thin_data: fewer fiscal years of income statements than this. */
+const MIN_YEARS = 3;
 
 /** Flags in types.ts order: excluding ones first, then the warnings. */
-const FLAG_ORDER: readonly ValueFlag[] = ["loss", "levered", "weak_fscore", "cash_conv", "falling_knife", "restructured", "accruals", "mscore", "earnings_spike"];
+const FLAG_ORDER: readonly ValueFlag[] = ["loss", "levered", "weak_fscore", "cash_conv", "falling_knife", "restructured", "accruals", "mscore", "earnings_spike", "one_off_profit", "unexplained_drop", "thin_data"];
 
 /** Each candidate's red flags; `restructured` null = unknown (never set). */
 export function flagCandidates(candidates: readonly Candidate[], restructured: ReadonlySet<string> | null): ValueFlag[][] {
@@ -82,6 +89,9 @@ export function flagCandidates(candidates: readonly Candidate[], restructured: R
     const raised = new Set<ValueFlag>();
     if (m.netIncomeTtm <= 0 || m.profitYears < 3) raised.add("loss");
     if (restructured?.has(c.symbol)) raised.add("restructured");
+    if (m.unusualShare > ONE_OFF_SHARE) raised.add("one_off_profit");
+    if (c.factors.ret1y < DROP_1Y && c.factors.residualMomentum < DROP_RESIDUAL) raised.add("unexplained_drop");
+    if (m.incomeYears < MIN_YEARS) raised.add("thin_data");
     if (!c.financial) {
       if (m.debtEquity > 1 || m.interestCover < 3) raised.add("levered");
       if (m.fscore <= 3) raised.add("weak_fscore");
@@ -104,11 +114,16 @@ function rowMeans(columns: number[][]): number[] {
   return Array.from({ length: rows }, (_, i) => mean(columns.map((column) => column[i])));
 }
 
-/** Percentile of `values` within each company's peer group: its industry, or its sector when the industry has fewer than 5 companies. */
-export function peerPercentile(group: readonly Candidate[], values: readonly number[]): number[] {
+/** Each company's peer group key: `i:<industry>`, or `s:<sector>` when the industry has fewer than 5 companies in `group` (null: neither known). */
+export function peerGroups(group: readonly Pick<Candidate, "industry" | "sector">[]): Array<string | null> {
   const industrySize = new Map<string, number>();
   for (const c of group) if (c.industry) industrySize.set(c.industry, (industrySize.get(c.industry) ?? 0) + 1);
-  const keys = group.map((c) => (c.industry && (industrySize.get(c.industry) ?? 0) >= PEERS_MIN ? `i:${c.industry}` : c.sector ? `s:${c.sector}` : null));
+  return group.map((c) => (c.industry && (industrySize.get(c.industry) ?? 0) >= PEERS_MIN ? `i:${c.industry}` : c.sector ? `s:${c.sector}` : null));
+}
+
+/** Percentile of `values` within each company's peer group: its industry, or its sector when the industry has fewer than 5 companies. */
+export function peerPercentile(group: readonly Candidate[], values: readonly number[]): number[] {
+  const keys = peerGroups(group);
   const out = values.map(() => NaN);
   const members = new Map<string, number[]>();
   keys.forEach((key, i) => {

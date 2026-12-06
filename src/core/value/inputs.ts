@@ -36,11 +36,13 @@ export type StatementKey =
   | "operatingCashFlow"
   | "capex"
   | "freeCashFlow"
-  | "dividendsPaid";
+  | "dividendsPaid"
+  /** Shares bought back (Yahoo's "Repurchase Of Capital Stock", negative). Not in the hub's contract yet: read when present. */
+  | "buybacks";
 
 export const INCOME_KEYS: readonly StatementKey[] = ["revenue", "grossProfit", "ebit", "operatingIncome", "unusualItems", "pretaxIncome", "taxProvision", "netIncome", "interestExpense", "sga", "depreciation", "dilutedEps"];
 export const BALANCE_KEYS: readonly StatementKey[] = ["totalAssets", "currentAssets", "currentLiabilities", "equity", "totalDebt", "longTermDebt", "cash", "receivables", "netPpe", "sharesOutstanding"];
-export const CASH_KEYS: readonly StatementKey[] = ["operatingCashFlow", "capex", "freeCashFlow", "dividendsPaid"];
+export const CASH_KEYS: readonly StatementKey[] = ["operatingCashFlow", "capex", "freeCashFlow", "dividendsPaid", "buybacks"];
 
 export type StatementValues = Partial<Record<StatementKey, number | null>>;
 
@@ -83,6 +85,8 @@ export interface LiquidityRow {
 export interface Close {
   t: number;
   c: number;
+  /** NSE delivery % that session (0–100), when the bars carry it. */
+  dp?: number;
 }
 
 /** An index's daily P/E, P/B and dividend yield (percent, as NSE prints it). */

@@ -1,12 +1,15 @@
-import { factorReturn, indexValuation } from "./indices";
+import { factorReturn, indexValuation, VALUATION_INDICES } from "./indices";
 import type { Close, ValueInput } from "./inputs";
 import { buildLists, markLists } from "./lists";
 import { companyMetrics } from "./metrics";
+import { riskLines, thesisLines, type NarrativeContext } from "./narrative";
+import { meanDelivery, peerCheapness, peerLists, peerScope } from "./peers";
 import { BUCKETS, buildProfiles, chooseHoldings } from "./portfolio";
 import { benchmarkReturns, dailyReturns, MIN_HISTORY, PRICE_WINDOW_DAYS, priceFactors, sessionCalendar } from "./priceFactors";
 import { CYCLICAL_INDUSTRIES, flagCandidates, passesFlags, scoreFinancials, scoreNonFinancials, scoresAt, type Candidate, type RawScores } from "./scoring";
 import { nullable } from "./stats";
 import { pickStrategies } from "./strategies";
+import { buildThemes } from "./themes";
 import type { ValueProfile, ValueRow, ValueScreen } from "./types";
 
 // The value screen (issue #105), end to end: from the hub's statements,
@@ -50,6 +53,8 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
   const returns = new Map<string, number[]>();
 
   const candidates: Candidate[] = [];
+  const delivery: number[] = [];
+  let oneDayDelivery = 0;
   let noBars = 0;
   let annualTtm = 0;
   let balanceShares = 0;
@@ -69,6 +74,9 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
     if (metrics.sharesSource === "balance sheet") balanceShares += 1;
     returns.set(company.symbol, series);
     const liquidity = liquid.get(company.symbol)!;
+    const meanDelivered = meanDelivery(closes);
+    if (Number.isNaN(meanDelivered) && liquidity.delivPct !== null) oneDayDelivery += 1;
+    delivery.push(Number.isNaN(meanDelivered) ? (liquidity.delivPct ?? NaN) / 100 : meanDelivered);
     candidates.push({
       symbol: company.symbol,
       name: company.name || company.symbol,
@@ -98,6 +106,9 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
   nonFin.forEach(({ i }, j) => scoreOf.set(i, { raw: nonFinScores, at: j }));
   fin.forEach(({ i }, j) => scoreOf.set(i, { raw: finScores, at: j }));
   const strategiesOf = new Map(nonFin.map(({ i }, j) => [i, strategies[j]]));
+  const cheapness = peerCheapness(candidates);
+  const scopes = peerScope(candidates);
+  const peers = peerLists(candidates);
 
   const rows: ValueRow[] = candidates.map((c, i) => {
     const m = c.metrics;
@@ -105,14 +116,13 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
     const score = scoreOf.get(i)!;
     const raw = (value: number) => nullable(value);
     return {
-      // Round-2 fields: placeholders until the engine fills them (issue #105 follow-up).
-      peClean: null,
-      quarterProfitYoy: null,
-      earningsAcceleration: null,
-      shareholderYield: null,
-      deliveryPct: null,
-      peerCheapness: null,
-      peers: [],
+      peClean: raw(m.peClean),
+      quarterProfitYoy: raw(m.quarterProfitYoy),
+      earningsAcceleration: raw(m.earningsAcceleration),
+      shareholderYield: raw(m.shareholderYield),
+      deliveryPct: raw(delivery[i]),
+      peerCheapness: raw(cheapness[i]),
+      peers: peers[i],
       thesis: [],
       risks: [],
       symbol: c.symbol,
@@ -166,6 +176,12 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
     };
   });
 
+  rows.forEach((row, i) => {
+    const m = candidates[i].metrics;
+    const context: NarrativeContext = { peerScope: scopes[i], roceYears: m.roceYears, unusualShare: nullable(m.unusualShare), incomeYears: m.incomeYears };
+    row.thesis = thesisLines(row, context);
+    row.risks = riskLines(row, context);
+  });
   const lists = buildLists(rows);
   markLists(rows, lists);
   const bySymbol = new Map(rows.map((row) => [row.symbol, row]));
@@ -176,17 +192,20 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
   if (noBars) notes.push(`${plural(noBars, "liquid company", "liquid companies")} with statements had no daily bars: not scored.`);
   if (annualTtm) notes.push(`${plural(annualTtm, "company", "companies")} had no 4 recent quarters: TTM figures are the last fiscal year's.`);
   if (balanceShares) notes.push(`${plural(balanceShares, "company's", "companies'")} share count came from the last balance sheet (no quote): market caps may be off after a split, bonus or issue since.`);
+  if (oneDayDelivery) notes.push(`${plural(oneDayDelivery, "company's", "companies'")} delivery % is the last session's only (its bars carry none): not a 60-session mean.`);
   if (!benchmark.length) notes.push("No NIFTY 500 bars: beta, residual momentum and the benchmark's statistics are missing.");
 
   rows.sort((a, b) => (b.scores.total ?? -Infinity) - (a.scores.total ?? -Infinity) || a.symbol.localeCompare(b.symbol));
+  const themes = buildThemes(rows, input.indexValuations, session);
   return {
     asOf: session,
     counts: { universe: universe.length, liquid: liquid.size, scored: rows.length, passing: rows.filter((row) => row.passes).length },
     rows: rows.map(roundRow),
     buckets: BUCKETS.map((bucket) => ({ ...bucket })),
-    themes: [],
+    themes: themes.map((theme) => ({ ...theme, medianScore: round(theme.medianScore, 3), medianPe: round(theme.medianPe, 2) })),
     profiles: profiles.map(roundProfile),
     indices: input.indexValuations
+      .filter((series) => VALUATION_INDICES.includes(series.name))
       .map((series) => indexValuation(series, session))
       .filter((value) => value !== null)
       .map((value) => ({ ...value, pe: round(value.pe, 2)!, pb: round(value.pb, 2), dividendYield: round(value.dividendYield, 4), medianPe10y: round(value.medianPe10y, 2)! })),
@@ -239,6 +258,12 @@ function roundRow(row: ValueRow): ValueRow {
     offHigh: r4(row.offHigh),
     vs200d: r4(row.vs200d),
     maxDrawdown3y: r4(row.maxDrawdown3y),
+    peClean: r2(row.peClean),
+    quarterProfitYoy: r4(row.quarterProfitYoy),
+    earningsAcceleration: r4(row.earningsAcceleration),
+    shareholderYield: r4(row.shareholderYield),
+    deliveryPct: r4(row.deliveryPct),
+    peerCheapness: round(row.peerCheapness, 3),
     spark: row.spark.map((value) => Math.round(value * 1000) / 1000),
     scores: { value: round(row.scores.value, 3), quality: round(row.scores.quality, 3), trend: round(row.scores.trend, 3), growth: round(row.scores.growth, 3), total: round(row.scores.total, 3) },
   };

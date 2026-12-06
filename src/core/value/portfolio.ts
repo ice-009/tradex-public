@@ -1,6 +1,6 @@
 import { maxDrawdown } from "./priceFactors";
 import { covariance, std } from "./stats";
-import type { ValueBasketStats, ValueBucket, ValueBucketId, ValueHolding, ValueList, ValueProfile, ValueProfileId, ValueRow } from "./types";
+import type { ValueBasketStats, ValueBucket, ValueBucketId, ValueFlag, ValueHolding, ValueList, ValueProfile, ValueProfileId, ValueRow } from "./types";
 
 // The model portfolio (issue #105): five buckets drawn from the shortlists,
 // three risk profiles that weight them, and each profile's basket statistics.
@@ -15,8 +15,12 @@ import type { ValueBasketStats, ValueBucket, ValueBucketId, ValueHolding, ValueL
 //   debt/equity < 0.5, dividend yield ≥ 3% and no earnings spike).
 //
 // Within a bucket: highest total first, among companies passing the red
-// flags and not already held; those picked by ≥ 2 strategies before the rest
-// (for fin, the large lenders before the rest); at most 2 per industry; and a
+// flags, without a warning that the shortlists show but a portfolio
+// shouldn't buy blind (one_off_profit, unexplained_drop, thin_data) and not
+// already held; those picked by ≥ 2 strategies before the rest (for fin, the
+// large lenders before the rest). Totals within the same hundredth count as
+// a tie, broken by peer cheapness, then delivery % (more of the volume held
+// rather than traded) — both higher first. At most 2 per industry; and a
 // company is skipped when it would take its sector over 25% of the portfolio
 // in any of the three profiles. Equal weight inside a bucket; a bucket left
 // empty gives its weight to the others in proportion.
@@ -47,11 +51,17 @@ const LARGE_LENDER_CR = 20_000;
 const BASKET_SESSIONS = 756;
 const YEAR = 252;
 
-const byTotal = (a: ValueRow, b: ValueRow) => (b.scores.total ?? -Infinity) - (a.scores.total ?? -Infinity) || a.symbol.localeCompare(b.symbol);
+/** Warnings that keep a company out of the model portfolio (it stays on the shortlists). */
+export const PORTFOLIO_AVOID: readonly ValueFlag[] = ["one_off_profit", "unexplained_drop", "thin_data"];
+
+const band = (row: ValueRow) => (row.scores.total === null ? -Infinity : Math.floor(row.scores.total * 100));
+/** Total (to the hundredth), then peer cheapness, then delivery %, then the exact total. */
+const byTotal = (a: ValueRow, b: ValueRow) =>
+  band(b) - band(a) || (b.peerCheapness ?? -1) - (a.peerCheapness ?? -1) || (b.deliveryPct ?? -1) - (a.deliveryPct ?? -1) || (b.scores.total ?? -Infinity) - (a.scores.total ?? -Infinity) || a.symbol.localeCompare(b.symbol);
 
 /** Whether a bucket may hold the row at all. */
 function fits(bucket: ValueBucketId, row: ValueRow): boolean {
-  if (!row.passes) return false;
+  if (!row.passes || row.flags.some((flag) => PORTFOLIO_AVOID.includes(flag))) return false;
   if (bucket !== "cyc") return true;
   return row.debtEquity !== null && row.debtEquity < 0.5 && row.dividendYield !== null && row.dividendYield >= 0.03 && !row.flags.includes("earnings_spike");
 }

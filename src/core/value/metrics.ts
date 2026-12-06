@@ -23,6 +23,19 @@ import { isNum, mean, median, nansum, num } from "./stats";
 //  - Normalised yields: the mean of up to 4 fiscal years plus TTM.
 //  - F-score: the 9 Piotroski signals; M-score: Beneish's 8 variables (null
 //    when any input is missing or a ratio divides by zero).
+//  - Clean P/E: TTM profit less its unusual items after tax at 25% (Yahoo's
+//    "Total Unusual Items" is pre-tax, gains positive), so a one-off gain
+//    (an asset sale) doesn't make a stock look cheap. The unusual items' share
+//    of pre-tax profit feeds the one_off_profit flag.
+//  - Quarterly momentum: the newest quarter's net profit against the quarter
+//    a year before it (ends 345–385 days apart), when that one made a profit;
+//    acceleration is that growth minus the previous quarter's own YoY growth,
+//    clipped to ±1. The surprise is the same change in rupees ÷ market cap —
+//    the price-scaled standardised unexpected earnings of the PEAD literature
+//    (a seasonal random walk as the expectation), defined for loss-making
+//    bases too.
+//  - Shareholder yield: the last fiscal year's dividends paid and buybacks
+//    (outflows, negative in the source) ÷ market cap.
 //  - P/E vs its own history: today's market cap moved back along the
 //    adjusted price path to each fiscal year-end, ÷ that year's profit; the
 //    median of those against today's P/E. Not measured when the balance
@@ -35,6 +48,10 @@ export const FINANCIAL_SECTOR = "Financial Services";
 /** Quarters whose newest and oldest ends are further apart than this aren't a year. */
 const TTM_MAX_SPAN_DAYS = 300;
 const DAY_MS = 86_400_000;
+/** The same quarter a year earlier ends 365 ± this many days before. */
+const YEAR_AGO_SLACK_DAYS = 20;
+/** Tax on unusual items when cleaning profit of them. */
+export const UNUSUAL_TAX = 0.25;
 /** The quote's dividend yield is used when the hub fetched it within this many days of the screen's day. */
 const QUOTE_FRESH_DAYS = 31;
 
@@ -70,6 +87,18 @@ export interface Metrics {
   mscore: number;
   peHistory: number;
   peVsHistory: number;
+  /** P/E on TTM profit ex unusual items (after 25% tax). */
+  peClean: number;
+  /** TTM unusual items ÷ TTM pre-tax profit (NaN when pre-tax profit ≤ 0). */
+  unusualShare: number;
+  quarterProfitYoy: number;
+  earningsAcceleration: number;
+  /** (Newest quarter's profit − the same quarter a year before) ÷ market cap. */
+  earningsSurprise: number;
+  shareholderYield: number;
+  /** Fiscal years with an income statement, and with a ROCE. */
+  incomeYears: number;
+  roceYears: number;
   fiscalYearEnd: number;
   ttmThrough: number | null;
 }
@@ -205,6 +234,12 @@ export function companyMetrics(company: CompanyStatements, asOf: number, closes:
   const niSum3 = nansum(ni.slice(0, 3));
 
   const pe = netIncomeTtm > 0 ? mcap / netIncomeTtm : NaN;
+  // One-offs: the same span as the TTM profit (4 quarters, else the last fiscal year); a quarter without the row had none.
+  const ttmFromQuarters = !Number.isNaN(niTtm);
+  const unusualProfit = ttmFromQuarters ? nansum(quarters.slice(0, 4).map((p) => value(p, "unusualItems"))) : orZero(unusual[0]);
+  const pretaxTtm = ttmFromQuarters ? ttm(quarters, (p) => value(p, "pretaxIncome")) : value(yrs[0], "pretaxIncome");
+  const cleanProfit = netIncomeTtm - (1 - UNUSUAL_TAX) * unusualProfit;
+  const momentum = quarterlyMomentum(quarters);
   const history = peHistory(yrs, ni, byrs, closes, mcap, price);
 
   return {
@@ -237,6 +272,14 @@ export function companyMetrics(company: CompanyStatements, asOf: number, closes:
     mscore: beneish(yrs, byrs, rev, ni, gp, ta, ca, cl, ltd, cfo),
     peHistory: history,
     peVsHistory: pe / history,
+    peClean: cleanProfit > 0 ? mcap / cleanProfit : NaN,
+    unusualShare: pretaxTtm > 0 ? unusualProfit / pretaxTtm : NaN,
+    quarterProfitYoy: momentum.yoy,
+    earningsAcceleration: momentum.acceleration,
+    earningsSurprise: momentum.change / mcap,
+    shareholderYield: shareholderYield(cyrs[0], mcap),
+    incomeYears: yrs.length,
+    roceYears: roces.length,
     fiscalYearEnd: yrs[0].end,
     ttmThrough: Number.isNaN(niTtm) ? null : quarters[0].end,
   };
@@ -251,6 +294,34 @@ function dividendYield(company: CompanyStatements, asOf: number, cyrs: readonly 
   if (isNum(quoteYield) && company.fetchedAt !== null && Math.abs(company.fetchedAt - asOf) <= QUOTE_FRESH_DAYS * DAY_MS) return quoteYield;
   const paid = value(cyrs[0], "dividendsPaid");
   return Number.isNaN(paid) ? NaN : Math.abs(paid) / mcap;
+}
+
+/** The quarter ending about a year before `quarter` (365 ± 20 days), if any. */
+function yearAgo(quarters: readonly StatementPeriod[], quarter: StatementPeriod): StatementPeriod | undefined {
+  return quarters.find((p) => Math.abs(quarter.end - p.end - 365 * DAY_MS) <= YEAR_AGO_SLACK_DAYS * DAY_MS);
+}
+
+/** YoY growth of a quarter's net profit (NaN unless the year-ago quarter made a profit) and the change in rupees. */
+function quarterYoy(quarters: readonly StatementPeriod[], quarter: StatementPeriod | undefined): { growth: number; change: number } {
+  const before = quarter && yearAgo(quarters, quarter);
+  const now = value(quarter, "netIncome");
+  const then = value(before, "netIncome");
+  return { growth: then > 0 ? now / then - 1 : NaN, change: now - then };
+}
+
+/** The newest quarter's YoY profit growth, its acceleration over the previous quarter's (±1) and the change in rupees (see the file comment). */
+export function quarterlyMomentum(quarters: readonly StatementPeriod[]): { yoy: number; acceleration: number; change: number } {
+  const latest = quarterYoy(quarters, quarters[0]);
+  const previous = quarterYoy(quarters, quarters[1]);
+  const acceleration = latest.growth - previous.growth;
+  return { yoy: latest.growth, acceleration: Number.isNaN(acceleration) ? NaN : Math.max(-1, Math.min(1, acceleration)), change: latest.change };
+}
+
+/** Dividends paid + buybacks (outflows are negative in the source) ÷ market cap; NaN without a cash flow statement. */
+function shareholderYield(period: StatementPeriod | undefined, mcap: number): number {
+  if (!period) return NaN;
+  const outflow = (key: StatementKey) => Math.max(0, -orZero(value(period, key)));
+  return (outflow("dividendsPaid") + outflow("buybacks")) / mcap;
 }
 
 /** Piotroski's F-score (0–9): needs two income statements, three balance sheets and a cash flow. */
