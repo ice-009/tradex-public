@@ -161,3 +161,20 @@ test("in the Time Machine the Value panel asks for that day", async ({ page }) =
   await expect(page.getByTestId("value-status")).toContainText("Time Machine");
   expect(asked.some((url) => url.includes("asOf=2025-06-15"))).toBe(true);
 });
+
+// End to end: no page.route — the panel reads the real /api/value, which runs
+// the engine on the stub hub's fundamentals, liquidity and bars (e2e/stub-hub.mjs).
+test("the Value panel builds a screen from the hub through the real /api/value", async ({ page }) => {
+  await openTerminal(page);
+  await openValue(page);
+  // The first build of the day syncs, then the plan appears.
+  const holdings = panel(page).getByRole("table", { name: "Model portfolio holdings" });
+  await expect(holdings.locator("tbody tr[data-symbol]").first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByTestId("value-status")).toContainText("companies scored");
+  await tab(page, "Explore").click();
+  const first = panel(page).locator("table tbody tr[data-symbol]").first();
+  await expect(first).toBeVisible();
+  const symbol = await first.getAttribute("data-symbol");
+  await first.click();
+  await expect(page.getByTestId("value-drawer")).toContainText(symbol!);
+});

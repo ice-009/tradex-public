@@ -215,9 +215,9 @@ async function run(build: Build, hub: HubClient, past: PastDay | null): Promise<
 const INDEX_TICKERS: Readonly<Record<string, string>> = { "Nifty 500": "NIFTY500", "Nifty 50": "NIFTY", "Nifty Midcap 150": "NIFTYMIDCAP150", "Nifty Smallcap 250": "NIFTYSMLCAP250" };
 
 /**
- * Factor indices' closes: from the valuations answer when the hub sends a
- * `close` column there (not in market-data-hub#66; the factor indices have no
- * candles at the hub), else the hub's index candles for the indices it serves.
+ * Factor indices' closes: from the valuations answer's `close` column (sent
+ * since market-data-hub#66; the factor indices have no candles at the hub),
+ * else — an older hub — the hub's index candles for the indices it serves.
  */
 async function factorIndexCloses(hub: HubClient, valuations: Record<string, { days: string[]; close?: Array<number | null> }>, day: number): Promise<ValueInput["factorCloses"]> {
   const found = new Map<string, Close[]>();
