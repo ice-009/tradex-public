@@ -13,6 +13,15 @@ import type { ValueFlag, ValueList, ValueRow } from "./types";
 //    or a spike (other flags allowed, as in the reference); cheapest against
 //    history first.
 //  - fin: financials passing the flags with ROE 3y ≥ 12% and a positive P/E; by total.
+//  - dip (Dip finder, issue #113): good businesses pulled back to a support.
+//    Passes the flags with none of one_off_profit, unexplained_drop,
+//    earnings_spike or thin_data; quality (non-financials: ROCE 3y ≥ 15%
+//    and F-score ≥ 6; financials: ROE 3y ≥ 14%); 10–35% under the 52-week
+//    high with a rising 200-session average; at a support or turning up off
+//    one (dip.ts); not cyclical. By total, then quality. A pullback still
+//    far from support stays off the list (Explore shows it). Price-only dips
+//    didn't beat random picks (docs/research/dips.md), so the fundamentals
+//    are the point, not a garnish.
 //
 // The reference also dropped five names by hand after reading their news. A
 // screen can't read news, so two warnings stand in where the numbers show
@@ -25,7 +34,36 @@ import type { ValueFlag, ValueList, ValueRow } from "./types";
 export const LIST_SIZES: Record<ValueList, number> = { core: 15, small: 20, cyclical: 12, hist: 14, fin: 14, dip: 25 };
 /** Warnings that keep a company off every list (see the file comment). */
 export const LIST_EXCLUDING: readonly ValueFlag[] = ["one_off_profit", "unexplained_drop"];
-const LIST_ORDER: readonly ValueList[] = ["core", "small", "fin", "hist", "cyclical"];
+const LIST_ORDER: readonly ValueList[] = ["core", "small", "fin", "hist", "cyclical", "dip"];
+/** Warnings that also keep a company off the dip list. */
+export const DIP_EXCLUDING: readonly ValueFlag[] = ["one_off_profit", "unexplained_drop", "earnings_spike", "thin_data"];
+/** The dip list's thresholds (see the file comment). */
+export const DIP_LIST = { roce3y: 0.15, fscore: 6, finRoe3y: 0.14, offHighMin: -0.35, offHighMax: -0.1 } as const;
+
+/** Good enough a business for the dip list: ROCE 3y ≥ 15% and F-score ≥ 6, or (financials) ROE 3y ≥ 14%. */
+export function dipQuality(row: ValueRow): boolean {
+  if (row.financial) return row.roe3y !== null && row.roe3y >= DIP_LIST.finRoe3y;
+  return row.roce3y !== null && row.roce3y >= DIP_LIST.roce3y && row.fscore !== null && row.fscore >= DIP_LIST.fscore;
+}
+
+/** On the dip list apart from the cap: clean flags, quality, 10–35% off the high in an uptrend, at or turning off a support, not cyclical. */
+export function dipCandidate(row: ValueRow): boolean {
+  const dip = row.dip;
+  return (
+    dip !== null &&
+    row.passes &&
+    !row.flags.some((flag) => DIP_EXCLUDING.includes(flag)) &&
+    !row.cyclical &&
+    dipQuality(row) &&
+    dip.offHigh >= DIP_LIST.offHighMin &&
+    dip.offHigh <= DIP_LIST.offHighMax &&
+    dip.trendUp &&
+    (dip.state === "at_support" || dip.state === "turning")
+  );
+}
+
+const byTotalThenQuality = (a: ValueRow, b: ValueRow) =>
+  (b.scores.total ?? -Infinity) - (a.scores.total ?? -Infinity) || (b.scores.quality ?? -Infinity) - (a.scores.quality ?? -Infinity) || a.symbol.localeCompare(b.symbol);
 
 const byTotal = (a: ValueRow, b: ValueRow) => (b.scores.total ?? -Infinity) - (a.scores.total ?? -Infinity) || a.symbol.localeCompare(b.symbol);
 const lt = (value: number | null, limit: number) => value !== null && value < limit;
@@ -61,7 +99,7 @@ export function buildLists(all: readonly ValueRow[], capped = true): Record<Valu
       "fin",
       rows.filter((row) => row.financial && row.passes && row.roe3y !== null && row.roe3y >= 0.12 && gt(row.pe, 0)),
     ),
-    dip: [], // Dip finder (issue #113): filled by the engine
+    dip: take("dip", all.filter(dipCandidate), byTotalThenQuality),
   };
 }
 
