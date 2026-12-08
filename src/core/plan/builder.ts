@@ -21,6 +21,11 @@ import { entryKind, entryText, exitRuleFor, exitText, holdSessionsFor, type Entr
 //      out of reach: src/core/screener/planStatus.ts). It is listed as "not
 //      valid now" and doesn't take a slot; another eligible match of the same
 //      stock whose plan still holds is used instead.
+//   4b. A setup the live record has demoted (src/core/plan/drift.ts: its
+//      graded ideas fell outside what its backtest promised) is taken out of
+//      the eligible screens, with the reason shown. Its ideas — the ones the
+//      plan would have picked for it — are kept as "held back": sealed and
+//      graded like the rest, so the setup can earn its way back.
 //   5. Free slots = max open − open trades. Each idea is sized at risk % of
 //      capital ÷ (entry − stop), in whole lots, under a cap on total notional
 //      (leverage × capital, as the backtester does). An idea whose single lot
@@ -61,6 +66,8 @@ export interface PlanInput {
   settings: PlanSettings;
   /** Latest live price per symbol; a symbol without one is checked at its scan close. */
   prices?: Record<string, number>;
+  /** Setups demoted by their live record (screen id → why), from the grades (src/core/plan/drift.ts). */
+  demoted?: Record<string, string>;
   /** Correlation-aware sizing (step 6); without it the plan sizes every idea on its own. */
   correlation?: PlanCorrelation;
 }
@@ -135,6 +142,10 @@ export interface Plan {
   /** Ideas correlation-aware sizing left with no lot (their `size` is the size they'd have had alone). */
   correlated: PlanIdea[];
   skipped: { banned: string[]; held: string[]; noLot: string[] };
+  /** Setups the evidence passes but the live record has demoted, with why. */
+  demoted: Array<{ screenId: string; reason: string }>;
+  /** What the plan would have picked for the demoted setups: not to be taken, still sealed and graded. */
+  heldBack: PlanIdea[];
 }
 
 function sizeIdea(entry: number, stop: number, lot: number, budget: number, room: number): PlanSize {
@@ -162,16 +173,30 @@ export interface RankedCandidates {
   /** Matches whose plan no longer holds at the live price. */
   invalid: PlanIdea[];
   skipped: { banned: string[]; held: string[]; noLot: string[] };
+  /** Setups the evidence passes but the live record has demoted, with why. */
+  demoted: Array<{ screenId: string; reason: string }>;
+  /** Candidates the demoted setups would have had (one per stock, ranked as if not demoted). */
+  heldBack: PlanIdea[];
 }
 
-/** Steps 1–4 of the plan (see the top of this file): eligible screens, one candidate per stock, ranked; nothing sized. */
+/** Steps 1–4b of the plan (see the top of this file): eligible screens, one candidate per stock, ranked; nothing sized. */
 export function rankCandidates(input: Omit<PlanInput, "settings">): RankedCandidates {
-  const { results, evidence, state, banned, open, lots, prices } = input;
-  const held = new Set(open.map((position) => position.symbol));
-  const eligible = Object.values(evidence)
+  const { evidence, state } = input;
+  const passing = Object.values(evidence)
     .filter((entry) => SCREEN_MAP[entry.screenId] && eligibleIn(entry, state))
     .sort((a, b) => (bucketFor(b, state).mean ?? 0) - (bucketFor(a, state).mean ?? 0))
     .map((entry) => entry.screenId);
+  const reasons = input.demoted ?? {};
+  const demoted = passing.filter((id) => reasons[id] !== undefined);
+  const ranked = rankAmong(input, passing.filter((id) => reasons[id] === undefined));
+  // The demoted setups' ideas: what the plan would have chosen for them had they not been demoted.
+  const heldBack = demoted.length ? rankAmong(input, passing).candidates.filter((idea) => reasons[idea.screenId] !== undefined) : [];
+  return { ...ranked, demoted: demoted.map((screenId) => ({ screenId, reason: reasons[screenId] })), heldBack };
+}
+
+function rankAmong(input: Omit<PlanInput, "settings">, eligible: string[]): Omit<RankedCandidates, "demoted" | "heldBack"> {
+  const { results, evidence, state, banned, open, lots, prices } = input;
+  const held = new Set(open.map((position) => position.symbol));
 
   // Each stock's eligible matches, best expected R first (`eligible` is sorted that way).
   type Match = { screenId: string; row: ScreenerRow; expectedR: number; status: PlanStatus };
@@ -250,7 +275,7 @@ export function buildPlan(input: PlanInput): Plan {
   const { open, settings } = input;
   const riskBudget = (settings.capital * settings.riskPct) / 100;
   const freeSlots = Math.max(0, Math.round(settings.maxOpen) - open.length);
-  const { eligible, candidates, invalid, skipped } = rankCandidates(input);
+  const { eligible, candidates, invalid, skipped, demoted, heldBack } = rankCandidates(input);
   const openNotional = open.reduce((sum, position) => sum + position.notional, 0);
   let room = settings.capital * settings.maxLeverage - openNotional;
   let taken = 0;
@@ -287,5 +312,5 @@ export function buildPlan(input: PlanInput): Plan {
     taken += 1;
     room -= idea.size.notional;
   }
-  return { state: input.state, riskBudget, openCount: open.length, openNotional, freeSlots, eligible, ideas, unsized, more, invalid, correlated, skipped };
+  return { state: input.state, riskBudget, openCount: open.length, openNotional, freeSlots, eligible, ideas, unsized, more, invalid, correlated, skipped, demoted, heldBack };
 }

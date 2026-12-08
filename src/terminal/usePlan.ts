@@ -5,7 +5,7 @@ import type { MarketState } from "@/core/plan/evidence";
 import { riskPosition, type RiskPosition } from "@/core/risk/exposure";
 import { buildRiskModel, type RiskModel } from "@/core/risk/model";
 import { useLotSizes } from "@/client/lotsFeed";
-import { usePlanFeed } from "@/client/planFeed";
+import { useDemotions, usePlanFeed } from "@/client/planFeed";
 import { useRiskReturns } from "@/client/riskFeed";
 import { useScreenerFeed } from "@/client/screenerFeed";
 import { useLivePrices } from "./LivePrice";
@@ -66,6 +66,7 @@ export function usePlanWithRisk(withRisk = true): { plan: Plan | null; risk: Pla
   const maxCorrelatedRisk = usePrefs((prefs) => prefs.maxCorrRisk);
   const threshold = usePrefs((prefs) => prefs.corrThreshold);
   const state = useMarketState();
+  const demoted = useDemotions();
   const input = useMemo((): PlanInput | null => {
     if (evidence?.status !== "ready" || data?.status !== "ready" || !data.results) return null;
     const open = (trades?.trades ?? []).filter((trade) => trade.status === "open").map((trade) => ({ symbol: trade.symbol, notional: trade.entryPrice * trade.quantity }));
@@ -77,8 +78,9 @@ export function usePlanWithRisk(withRisk = true): { plan: Plan | null; risk: Pla
       open,
       lots,
       settings: { capital, riskPct, maxOpen, maxLeverage },
+      demoted,
     };
-  }, [data, evidence, trades, lots, capital, riskPct, maxOpen, maxLeverage, state]);
+  }, [data, evidence, trades, lots, capital, riskPct, maxOpen, maxLeverage, state, demoted]);
   // The stocks the plan shows (checked at their scan close) plus enough of the
   // overflow to refill every slot, then the plan again on their live prices.
   const { symbols, riskSymbols } = useMemo(() => {
@@ -124,10 +126,11 @@ export function useLiveRanking(watch: string[]): (RankedCandidates & { state: Ma
   const evidence = usePlanFeed((feed) => feed.evidence);
   const lots = useLotSizes().lots;
   const state = useMarketState();
+  const demoted = useDemotions();
   const input = useMemo((): Omit<PlanInput, "settings"> | null => {
     if (evidence?.status !== "ready" || data?.status !== "ready" || !data.results) return null;
-    return { results: data.results, evidence: evidence.table.screens, state, banned: new Set(data.ban?.available ? data.ban.symbols : []), open: [], lots };
-  }, [data, evidence, lots, state]);
+    return { results: data.results, evidence: evidence.table.screens, state, banned: new Set(data.ban?.available ? data.ban.symbols : []), open: [], lots, demoted };
+  }, [data, evidence, lots, state, demoted]);
   const symbols = useMemo(() => {
     if (!input) return watch;
     const ranked = rankCandidates(input);

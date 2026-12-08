@@ -28,6 +28,7 @@ import { DrawingProperties } from "./DrawingProperties";
 import { CHART_INTERVAL_CONFIG, INTERVAL_META } from "@/core/market/intervals";
 import { olderRequest } from "@/core/market/olderBars";
 import { applyTick, fetchHistory, liveHub } from "@/client/marketData";
+import { useAlerts } from "@/client/alertsFeed";
 import { timeMachine, useAsOfKey } from "@/client/timeMachine";
 import { replayBusy, replayState, setReplayBars, useReplay } from "@/client/replay";
 import { revealLimit, revealed } from "@/core/reference/replay";
@@ -181,11 +182,11 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
   useEffect(() => engineRef.current?.setMagnet(magnet), [magnet]);
   useEffect(() => engineRef.current?.setDrawingsVisible(!hideDrawings), [hideDrawings]);
 
-  // Armed price alerts for this symbol, drawn as dashed lines.
-  const alerts = useTerminal((state) => state.alerts);
+  // Armed price alerts for this symbol (kept on the server, issue #35), drawn as dashed lines.
+  const alertRules = useAlerts((state) => state.rules);
   const alertLines = useMemo(
-    () => alerts.filter((alert) => alert.symbol === cell.symbol && !alert.triggeredAt).map((alert) => ({ price: alert.price, label: alert.label })),
-    [alerts, cell.symbol],
+    () => alertRules.filter((rule) => rule.kind === "price" && rule.symbol === cell.symbol && rule.triggeredAt === null).map((rule) => ({ price: rule.level, label: rule.label })),
+    [alertRules, cell.symbol],
   );
   useEffect(() => engineRef.current?.setAlertLines(alertLines), [alertLines]);
 
