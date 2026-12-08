@@ -32,6 +32,8 @@ import type { FactorKey, StockFacts } from "@/core/screener/score";
 import type { MarketOverview, ScreenerRow, TradePlan } from "@/core/screener/screens";
 import type { MarketRegime } from "@/core/screener/regime";
 import type { IvRank, OptionDay, OptionPoint, OptionView } from "@/core/options/summary";
+import type { AlertKind, AlertTag, AlertTone, MoveDirection, PriceDirection } from "@/core/alerts/evaluate";
+import type { Brief } from "@/core/alerts/brief";
 
 export type { ResultsEvent };
 
@@ -1068,4 +1070,134 @@ export interface HealthReport {
   quality: DataQualityReport | null;
   jobs: JobHealth[];
   errors: HealthLogEntry[];
+}
+
+// ------------------------------------------------------------------ /api/alerts, /api/brief (issue #35)
+
+/** A server-side alert rule (src/core/alerts/evaluate.ts). */
+export interface AlertRuleDto {
+  id: string;
+  kind: "price" | "move";
+  symbol: string;
+  /** price: the level; move: the % threshold. */
+  level: number;
+  direction: PriceDirection | MoveDirection;
+  label: string;
+  tag: AlertTag;
+  armedAt: number;
+  /** price: when it fired (null = armed); move: the last time it fired. */
+  triggeredAt: number | null;
+  createdAt: number;
+}
+
+/** Something that fired (an alert, or the morning brief), once per trigger. */
+export interface AlertEventDto {
+  id: string;
+  kind: AlertKind | "brief";
+  ruleId: string | null;
+  symbol: string;
+  price: number | null;
+  title: string;
+  detail: string;
+  tone: AlertTone;
+  firedAt: number;
+  /** Per channel: "sent", "off", or why it failed. */
+  delivery: Record<string, string> | null;
+}
+
+/** The server's alerts job, for the panel's status line. */
+export interface AlertsJobStatus {
+  /** The job runs in this server (a hub is set and ALERTS isn't off). */
+  running: boolean;
+  /** Checking now (market hours on a trading day). */
+  checking: boolean;
+  /** Why not running or not checking (null when checking). */
+  reason: string | null;
+  /** Last time quotes were checked (epoch ms). */
+  lastCheckAt: number | null;
+  /** How often it checks, ms. */
+  everyMs: number;
+}
+
+/** GET /api/alerts: your rules and the newest alerts that fired. */
+export interface AlertsResponse {
+  rules: AlertRuleDto[];
+  /** Newest first (at most 100). */
+  events: AlertEventDto[];
+  job: AlertsJobStatus;
+}
+
+/** POST /api/alerts */
+export interface AlertCreateRequest {
+  kind: "price" | "move";
+  symbol: string;
+  level: number;
+  direction: PriceDirection | MoveDirection;
+  label?: string;
+  tag?: AlertTag;
+}
+
+/** POST /api/alerts/batch: several at once (a plan's levels; moving browser-only alerts to the server). */
+export interface AlertBatchRequest {
+  alerts: AlertCreateRequest[];
+}
+
+/** GET/PUT /api/alerts/settings. Secrets are never sent back: the token only as a hint. */
+export interface AlertSettingsDto {
+  telegram: {
+    enabled: boolean;
+    /** A token and chat id are stored. */
+    configured: boolean;
+    /** The bot id and the token's last 4 characters, e.g. "123456789:…AbCd". */
+    tokenHint: string | null;
+    chatId: string | null;
+    /** A token is stored but can't be decrypted (NEXTAUTH_SECRET changed): enter it again. */
+    tokenUnreadable: boolean;
+  };
+  push: {
+    /** The server has VAPID keys (.env), so push can be turned on. */
+    available: boolean;
+    /** The VAPID public key, for the browser's subscription (null when not available). */
+    publicKey: string | null;
+    enabled: boolean;
+    /** Browsers subscribed. */
+    devices: number;
+  };
+  /** Automatic alerts: today's sealed buy-stop ideas triggering. */
+  planAlerts: boolean;
+  /** Automatic alerts: open trades reaching their stop or target. */
+  tradeAlerts: boolean;
+  /** Send the 08:45 IST brief to the channels that are on. */
+  brief: boolean;
+}
+
+export interface AlertSettingsUpdate {
+  telegramEnabled?: boolean;
+  /** A new token; "" removes it. Omit to keep the stored one. */
+  telegramToken?: string;
+  telegramChatId?: string;
+  pushEnabled?: boolean;
+  planAlerts?: boolean;
+  tradeAlerts?: boolean;
+  brief?: boolean;
+  /** The browser's watchlist symbols (for the brief's results section). */
+  watchlist?: string[];
+}
+
+/** POST /api/alerts/push: a browser's subscription (PushSubscription.toJSON()). */
+export interface PushSubscribeRequest {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+/** POST /api/alerts/test: send a test message. */
+export interface AlertTestResponse {
+  ok: boolean;
+  /** Per channel: "sent", "off" or why it failed. */
+  results: Record<string, string>;
+}
+
+/** GET /api/brief: today's pre-market brief, built now. */
+export interface BriefResponse {
+  brief: Brief;
 }

@@ -8,7 +8,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 //  - Inside a request handled by `authed()` (src/server/http.ts) every line
 //    carries that request's id, so one request's lines can be grepped together.
 //  - Every line is scrubbed: the hub key, the metrics token, the NextAuth
-//    secret, hub API keys (mdh_…) and bearer tokens never reach the output.
+//    secret, the VAPID private key, hub API keys (mdh_…), bearer tokens and
+//    Telegram bot tokens never reach the output.
 //  - The newest warnings and errors are kept in memory for the /health page,
 //    and counted per level for /api/metrics.
 //
@@ -53,10 +54,12 @@ export interface LoggerOptions {
 /** Hub API keys look like `mdh_` + base64url. */
 const KEY_PATTERN = /mdh_[A-Za-z0-9_-]{16,}/g;
 const BEARER_PATTERN = /(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi;
+/** Telegram bot tokens (`<bot id>:<secret>`, issue #35): the secret part is removed. */
+const TELEGRAM_PATTERN = /\b(\d{5,15}):[A-Za-z0-9_-]{30,64}\b/g;
 
-/** `text` with hub keys, bearer tokens and each secret (4+ characters) replaced. */
+/** `text` with hub keys, bearer tokens, Telegram bot tokens and each secret (4+ characters) replaced. */
 export function redact(text: string, secrets: Array<string | undefined>): string {
-  let out = text.replace(KEY_PATTERN, "mdh_[redacted]").replace(BEARER_PATTERN, "$1[redacted]");
+  let out = text.replace(KEY_PATTERN, "mdh_[redacted]").replace(BEARER_PATTERN, "$1[redacted]").replace(TELEGRAM_PATTERN, "$1:[redacted]");
   const values = secrets.filter((value): value is string => typeof value === "string" && value.length >= 4).sort((a, b) => b.length - a.length);
   for (const secret of values) out = out.split(secret).join("[redacted]");
   return out;
@@ -146,7 +149,7 @@ export function createLogger(options: LoggerOptions = {}): Logger {
   };
 }
 
-const serverSecrets = () => [process.env.HUB_KEY, process.env.METRICS_TOKEN, process.env.NEXTAUTH_SECRET];
+const serverSecrets = () => [process.env.HUB_KEY, process.env.METRICS_TOKEN, process.env.NEXTAUTH_SECRET, process.env.VAPID_PRIVATE_KEY];
 
 // One logger per server process (kept across hot reloads, so recent errors survive an edit).
 const globalForLog = globalThis as unknown as { tradexLog?: Logger };

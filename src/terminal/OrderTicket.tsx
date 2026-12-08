@@ -198,7 +198,7 @@ export function OrderTicket({
           <button type="button" className="tx-btn-small" onClick={() => void copy("all", allText)}>
             {copied === "all" ? <><Icons.check size={14} /> Copied</> : "Copy all"}
           </button>
-          <button type="button" className="tx-btn-outline" onClick={() => setAlertsAdded(addPlanAlerts(symbol, plan, close, setupName))} title="Alerts on the cash chart's breakout, stop and target">
+          <button type="button" className="tx-btn-outline" onClick={() => void addPlanAlerts(symbol, plan, close, setupName).then(setAlertsAdded)} title="Alerts on the cash chart's breakout, stop and target">
             {alertsAdded ? <Icons.check size={14} /> : <Icons.bell size={14} />} {alertsAdded === null ? "Alert me (cash levels)" : alertsAdded ? `${alertsAdded} alerts set` : "Alerts already set"}
           </button>
         </div>

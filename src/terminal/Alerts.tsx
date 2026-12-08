@@ -1,30 +1,31 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { AlertCreateRequest, AlertEventDto, AlertRuleDto, AlertsJobStatus } from "@/contracts/api";
 import { formatPrice } from "@/core/format";
 import { roundToTick } from "@/core/market/ticks";
-import { fetchQuotes, liveHub, type Quote } from "@/client/marketData";
-import {
-  addAlert,
-  clearTriggeredAlerts,
-  getState,
-  rearmAlert,
-  removeAlert,
-  triggerAlert,
-  updateActiveCell,
-  useTerminal,
-  type PriceAlert,
-} from "./store";
+import { clearAlertHistory, createAlert, createAlerts, deleteAlert, onAlertsFired, rearmAlert, useAlerts } from "@/client/alertsFeed";
+import { api } from "@/client/api";
+import { fetchQuotes } from "@/client/marketData";
+import { AlertSettingsPanel } from "./AlertSettings";
+import { clearLegacyAlerts, getState, updateActiveCell, useTerminal } from "./store";
 import { SymbolLogo } from "./Watchlist";
 import { Icons } from "./icons";
 
-// Price alerts: checked against live ticks (and a 30 s quote refresh) while the
-// terminal is open. A fired alert shows a toast, plays a short tone and — where
-// the browser allows it — a system notification. On iPad, system notifications
-// need the terminal added to the Home Screen (iPadOS 16.4+); the toast and tone
-// work everywhere. Nothing runs when the terminal is closed.
+// Alerts (issue #35) are kept and checked on the server (services/alertsJob.ts):
+// price levels, % moves, today's sealed buy-stop ideas and your open trades'
+// stops and targets, during market hours, from the Market Data Hub's quotes —
+// with the terminal closed too. This is their client: create, list, delete,
+// re-arm and the history, through src/client/alertsFeed.ts. An alert that
+// fires while the terminal is open shows a toast, plays a short tone and —
+// where the browser allows it — a system notification. Telegram and web push
+// (AlertSettings.tsx) reach you when it's closed. On iPad, system
+// notifications need the terminal added to the Home Screen (iPadOS 16.4+).
 
 const POLL_MS = 30_000;
+/** Above this many at once, the rest are summed up in one toast. */
+const MAX_TOASTS = 3;
 
 // ------------------------------------------------------------------ notification helpers
 
@@ -103,54 +104,66 @@ export function notifyUser(message: Omit<Toast, "id"> & { notification: string; 
   }
 }
 
-function fire(alert: PriceAlert, price: number) {
-  triggerAlert(alert.id, price);
-  const up = alert.direction === "above";
+// ------------------------------------------------------------------ watcher + toasts (mount once)
+
+function toastFor(event: AlertEventDto) {
   notifyUser({
-    symbol: alert.symbol,
-    title: `${alert.symbol} ${up ? "crossed above" : "fell below"} ${formatPrice(alert.price)}`,
-    detail: `${alert.label} · now ${formatPrice(price)}`,
-    tone: alert.direction,
-    notification: `${alert.symbol} ${up ? "↑" : "↓"} ${formatPrice(alert.price)}`,
-    tag: alert.id,
+    symbol: event.symbol,
+    href: event.kind === "brief" ? "/brief" : undefined,
+    title: event.title,
+    detail: event.detail,
+    tone: event.tone,
+    notification: event.title,
+    tag: event.id,
   });
 }
 
-/** Check one quote against every armed alert for its symbol. */
-function check(quote: Pick<Quote, "symbol" | "ltp">) {
-  if (!(quote.ltp > 0)) return;
-  for (const alert of getState().alerts) {
-    if (alert.triggeredAt || alert.symbol !== quote.symbol) continue;
-    const crossed = alert.direction === "above" ? quote.ltp >= alert.price : quote.ltp <= alert.price;
-    if (crossed) fire(alert, quote.ltp);
+/** Send alerts the browser kept before they moved to the server (once), then forget them. */
+async function moveLegacyAlerts() {
+  const legacy = getState().alerts.filter((alert) => !alert.triggeredAt);
+  if (!legacy.length) {
+    if (getState().alerts.length) clearLegacyAlerts();
+    return;
+  }
+  const requests: AlertCreateRequest[] = legacy.slice(0, 50).map((alert) => ({ kind: "price", symbol: alert.symbol, level: alert.price, direction: alert.direction, label: alert.label }));
+  try {
+    await createAlerts(requests);
+    clearLegacyAlerts();
+  } catch {
+    // signed out or offline: try again on the next load
   }
 }
 
-// ------------------------------------------------------------------ watcher + toasts (mount once)
-
-/** Watches every symbol with an armed alert. Mount once in the workspace. */
-export function AlertWatcher() {
-  const alerts = useTerminal((state) => state.alerts);
-  const key = useMemo(() => [...new Set(alerts.filter((alert) => !alert.triggeredAt).map((alert) => alert.symbol))].sort().join(","), [alerts]);
-
+/** Keep the server's copy of the watchlist (for the morning brief's results) in step, a few seconds after a change. */
+function useWatchlistSync() {
+  const lists = useTerminal((state) => state.lists);
+  const key = useMemo(() => [...new Set(lists.flatMap((list) => list.symbols))].sort().join(","), [lists]);
   useEffect(() => {
-    if (!key) return;
-    const symbols = key.split(",");
-    let cancelled = false;
-    const poll = () =>
-      fetchQuotes(symbols).then((quotes) => {
-        // End-of-day fallback prices must never fire an alert.
-        if (!cancelled) quotes.filter((quote) => !quote.delayed).forEach(check);
-      });
-    void poll();
-    const timer = setInterval(poll, POLL_MS);
-    const unsubscribers = symbols.map((symbol) => liveHub.subscribe(symbol, check, 1));
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-      unsubscribers.forEach((unsubscribe) => unsubscribe());
-    };
+    const timer = setTimeout(() => void api.updateAlertSettings({ watchlist: key ? key.split(",") : [] }).catch(() => undefined), 3_000);
+    return () => clearTimeout(timer);
   }, [key]);
+}
+
+/** Shows server alerts as they fire. Mount once in the workspace. */
+export function AlertWatcher() {
+  useWatchlistSync();
+  useEffect(() => {
+    void moveLegacyAlerts();
+    return onAlertsFired((events) => {
+      for (const event of events.slice(0, MAX_TOASTS)) toastFor(event);
+      const rest = events.slice(MAX_TOASTS);
+      if (rest.length) {
+        notifyUser({
+          symbol: rest[0].symbol,
+          title: `+${rest.length} more alert${rest.length === 1 ? "" : "s"}`,
+          detail: rest.map((event) => event.title).join("; "),
+          tone: "note",
+          notification: `+${rest.length} more alerts`,
+          tag: "alerts-more",
+        });
+      }
+    });
+  }, []);
 
   return <AlertToasts />;
 }
@@ -195,27 +208,45 @@ function AlertToasts() {
 
 // ------------------------------------------------------------------ plan → alerts
 
-/** One tap: alerts for a plan's breakout (if it's a buy-stop), stop and target. Returns how many were added. */
-export function addPlanAlerts(symbol: string, plan: { entry: number; stop: number; target: number | null }, close: number, setupName: string) {
+/** One tap: server alerts for a plan's breakout (if it's a buy-stop), stop and target. Resolves to how many were added (0: already set). */
+export async function addPlanAlerts(symbol: string, plan: { entry: number; stop: number; target: number | null }, close: number, setupName: string): Promise<number> {
   requestAlertPermission();
-  let added = 0;
-  if (plan.entry > close * 1.0005 && addAlert(symbol, roundToTick(plan.entry, "up"), close, `Breakout — ${setupName} buy-stop`)) added += 1;
-  if (addAlert(symbol, roundToTick(plan.stop, "down"), close, `Stop — ${setupName}`)) added += 1;
-  if (plan.target !== null && addAlert(symbol, roundToTick(plan.target), close, `Target — ${setupName}`)) added += 1;
-  return added;
+  const alerts: AlertCreateRequest[] = [];
+  if (plan.entry > close * 1.0005) alerts.push({ kind: "price", symbol, level: roundToTick(plan.entry, "up"), direction: "above", label: `Breakout — ${setupName} buy-stop`, tag: "entry" });
+  const stop = roundToTick(plan.stop, "down");
+  alerts.push({ kind: "price", symbol, level: stop, direction: stop >= close ? "above" : "below", label: `Stop — ${setupName}`, tag: "stop" });
+  if (plan.target !== null) {
+    const target = roundToTick(plan.target);
+    alerts.push({ kind: "price", symbol, level: target, direction: target >= close ? "above" : "below", label: `Target — ${setupName}`, tag: "target" });
+  }
+  try {
+    return await createAlerts(alerts);
+  } catch {
+    return 0;
+  }
 }
 
 // ------------------------------------------------------------------ side panel
 
+const when = (at: number) => new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const MOVE_WORDS = { up: "up", down: "down", either: "either way" } as const;
+
 export function AlertsPanel() {
-  const alerts = useTerminal((state) => state.alerts);
+  const rules = useAlerts((state) => state.rules);
+  const events = useAlerts((state) => state.events);
+  const job = useAlerts((state) => state.job);
+  const loaded = useAlerts((state) => state.loaded);
+  const loadError = useAlerts((state) => state.error);
   const activeSymbol = useTerminal((state) => state.cells[state.activeCell].symbol);
-  const [price, setPrice] = useState("");
+  const [kind, setKind] = useState<"price" | "move">("price");
+  const [value, setValue] = useState("");
+  const [moveDirection, setMoveDirection] = useState<"up" | "down" | "either">("either");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [showSettings, setShowSettings] = useState(false);
   const [lastPrice, setLastPrice] = useState<Record<string, number>>({});
-  const armed = alerts.filter((alert) => !alert.triggeredAt);
-  const fired = alerts.filter((alert) => alert.triggeredAt);
-  const symbolsKey = useMemo(() => [...new Set([...alerts.map((alert) => alert.symbol), activeSymbol])].sort().join(","), [alerts, activeSymbol]);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const armed = useMemo(() => rules.filter((rule) => rule.kind === "move" || rule.triggeredAt === null), [rules]);
+  const fired = useMemo(() => rules.filter((rule) => rule.kind === "price" && rule.triggeredAt !== null), [rules]);
+  const symbolsKey = useMemo(() => [...new Set([...rules.map((rule) => rule.symbol), activeSymbol])].sort().join(","), [rules, activeSymbol]);
 
   // Current prices for "how far away" and for setting a new alert's direction.
   useEffect(() => {
@@ -233,12 +264,21 @@ export function AlertsPanel() {
   }, [symbolsKey]);
 
   const current = lastPrice[activeSymbol];
-  const submit = () => {
-    const value = Number(price.replace(/[^\d.]/g, ""));
-    if (!(value > 0) || !current) return;
+  const submit = async () => {
+    const level = Number(value.replace(/[^\d.]/g, ""));
+    if (!(level > 0) || (kind === "price" && !current)) return;
     requestAlertPermission();
-    addAlert(activeSymbol, roundToTick(value), current, `${activeSymbol} ${value >= current ? "above" : "below"} ${formatPrice(value)}`);
-    setPrice("");
+    const request: AlertCreateRequest =
+      kind === "price"
+        ? { kind, symbol: activeSymbol, level: roundToTick(level), direction: level >= current ? "above" : "below", label: `${activeSymbol} ${level >= current ? "above" : "below"} ${formatPrice(level)}` }
+        : { kind, symbol: activeSymbol, level, direction: moveDirection, label: `${activeSymbol} ${MOVE_WORDS[moveDirection]} ${level}% on the day` };
+    try {
+      await createAlert(request);
+      setValue("");
+      setFormError(null);
+    } catch (error) {
+      setFormError((error as Error).message);
+    }
   };
 
   return (
@@ -247,7 +287,7 @@ export function AlertsPanel() {
         className="tx-side-sub tx-alert-form"
         onSubmit={(event) => {
           event.preventDefault();
-          submit();
+          void submit();
         }}
       >
         <label>
@@ -255,69 +295,130 @@ export function AlertsPanel() {
             New alert on <strong>{activeSymbol}</strong>
             {current ? <span className="tx-dim"> · now {formatPrice(current)}</span> : null}
           </span>
+          <span className="tx-seg tx-seg-wide" role="group" aria-label="Alert type">
+            <button type="button" className={kind === "price" ? "is-active" : ""} aria-pressed={kind === "price"} onClick={() => setKind("price")}>
+              Price
+            </button>
+            <button type="button" className={kind === "move" ? "is-active" : ""} aria-pressed={kind === "move"} onClick={() => setKind("move")}>
+              % move
+            </button>
+          </span>
+          {kind === "move" && (
+            <span className="tx-seg tx-seg-wide" role="group" aria-label="Move direction">
+              {(["up", "down", "either"] as const).map((direction) => (
+                <button key={direction} type="button" className={moveDirection === direction ? "is-active" : ""} aria-pressed={moveDirection === direction} onClick={() => setMoveDirection(direction)}>
+                  {direction === "either" ? "Either" : direction === "up" ? "Up" : "Down"}
+                </button>
+              ))}
+            </span>
+          )}
           <span className="tx-alert-input">
-            <input ref={inputRef} className="tx-input" inputMode="decimal" placeholder="Price" value={price} onChange={(event) => setPrice(event.target.value)} />
-            <button type="submit" className="tx-btn-small" disabled={!price || !current}>
+            <input
+              className="tx-input"
+              inputMode="decimal"
+              placeholder={kind === "price" ? "Price" : "% from the previous close"}
+              aria-label={kind === "price" ? "Alert price" : "Alert move in %"}
+              value={value}
+              onChange={(event) => setValue(event.target.value)}
+            />
+            <button type="submit" className="tx-btn-small" disabled={!value || (kind === "price" && !current)}>
               <Icons.bell size={14} /> Add
             </button>
           </span>
         </label>
-        <span className="tx-side-note">Above the price → fires on a cross up; below → on a cross down. Checked while the terminal is open.</span>
+        {formError && <span className="tx-alert-error">{formError}</span>}
+        <span className="tx-side-note">
+          {kind === "price" ? "Above the price → fires on a cross up; below → on a cross down. Once, until re-armed." : "Fires once a session when the day's move from the previous close reaches it."} Checked on the server during
+          market hours, with the terminal closed too.
+        </span>
+        <JobLine job={job} />
+        <span className="tx-alert-links">
+          <button type="button" className="tx-scr-clear" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>
+            <Icons.gear size={13} /> Delivery: Telegram, push, plan alerts
+          </button>
+          <Link href="/brief" className="tx-scr-clear">
+            Today&rsquo;s brief
+          </Link>
+        </span>
       </form>
-      <div className="tx-wl-list">
-        {!alerts.length && (
+      {showSettings && <AlertSettingsPanel />}
+      <div className="tx-wl-list" aria-label="Alerts">
+        {loadError && !loaded && <div className="tx-empty">Couldn&rsquo;t load your alerts: {loadError}</div>}
+        {loaded && !rules.length && !events.length && (
           <div className="tx-empty">
             No alerts yet.
             <br />
-            Use “Alerts” on a trade setup to watch its breakout, stop and target.
+            Use &ldquo;Alerts&rdquo; on a trade setup to watch its breakout, stop and target.
           </div>
         )}
         {armed.length > 0 && <div className="tx-cal-date">Armed · {armed.length}</div>}
-        {armed.map((alert) => (
-          <AlertRow key={alert.id} alert={alert} last={lastPrice[alert.symbol]} />
+        {armed.map((rule) => (
+          <RuleRow key={rule.id} rule={rule} last={lastPrice[rule.symbol]} />
         ))}
-        {fired.length > 0 && (
+        {fired.length > 0 && <div className="tx-cal-date is-past">Fired, not re-armed · {fired.length}</div>}
+        {fired.map((rule) => (
+          <RuleRow key={rule.id} rule={rule} last={lastPrice[rule.symbol]} />
+        ))}
+        {events.length > 0 && (
           <div className="tx-cal-date is-past">
-            Triggered · {fired.length}
-            <button type="button" className="tx-scr-clear" onClick={clearTriggeredAlerts}>
+            History · {events.length}
+            <button type="button" className="tx-scr-clear" onClick={() => void clearAlertHistory()}>
               Clear
             </button>
           </div>
         )}
-        {fired.map((alert) => (
-          <AlertRow key={alert.id} alert={alert} last={lastPrice[alert.symbol]} />
-        ))}
+        <div className="tx-alert-history" aria-label="Alert history">
+          {events.map((event) => (
+            <EventRow key={event.id} event={event} />
+          ))}
+        </div>
       </div>
     </>
   );
 }
 
-function AlertRow({ alert, last }: { alert: PriceAlert; last?: number }) {
-  const distance = last ? ((alert.price - last) / last) * 100 : null;
+function JobLine({ job }: { job: AlertsJobStatus | null }) {
+  if (!job) return null;
+  const text = !job.running
+    ? `Server alerts are off: ${job.reason ?? "not started"}`
+    : job.checking
+      ? `Checking every ${Math.round(job.everyMs / 1000)} s${job.lastCheckAt ? ` · last ${new Date(job.lastCheckAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : ""}`
+      : `Waiting: ${job.reason ?? "outside market hours"}`;
+  return <span className={`tx-alert-job ${job.running ? (job.checking ? "is-on" : "") : "is-off"}`}>{text}</span>;
+}
+
+function RuleRow({ rule, last }: { rule: AlertRuleDto; last?: number }) {
+  const fired = rule.kind === "price" && rule.triggeredAt !== null;
+  const distance = rule.kind === "price" && last ? ((rule.level - last) / last) * 100 : null;
+  const up = rule.direction === "above" || rule.direction === "up";
+  const arrow = rule.direction === "either" ? "±" : up ? "↑" : "↓";
   return (
-    <div className={`tx-alert-row ${alert.triggeredAt ? "is-fired" : ""}`} role="button" tabIndex={0} onClick={() => updateActiveCell({ symbol: alert.symbol })}>
-      <SymbolLogo symbol={alert.symbol} />
+    <div className={`tx-alert-row ${fired ? "is-fired" : ""}`} role="button" tabIndex={0} onClick={() => updateActiveCell({ symbol: rule.symbol })}>
+      <SymbolLogo symbol={rule.symbol} />
       <span className="tx-alert-main">
         <strong>
-          {alert.symbol} <span className={alert.direction === "above" ? "is-up" : "is-down"}>{alert.direction === "above" ? "↑" : "↓"}</span> {formatPrice(alert.price)}
+          {rule.symbol} <span className={rule.direction === "either" ? "" : up ? "is-up" : "is-down"}>{arrow}</span> {rule.kind === "move" ? `${rule.level}%` : formatPrice(rule.level)}
         </strong>
         <span className="tx-alert-label">
-          {alert.label}
-          {alert.triggeredAt
-            ? ` · fired ${new Date(alert.triggeredAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
-            : distance !== null
-              ? ` · ${distance >= 0 ? "+" : ""}${distance.toFixed(1)}% away`
-              : ""}
+          {rule.label}
+          {fired
+            ? ` · fired ${when(rule.triggeredAt!)}`
+            : rule.kind === "move" && rule.triggeredAt
+              ? ` · last fired ${when(rule.triggeredAt)}`
+              : distance !== null
+                ? ` · ${distance >= 0 ? "+" : ""}${distance.toFixed(1)}% away`
+                : ""}
         </span>
       </span>
-      {alert.triggeredAt && last ? (
+      {fired ? (
         <button
           type="button"
           className="tx-mk-star"
           title="Re-arm"
+          aria-label={`Re-arm the alert on ${rule.symbol}`}
           onClick={(event) => {
             event.stopPropagation();
-            rearmAlert(alert.id, last);
+            void rearmAlert(rule.id, last);
           }}
         >
           <Icons.reset size={14} />
@@ -327,13 +428,36 @@ function AlertRow({ alert, last }: { alert: PriceAlert; last?: number }) {
         type="button"
         className="tx-mk-star"
         title="Delete alert"
+        aria-label={`Delete the alert on ${rule.symbol}`}
         onClick={(event) => {
           event.stopPropagation();
-          removeAlert(alert.id);
+          void deleteAlert(rule.id);
         }}
       >
         <Icons.x size={14} />
       </button>
+    </div>
+  );
+}
+
+const DELIVERY_WORDS: Record<string, string> = { telegram: "Telegram", push: "Push" };
+
+function EventRow({ event }: { event: AlertEventDto }) {
+  const channels = Object.entries(event.delivery ?? {}).filter(([, status]) => status !== "off");
+  const open = () => (event.kind === "brief" ? window.location.assign("/brief") : updateActiveCell({ symbol: event.symbol }));
+  return (
+    <div className={`tx-alert-row tx-alert-event is-${event.tone}`} role="button" tabIndex={0} onClick={open}>
+      <span className="tx-alert-main">
+        <strong>{event.title}</strong>
+        <span className="tx-alert-label">
+          {when(event.firedAt)} · {event.detail}
+        </span>
+        {channels.length > 0 && (
+          <span className="tx-alert-label">
+            {channels.map(([channel, status]) => `${DELIVERY_WORDS[channel] ?? channel}: ${status}`).join(" · ")}
+          </span>
+        )}
+      </span>
     </div>
   );
 }

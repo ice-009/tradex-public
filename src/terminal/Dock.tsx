@@ -11,6 +11,7 @@ import { usePlanFeed } from "@/client/planFeed";
 import { useDailyPlan } from "./usePlan";
 import { useTimeMachine } from "@/client/timeMachine";
 import { usePaperFeed } from "@/client/paperFeed";
+import { useAlerts } from "@/client/alertsFeed";
 
 /**
  * Bottom panel strip, always visible under the charts (like a trading
@@ -155,7 +156,7 @@ const PANELS: Array<{ id: SidePanel; title: string; icon: keyof typeof Icons }> 
   { id: "sectors", title: "Sector performance and breadth", icon: "sectors" },
   { id: "results", title: "Results calendar (NSE)", icon: "calendar" },
   { id: "options", title: "Options: implied volatility, skew, put–call ratio, max pain and the move the straddle prices (NSE F&O archive)", icon: "options" },
-  { id: "alerts", title: "Price alerts", icon: "bell" },
+  { id: "alerts", title: "Alerts: price levels, % moves, plan and trade alerts (checked on the server)", icon: "bell" },
 ];
 
 /** Narrow icon strip on the far right: side panels, the screener, next idea. */
@@ -167,8 +168,10 @@ export function WidgetBar() {
   const watchlist = useTerminal((state) => state.watchlist);
   const events = useScreenerFeed((feed) => feed.results?.events);
   const ideaMap = useScreenerFeed((feed) => feed.ideas);
-  const armedAlerts = useTerminal((state) => state.alerts.filter((alert) => !alert.triggeredAt).length);
-  const firedAlerts = useTerminal((state) => state.alerts.filter((alert) => alert.triggeredAt && Date.now() - alert.triggeredAt < 86_400_000).length);
+  const alertRules = useAlerts((state) => state.rules);
+  const alertEvents = useAlerts((state) => state.events);
+  const armedAlerts = useMemo(() => alertRules.filter((rule) => rule.kind === "move" || rule.triggeredAt === null).length, [alertRules]);
+  const firedAlerts = useMemo(() => alertEvents.filter((event) => event.kind !== "brief" && Date.now() - event.firedAt < 86_400_000).length, [alertEvents]);
   // Only stocks you'd act on — the open list and current screener ideas — not the whole market.
   const resultsSoon = useMemo(() => {
     if (!events?.length) return 0;
