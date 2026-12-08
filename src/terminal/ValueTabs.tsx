@@ -7,6 +7,7 @@ import { EXPLORE_COLUMNS, FIN_COLUMNS, NONFIN_COLUMNS, ValueTable, type OpenStoc
 import { Icons } from "./icons";
 import {
   DEFAULT_FILTERS,
+  DIP_FILTERS,
   LISTS,
   LIST_ORDER,
   SIZE_BANDS,
@@ -19,6 +20,7 @@ import {
   pct,
   sectorsOf,
   sortRows,
+  type DipFilter,
   type ExploreFilters,
   type SizeBand,
   type Sort,
@@ -150,6 +152,14 @@ export function ValueExplore({ screen, onOpen, selected }: TabProps) {
             ))}
           </select>
         )}
+        <select className="tx-input" aria-label="Dip state" value={filters.dip} onChange={(event) => setFilters({ dip: event.target.value as DipFilter })}>
+          <option value="">Any price trend</option>
+          {DIP_FILTERS.map((option) => (
+            <option key={option.id} value={option.id}>
+              {option.label}
+            </option>
+          ))}
+        </select>
         <select className="tx-input" aria-label="Type" value={filters.kind} onChange={(event) => setFilters({ kind: event.target.value as ExploreFilters["kind"] })}>
           <option value="">Financials and others</option>
           <option value="nonfin">Non-financial</option>

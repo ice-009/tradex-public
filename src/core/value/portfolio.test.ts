@@ -54,7 +54,7 @@ describe("value shortlist caps", () => {
 });
 
 describe("value model portfolio", () => {
-  const lists = (entries: Partial<Record<ValueList, string[]>>): Record<ValueList, string[]> => ({ core: [], small: [], fin: [], hist: [], cyclical: [], ...entries });
+  const lists = (entries: Partial<Record<ValueList, string[]>>): Record<ValueList, string[]> => ({ core: [], small: [], fin: [], hist: [], cyclical: [], dip: [], ...entries });
 
   it("prefers ≥ 2 strategies, keeps ≤ 2 per industry, and never holds a name twice", () => {
     const rows = [
@@ -77,7 +77,7 @@ describe("value model portfolio", () => {
       row("NEARB", at(0.809, { peerCheapness: 0.9, deliveryPct: 0.3, industry: "C" })),
       row("NEARC", at(0.805, { peerCheapness: 0.9, deliveryPct: 0.6, industry: "D" })),
     ];
-    const chosen = chooseHoldings(rows, { core: ["BEST", "NEARA", "NEARB", "NEARC"], hist: [], fin: [], small: [], cyclical: [] });
+    const chosen = chooseHoldings(rows, { core: ["BEST", "NEARA", "NEARB", "NEARC"], hist: [], fin: [], small: [], cyclical: [], dip: [] });
     expect(chosen.core).toEqual(["NEARC", "NEARB", "NEARA"]);
   });
 

@@ -43,7 +43,8 @@ export type ValueList =
   | "small" // ₹1,500–20,000 cr, ≥ ₹3 cr traded a day, same rules
   | "fin" // banks, NBFCs, insurers: ROE ≥ 12%, ranked on their own score
   | "hist" // ROCE > 20%, P/E ≤ 0.85 × own history, market cap > ₹15,000 cr
-  | "cyclical"; // commodity, refining, shipping, metals industries, or an earnings spike
+  | "cyclical" // commodity, refining, shipping, metals industries, or an earnings spike
+  | "dip"; // Dip finder: good fundamentals, 10–35% under the 52-week high, long trend still rising, near a support (see ValueDip)
 
 export interface ValueScores {
   /** Each a 0–1 percentile-based score within the company's group (non-financials or financials); null when no input exists. */
@@ -54,6 +55,44 @@ export interface ValueScores {
   growth: number | null;
   /** Non-financials: 0.40 value + 0.35 quality + 0.15 trend + 0.10 growth. Financials: 0.45 / 0.40 / 0.15 (no growth). */
   total: number | null;
+}
+
+/** A support level under the price (Dip finder, issue #113). Prices are split-adjusted to today. */
+export interface SupportLevel {
+  kind:
+    | "ma200" // the 200-session average
+    | "ma50" // the 50-session average
+    | "swing_low" // a cluster of earlier lows (pivot lows within ~2% of each other)
+    | "breakout"; // the old high the stock broke out of (former resistance, now support)
+  price: number;
+  /** Last close ÷ level − 1 (0.02 = 2% above it; negative = below it). */
+  distance: number;
+  /** How many separate times the price bounced off it before (1 for the averages). */
+  touches: number;
+}
+
+/** Where a stock is in a pullback (Dip finder). */
+export interface ValueDip {
+  state:
+    | "pullback" // 10–35% under the high, trend rising, not yet near a support
+    | "at_support" // within 3% above a support level now
+    | "turning" // at or just off support, and the last session turned up on volume (up ≥ 2%, ≥ 1.5× volume, closed in the top 30% of its range)
+    | "broken" // closed more than 3% under its nearest support: wait
+    | "knife"; // ≥ 30% under the high with a falling 200-session average: avoid
+  /** Last close ÷ 52-week high − 1. */
+  offHigh: number;
+  /** Is the 200-session average higher than 60 sessions ago? */
+  trendUp: boolean;
+  /** Sessions since it was last within 5% of its 52-week high. */
+  daysInDip: number;
+  /** Supports under (or just over) the price, nearest first, at most 4. */
+  supports: SupportLevel[];
+  /** Day key of the turn-up session, when state is "turning". */
+  turnedOn: number | null;
+  /** Mean volume of the last 10 sessions ÷ of the 50 before: < 1 = selling is drying up. */
+  volumeDryUp: number | null;
+  /** One plain line: what the setup is and what would invalidate it. */
+  note: string;
 }
 
 export interface ValueRow {
@@ -142,6 +181,8 @@ export interface ValueRow {
   /** One line each: why the screen likes it, and what to check before buying (generated from the numbers). */
   thesis: string[];
   risks: string[];
+  /** Dip finder (issue #113): null when the stock is near its high or lacks a year of bars. */
+  dip: ValueDip | null;
 
   scores: ValueScores;
   strategies: ValueStrategy[];

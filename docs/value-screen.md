@@ -11,8 +11,9 @@ A full-market, long-term shortlist: which NSE companies are cheap against their 
 | Service + route | `src/server/services/valueScreen.ts`, `GET /api/value` | reads the hub, runs the engine once per day (and per Time Machine day), caches |
 | Company history | `src/server/services/valueCompany.ts`, `GET /api/value/company?symbol=&asOf=` | one company's statements and monthly point-in-time P/E for the stock drawer (`src/core/value/company.ts`) |
 | Panel | `src/terminal/Value*.tsx` | Plan, Shortlists, Explore, Market tabs and the stock drawer |
+| Dip finder (#113) | `src/core/value/dip.ts`, the `dip` list in `lists.ts` | support levels, the dip state and its note per row; the Dips list |
 
-The shapes the engine produces and the panel shows are in `src/core/value/types.ts`. The route's answer is `ValueScreenResponse` in `src/contracts/api.ts`. `src/test/fixtures/valueScreen.json` is a real screen (2 Dec 2026, trimmed to 250 companies: every list member and holding, the top 6 of each theme, then the best totals; a theme's `symbols` are trimmed to those rows, `peers` are not) for UI work and tests. Whether the screen picks stocks is tested point in time in [docs/research/value-screen.md](research/value-screen.md).
+The shapes the engine produces and the panel shows are in `src/core/value/types.ts`. The route's answer is `ValueScreenResponse` in `src/contracts/api.ts`. `src/test/fixtures/valueScreen.json` is a real screen (2 Dec 2026, trimmed to 280 companies: every list member and holding, including the whole dip list, the top 6 of each theme, up to 8 dips of each state, then the best totals; a theme's `symbols` are trimmed to those rows, `peers` are not) for UI work and tests. Whether the screen picks stocks is tested point in time in [docs/research/value-screen.md](research/value-screen.md), and the Dip finder in [docs/research/dips.md](research/dips.md).
 
 ## Hub contract (market-data-hub#65)
 
@@ -59,7 +60,7 @@ Every company the hub has statements for (or only `symbols`), with only the peri
 
 The same shape for a few symbols. Use it for the stock drawer's statement history. Periods also carry `estimated` (true when `availableFrom` is the SEBI-deadline estimate).
 
-Daily bars (`/v1/candles/batch`) carry `dp`, NSE's delivery %: the engine means the last 60 sessions' for `deliveryPct`.
+Daily bars (`/v1/candles/batch`) carry `dp`, NSE's delivery %: the engine means the last 60 sessions' for `deliveryPct`. Their highs, lows and volumes (adjusted like the closes: prices × later split/bonus factors, volume ÷ them) feed the Dip finder.
 
 ### `GET /v1/market/liquidity?asOf=&minCr=1`
 
@@ -152,6 +153,38 @@ Model portfolio:
 - Basket stats use daily-rebalanced weights over the last 756 sessions.
 
 Entry plan (UI): 40% now, 30% after the next quarterly results season, 30% after the one after. Buy the next tranche early if NIFTY 50 closes 8% under the screen day's close. Shares are whole and filled cumulatively, so a position whose target buys at least one share always gets one in tranche 1.
+
+## Dip finder (issue #113)
+
+A good business that has pulled back to a support level. Every scored row carries `dip` (a `ValueDip`, or null), and the **dip** list picks from them. Price-only dip rules didn't beat random picks over 2010–26, and the point-in-time test of this list (May 2025 – Nov 2026) found no significant edge either. The evidence is in [docs/research/dips.md](research/dips.md). The tool shows where a stock stands in its chart; it is not a timing signal.
+
+**Support levels** (`dip.ts`) are computed from the stock's split-adjusted bars in the 3.3-year price window. Distance = last close ÷ level − 1.
+- `ma200`, `ma50`: the 200- and 50-session averages of the close now (touches = 1).
+- `swing_low`: pivot lows (a low that is the lowest within ±5 sessions; the first of equal lows) over the last 504 sessions. They are clustered greedily from the lowest, so a cluster spans at most 2%. A cluster of ≥ 2 pivots is a level at their mean (touches = pivots).
+- `breakout`: the most recent close in the last 252 sessions above the prior 252-session high close, where that high stood ≥ 20 sessions (a base). The level is the old high; touches = the closes' pivot highs within 2% of it in the year before (at least 1).
+- Kept: the nearest 4 (by |distance|) within −10% … +15%.
+
+**State** (the first that holds):
+1. `knife`: ≥ 30% under the 52-week high (of closes, last 252 sessions) and the 200-session average lower than 60 sessions ago.
+2. `broken`: the nearest support is more than 3% above the price, and some close in the last 10 sessions was at or above it.
+3. `turning`: a support 0 … +5% under the price, and the last session rose ≥ 2% on ≥ 1.5× the median volume of the 20 before, closing in the top 30% of its range. `turnedOn` is that session.
+4. `at_support`: a support 0 … +3% under the price.
+5. `pullback`: anything else.
+
+`dip` is null within 10% of the high or with fewer than 260 bars. The other fields:
+- `daysInDip`: sessions since a close was within 5% of its 52-week high (as of that day).
+- `volumeDryUp`: the mean volume of the last 10 sessions ÷ that of the 50 before (null without volumes).
+- `note`: one line stating the setup and what invalidates it. For `at_support` and `turning`, that's a close 3% under the level.
+
+**The dip list** (top 25):
+- Passes the red flags, with none of `one_off_profit`, `unexplained_drop`, `earnings_spike` or `thin_data`.
+- Quality: non-financials need ROCE 3y ≥ 15% and an F-score ≥ 6; financials need ROE 3y ≥ 14%.
+- 10–35% under the 52-week high (`dip.offHigh`), with the 200-session average rising (`dip.trendUp`).
+- State `at_support` or `turning`. A pullback still far from support stays off the list, visible in Explore.
+- Not cyclical.
+- Ranked by composite total, then the quality score.
+
+The list needs three fiscal years of statements, so in the hub's data (Yahoo history from FY2023 for most companies) it exists from May 2025 on.
 
 ## `GET /api/value/company?symbol=TCS[&asOf=YYYY-MM-DD]`
 

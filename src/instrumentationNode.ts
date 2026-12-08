@@ -9,6 +9,8 @@ export function registerNode() {
   // Not during `next build` (it loads the server to collect pages), and loaded only once the server has started.
   if (process.env.NEXT_PHASE !== "phase-production-build") {
     void import("@/server/services/planLedger").then((ledger) => ledger.startPlanLedgerJob()).catch((error) => log.error("Sealed plan: job failed to start", { error }));
+    // Server-side alerts and the 08:45 brief (#35): the same kind of timer, so alerts fire with the browser closed.
+    void import("@/server/services/alertsJob").then((alerts) => alerts.startAlertsJob()).catch((error) => log.error("Alerts: job failed to start", { error }));
   }
 }
 

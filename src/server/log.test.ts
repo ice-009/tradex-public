@@ -82,6 +82,12 @@ describe("redact / parseLevel", () => {
   it("removes the longest secret first and ignores short ones", () => {
     expect(redact("key=abcdef and abc", ["abc", "abcdef"])).toBe("key=[redacted] and abc");
   });
+  it("removes Telegram bot tokens (issue #35)", () => {
+    const fake = `123456789:${"test-fake-token-".padEnd(35, "x")}`; // not in BotFather's "AA…" shape, so scanners skip it
+    expect(redact(`POST https://api.telegram.org/bot${fake}/sendMessage failed`, [])).toBe(
+      "POST https://api.telegram.org/bot123456789:[redacted]/sendMessage failed",
+    );
+  });
   it("reads LOG_LEVEL, defaulting to info", () => {
     expect(parseLevel("DEBUG")).toBe("debug");
     expect(parseLevel(" warn ")).toBe("warn");
