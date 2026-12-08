@@ -30,6 +30,7 @@ import { Icons } from "./icons";
 import { useTerminalUI } from "./ui";
 import { SetupCard } from "./SetupCard";
 import { useScreenerFeed } from "@/client/screenerFeed";
+import { SymbolJumpChip } from "./JumpChip";
 
 interface QuoteState extends Quote {
   dir: "up" | "down" | null;
@@ -302,6 +303,7 @@ export function Watchlist() {
                     {idea.hits.length}
                   </span>
                 )}
+                <SymbolJumpChip symbol={symbol} compact />
               </span>
               <span
                 key={quote?.seq ?? 0}

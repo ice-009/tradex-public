@@ -5,6 +5,7 @@ import type { OiFact } from "@/core/market/openInterest";
 import type { OptionFact } from "@/core/options/summary";
 import type { StockFacts } from "@/core/screener/score";
 import type { SectorIndexStat } from "@/core/screener/sectorIndex";
+import { HIGH_VOLUME_X, JUMP_MAX_PCT, JUMP_PCT, MIN_PRICE, MIN_VALUE_CR, NEAR_HIGH, STRONG_CLOSE, jumpInputsFrom } from "@/core/screener/jumpCheck";
 
 // Screen definitions for BTST, swing (3–10 sessions) and positional
 // (15–30 sessions) trades. Each rule is a named check so the UI can show
@@ -180,6 +181,7 @@ const S = {
   loMamayskyWang: { label: "Lo, Mamaysky & Wang (2000), Foundations of Technical Analysis, J. Finance 55(4) — automatic pattern detection; some patterns carry incremental information", url: "https://www.nber.org/system/files/working_papers/w7613/w7613.pdf" },
   darvas: { label: "Darvas box — buy above the box top, stop at the box bottom (summary)", url: "https://www.sharescope.co.uk/sharescope_tutorial33.jsp" },
   turtle: { label: "The Original Turtle Trading Rules — 20-day breakout, 2N stop, 10-day exit", url: "https://www.turtletrader.com/turtle-trading/" },
+  bigUpDays: { label: "Tradex research — big up-days on the NSE cash market, 2010–2026 (breakout vs bounce; issue #121)", url: "https://github.com/ice-009/tradex-public/blob/main/docs/research/jump-check.md" },
 } satisfies Record<string, Source>;
 
 const liquid = (crore: number): Rule => ({
@@ -583,6 +585,35 @@ export const SCREENS: ScreenDef[] = [
     plan: (f) => rPlan(f.close, f.close * 0.92, 3, `${AT_CLOSE}Target 3R; sell if it falls 8% below entry (O'Neil/MarketSmith rule) or closes back inside the base.`),
     tags: (f) => [`Vol ${f.volRatio50.toFixed(1)}× 50D`, `Base ${(((f.baseHigh - f.baseLow) / f.baseHigh) * 100).toFixed(0)}% deep`],
     sources: [S.ibdBreakout, S.marketsmith],
+  },
+  {
+    // The jump check's breakout rule exactly (src/core/screener/jumpCheck.ts breakoutRule, issue #121),
+    // on completed sessions like the study: the volume test needs the whole day's volume.
+    id: "pos-breakout-volume",
+    group: "positional",
+    name: "Breakout on volume",
+    horizon: "Weeks to months",
+    basis: "eod",
+    summary:
+      "A liquid stock up 4–10% in a session, closing within 5% of its 52-week closing high (or at a new one), above its 200-day average, on ≥ 3× its median volume, in the top 20% of the day's range. On the whole NSE cash market in 2010–26 these beat the market by +2.7% over the next 60 sessions; most big up-days trailed it.",
+    rules: [
+      { label: `Up ${JUMP_PCT}% to ${JUMP_MAX_PCT}% on the session`, test: (f) => f.changePct >= JUMP_PCT && f.changePct < JUMP_MAX_PCT },
+      { label: "Within 5% of the 52-week closing high (or a new high)", test: (f) => f.close >= NEAR_HIGH * f.closeHigh252Prev },
+      { label: "Above the 200-day average", test: (f) => f.close > f.sma200 },
+      { label: `Volume ≥ ${HIGH_VOLUME_X}× its 20-session median`, test: (f) => jumpInputsFrom(f).volRatio >= HIGH_VOLUME_X },
+      { label: "Closed in the top 20% of the day's range", test: (f) => f.clv >= STRONG_CLOSE },
+      { label: `Liquid: 60-session median traded value ≥ ₹${MIN_VALUE_CR} cr, price ≥ ₹${MIN_PRICE}`, test: (f) => f.valueMedian60Cr >= MIN_VALUE_CR && f.close >= MIN_PRICE },
+    ],
+    score: (f) => capped(jumpInputsFrom(f).volRatio, 10) * 5 + f.clv * 20 + capped((f.close / f.closeHigh252Prev) * 20, 25),
+    plan: (f) =>
+      rPlan(
+        f.close,
+        Math.max(f.close * 0.92, f.close - 2.5 * f.atr14),
+        null,
+        "Signal at a completed session's close. The study bought the next open (on average 0.5% worse than that close) and held 60 sessions with no stop; the stop here (8% or 2.5 ATR) sizes the position. Trail under the 50-day SMA.",
+      ),
+    tags: (f) => [`Vol ${jumpInputsFrom(f).volRatio.toFixed(1)}× median`, f.close >= f.closeHigh252Prev ? "New 52w high" : `${((1 - f.close / f.closeHigh252Prev) * 100).toFixed(1)}% off high`],
+    sources: [S.bigUpDays, S.georgeHwang],
   },
   {
     id: "pos-turtle-adx",

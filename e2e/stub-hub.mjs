@@ -17,6 +17,9 @@
 //    separate walk backwards from each stock's first bar, so the 5 years stay
 //    exactly as they were. INFY's archive is served under two names
 //    (INFOSYSTCH until 28 Jun 2011), as the hub joins renamed tickers.
+//  - DIVISLAB's last session is a breakout on volume (issue #121): +6% to a
+//    new 52-week high on 4.5× volume, so the jump-check chip and the
+//    "Breakout on volume" screen have something to show.
 //  - The trading calendar (/v1/calendar) is every weekday back to 1994, and
 //    /v1/adjustments/batch knows one split/bonus: RELIANCE 1:1 on 1 Sep 2025
 //    (factor 0.5), so the Time Machine (#31) can be seen re-expressing prices as
@@ -102,6 +105,8 @@ const SESSIONS = (() => {
 })();
 
 const dailyCache = new Map();
+/** The stock whose last session is a jump-check breakout (see daily()). */
+const BREAKOUT_STOCK = "DIVISLAB";
 
 /** Five years of daily bars: a random walk with slow-changing drift, so screens find trends, pullbacks and breakouts. */
 function daily(symbol) {
@@ -125,6 +130,18 @@ function daily(symbol) {
     const v = index ? 0 : Math.round(baseVolume * (0.5 + rand() * 1.5) * (Math.abs(close - open) / open > vol ? 1.8 : 1));
     return { t, o: round(open), h: round(high), l: round(low), c: round(close), v, dp: index ? null : Math.round(25 + rand() * 50) };
   });
+  // DIVISLAB's last session is shaped into a breakout (#121): +6% to a new 52-week closing high,
+  // above its 200-day average, on 4.5× its 20-session median volume, closing near the day's high,
+  // so the jump-check chip and the "Breakout on volume" screen can be seen. (Its walk already ends
+  // at its high, above the 200-day.)
+  if (underlying === BREAKOUT_STOCK) {
+    const prev = bars[bars.length - 2];
+    const volumes = bars.slice(-21, -1).map((bar) => bar.v).sort((a, b) => a - b);
+    const median = (volumes[9] + volumes[10]) / 2;
+    const open = prev.c * 1.01;
+    const close = prev.c * 1.06;
+    bars[bars.length - 1] = { ...bars[bars.length - 1], o: round(open), h: round(close * 1.004), l: round(open * 0.995), c: round(close), v: Math.round(median * 4.5) };
+  }
   // A future trades at a small premium to its stock.
   const series = symbol === underlying ? bars : bars.map((bar) => ({ ...bar, o: round(bar.o * 1.004), h: round(bar.h * 1.004), l: round(bar.l * 1.004), c: round(bar.c * 1.004), dp: null }));
   dailyCache.set(key, series);

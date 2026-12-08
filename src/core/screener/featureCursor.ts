@@ -1,6 +1,7 @@
 import type { Bar } from "@/core/types";
 import { detectPatternsWithAtr, nearestLevels } from "@/core/indicators/patterns";
 import { EVENT_GAP_PCT, EVENT_VOL_X, computeFeatures, type DailyInput, type Features } from "./features";
+import { HIGH_WINDOW, VALUE_WINDOW, VOLUME_WINDOW, priorMax, priorMedian } from "./jumpCheck";
 
 // Fast path for replaying the screens over history (backtest scan, evidence,
 // track record, issue #14). Those replays call computeFeatures once per stock
@@ -135,6 +136,27 @@ export function featureCursor(symbol: string, input: DailyInput[]): FeatureCurso
   // same value whatever the grouping, so this equals the plain scan in features.ts.
   const HIGH52 = blockExtremes(H, 252, Math.max);
   const LOW52 = blockExtremes(L, 252, Math.min);
+  // The jump check's baselines (jumpCheck.ts): the median volume of the 20 sessions before bar j,
+  // the median traded value of the 60 before and the highest close of the 252 before. Computed
+  // once per bar over the whole history; a window that doesn't reach back that far computes them
+  // on its own bars instead (the same helper on the same values, so the same result).
+  const TV = new Float64Array(total);
+  for (let j = 0; j < total; j += 1) TV[j] = (C[j] * V[j]) / 1e7;
+  const getV = (j: number) => V[j];
+  const getTV = (j: number) => TV[j];
+  const getC = (j: number) => C[j];
+  // Medians are filled in on first use: a replay asks for the bars it scans, not the whole history.
+  const VOLMED = new Float64Array(total);
+  const VALMED = new Float64Array(total);
+  const medianDone = new Uint8Array(total);
+  const medians = (j: number) => {
+    if (!medianDone[j]) {
+      VOLMED[j] = priorMedian(getV, 0, j, VOLUME_WINDOW.length, VOLUME_WINDOW.min);
+      VALMED[j] = priorMedian(getTV, 0, j, VALUE_WINDOW.length, VALUE_WINDOW.min);
+      medianDone[j] = 1;
+    }
+  };
+  const CLOSEHIGH = blockExtremes(C, HIGH_WINDOW.length, Math.max);
   const PATTERN_ATR = new Float64Array(total);
 
   /** features.ts annualVolatility over the `days` sessions ending at e, for a window of n bars. */
@@ -457,6 +479,11 @@ export function featureCursor(symbol: string, input: DailyInput[]): FeatureCurso
     }
 
     const high52 = n >= 252 ? HIGH52(e) : highest(H, s, e);
+    const before = e - s; // bars in the window before today
+    if (before >= VOLUME_WINDOW.length) medians(e);
+    const volMedian20 = before >= VOLUME_WINDOW.length ? VOLMED[e] : priorMedian(getV, s, e, VOLUME_WINDOW.length, VOLUME_WINDOW.min);
+    const valueMedian60Cr = before >= VALUE_WINDOW.length ? VALMED[e] : priorMedian(getTV, s, e, VALUE_WINDOW.length, VALUE_WINDOW.min);
+    const closeHigh252Prev = before >= HIGH_WINDOW.length ? CLOSEHIGH(e - 1) : priorMax(getC, s, e, HIGH_WINDOW.length, HIGH_WINDOW.min);
     const low52 = n >= 252 ? LOW52(e) : lowest(L, s, e);
     const eventAt = eventIndex >= 0 ? input[eventIndex] : undefined;
 
@@ -480,6 +507,9 @@ export function featureCursor(symbol: string, input: DailyInput[]): FeatureCurso
       volRatio20: avgVol20 > 0 ? today.v / avgVol20 : NaN,
       volRatio50: avgVol50 > 0 ? today.v / avgVol50 : NaN,
       turnoverCr20,
+      volMedian20,
+      valueMedian60Cr,
+      closeHigh252Prev,
       sma5: sma5Now,
       sma20: sma20Now,
       sma20Prev,

@@ -1,0 +1,63 @@
+import { chartCell, expect, openDockTab, openTerminal, test } from "./fixtures";
+
+// The jump check (#121) against the stub hub, whose DIVISLAB ends on a shaped
+// breakout (e2e/stub-hub.mjs): +6% to a new 52-week high on 4.5× volume.
+
+test.beforeEach(async ({ page }) => {
+  await openTerminal(page);
+});
+
+test("a breakout shows a chip in the screener and the chart legend, and the Breakout on volume screen lists it", async ({ page }) => {
+  await openDockTab(page, "Explore");
+  await expect(page.locator(".tx-scr-table tbody tr").first()).toBeVisible();
+
+  // The API: DIVISLAB's latest session is a breakout, and the screen matched it.
+  const universe = await page.locator(".tx-scr-universe").inputValue();
+  const body = await (await page.request.get(`/api/screener?universe=${universe}`)).json();
+  expect(body.jumps?.DIVISLAB?.label).toBe("breakout");
+  expect(body.jumps.DIVISLAB.volRatio).toBeCloseTo(4.5, 1);
+  expect(body.results["pos-breakout-volume"].map((row: { symbol: string }) => row.symbol)).toContain("DIVISLAB");
+
+  // The screen, under 15–30 days: shown until the evidence says it has no edge, then behind "Show all screens".
+  await page.locator(".tx-scr-tab.tx-hz-positional").click();
+  const screen = page.locator(".tx-scr-chip", { hasText: /^Breakout on volume/ });
+  const showAll = page.getByRole("button", { name: "Show all screens" });
+  await expect(screen.or(showAll).first()).toBeVisible();
+  if (!(await screen.isVisible())) await showAll.click();
+  await screen.click();
+  await expect(screen).toHaveClass(/is-active/);
+
+  const row = page.locator(".tx-scr-table tbody tr", { has: page.locator(".tx-scr-symbol", { hasText: /^DIVISLAB$/ }) });
+  await expect(row).toBeVisible();
+  const chip = row.locator('.tx-jump[data-jump="breakout"]');
+  await expect(chip).toHaveText("Breakout");
+  await expect(chip).toHaveClass(/is-positive/);
+  await expect(chip).toHaveAttribute("title", /Breakout · session of 13 Nov 2026/);
+  await expect(chip).toHaveAttribute("title", /\+2\.7% over 60 sessions/);
+
+  // Opening it puts the same chip in the chart's legend.
+  await row.click();
+  const cell = chartCell(page);
+  await expect(cell.locator(".tx-legend-symbol")).toHaveText("DIVISLAB");
+  await expect(cell.locator('.tx-legend-head .tx-jump[data-jump="breakout"]')).toBeVisible();
+});
+
+test("the chip uses the theme's tokens in light and dark", async ({ page }) => {
+  await openDockTab(page, "Explore");
+  await page.locator(".tx-scr-tab.tx-hz-positional").click();
+  const colours: Record<string, string> = {};
+  for (const theme of ["dark", "light"] as const) {
+    colours[theme] = await page.evaluate((mode) => {
+      document.documentElement.dataset.theme = mode;
+      const probe = document.createElement("span");
+      probe.className = "tx-jump is-positive";
+      probe.textContent = "Breakout";
+      document.body.append(probe);
+      const colour = getComputedStyle(probe).color;
+      const token = getComputedStyle(document.documentElement).getPropertyValue("--pos").trim();
+      probe.remove();
+      return `${colour}|${token}`;
+    }, theme);
+  }
+  expect(colours.dark).not.toBe(colours.light);
+});

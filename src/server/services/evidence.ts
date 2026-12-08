@@ -65,7 +65,7 @@ import { pastBars, replayBlock, scaleBars, scalesOn, type PastBars, type PastDay
 // the bars up to its last session, so the browser can show whether it reproduces.
 
 /** Bump when the replay or the statistics change, so cached tables are rebuilt. */
-const EVIDENCE_VERSION = 3;
+const EVIDENCE_VERSION = 4;
 const ENGINE = `evidence/${EVIDENCE_VERSION}`;
 const COST_PRESET: CostPresetId = "futures-2026";
 const CACHE_FILE = path.join(process.cwd(), ".cache", "plan-evidence.json");

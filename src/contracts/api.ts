@@ -30,6 +30,7 @@ import type { EntryKind } from "@/core/plan/instructions";
 import type { PaperSummary, PaperTradeRow } from "@/core/plan/paper";
 import type { FactorKey, StockFacts } from "@/core/screener/score";
 import type { MarketOverview, ScreenerRow, TradePlan } from "@/core/screener/screens";
+import type { JumpCheck } from "@/core/screener/jumpCheck";
 import type { MarketRegime } from "@/core/screener/regime";
 import type { IvRank, OptionDay, OptionPoint, OptionView } from "@/core/options/summary";
 
@@ -231,6 +232,12 @@ export interface ScreenerResponse {
     stale?: boolean;
   };
   results?: Record<string, ScreenerRow[]>;
+  /**
+   * The jump check (#121) of every covered stock's latest completed session that has a label
+   * (breakout, results jump, bounce, low-volume pop, faded, big drop): symbol → check. The
+   * screener rows, the watchlist and the chart legend show it as a chip.
+   */
+  jumps?: Record<string, JumpCheck>;
   market?: MarketOverview;
   /** Is it a good time for long setups? NIFTY trend + breadth (src/core/screener/regime.ts). */
   regime?: MarketRegime;

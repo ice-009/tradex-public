@@ -22,6 +22,7 @@ import { toggleAutoPatterns, toggleShowPlans, toggleSyncCrosshair, usePrefs } fr
 import { readTheme, useResolvedTheme } from "./ThemeController";
 import { CHART_THEMES } from "@/chart/theme";
 import { GROUP_LABEL, focusedHit, useIdea, useScreenerFeed } from "@/client/screenerFeed";
+import { SymbolJumpChip } from "./JumpChip";
 import { DrawingProperties } from "./DrawingProperties";
 import { CHART_INTERVAL_CONFIG, INTERVAL_META } from "@/core/market/intervals";
 import { olderRequest } from "@/core/market/olderBars";
@@ -522,6 +523,7 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
             {cell.symbol}
           </button>
           <span className="tx-legend-dim">· {INTERVAL_META[cell.interval].label} · NSE</span>
+          <SymbolJumpChip symbol={cell.symbol} />
           {bar && (
             <span className={`tx-legend-ohlc ${tone}`}>
               <span className="lg-ohl"><em>O</em>{formatPrice(bar.open)}</span>

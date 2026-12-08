@@ -12,6 +12,7 @@ import { api } from "@/client/api";
 import { HOLD_BARS } from "@/core/screener/backtest";
 import { scoreSetup, type ScoreGate, type SetupScore, type StockFacts } from "@/core/screener/score";
 import type { TradePlan } from "@/core/screener/screens";
+import type { JumpCheck } from "@/core/screener/jumpCheck";
 import { DAY_MS, isMarketOpen, istParts } from "@/core/market/session";
 import { inTimeMachine, timeMachineDay, useAsOfKey } from "@/client/timeMachine";
 
@@ -217,6 +218,11 @@ export function useScreenerFeed<T>(selector: (current: ScreenerFeed) => T): T {
 
 export function useIdea(symbol: string): TradeIdea | undefined {
   return useScreenerFeed((current) => current.ideas.get(symbol));
+}
+
+/** The jump check (#121) of a stock's latest completed session, when the screener has one for it. */
+export function useJump(symbol: string): JumpCheck | undefined {
+  return useScreenerFeed((current) => current.data?.jumps?.[symbol]);
 }
 
 /** The setup whose plan should be shown for an idea: the one the user focused, else the best. */
