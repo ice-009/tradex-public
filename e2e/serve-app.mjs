@@ -40,6 +40,10 @@ const env = {
   DATA_SOURCES: "",
   // The sealing job (#33) would seal the stub's plan at whatever time CI runs: off, so runs don't depend on the clock.
   PLAN_LEDGER: "off",
+  // Server alerts (#35): check every second, whatever the clock says (the stub's quotes are
+  // stored prices, never live, unless a test sets one), so e2e/alerts.spec.ts can fire one.
+  ALERTS_TICK_MS: "1000",
+  ALERTS_ANY_TIME: "1",
   NEXT_TELEMETRY_DISABLED: "1",
 };
 

@@ -38,7 +38,7 @@ const TTL_SEC = 6 * 60 * 60;
 const TIMEOUT_MS = 10_000;
 
 /** The VAPID keys from the environment, or null when push isn't set up. */
-export function vapidKeys(env: NodeJS.ProcessEnv = process.env): VapidKeys | null {
+export function vapidKeys(env: Record<string, string | undefined> = process.env): VapidKeys | null {
   const publicKey = env.VAPID_PUBLIC_KEY?.trim();
   const privateKey = env.VAPID_PRIVATE_KEY?.trim();
   if (!publicKey || !privateKey) return null;
