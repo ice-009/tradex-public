@@ -1,4 +1,4 @@
-import type { Anchor, ChartType, Drawing, LegendState, PaneLayout, ScaleMode, Tool, TradePlanOverlay } from "@/chart/types";
+import type { Anchor, ChartType, Drawing, ExpectedMoveOverlay, LegendState, PaneLayout, ScaleMode, Tool, TradePlanOverlay } from "@/chart/types";
 import type { Bar, IndicatorConfig } from "@/core/types";
 import { DARK_THEME, seriesColor, type ChartTheme } from "./theme";
 import { INDICATORS, outputOffset, resolveParams, type IndicatorDef, type OutputDef, type Series } from "@/core/indicators/indicators";
@@ -43,6 +43,8 @@ export interface EngineCallbacks {
    * them to `prependBars`.
    */
   onNeedOlder?(): void;
+  /** The newest bar's time changed (data loaded, a live bar began, a replay revealed one); null without bars. */
+  onLastBar?(time: number | null): void;
 }
 
 /** How close to the oldest bar the view gets before `onNeedOlder` fires. */
@@ -103,6 +105,8 @@ const MAX_BAR_SPACING = 80;
 const DEFAULT_BAR_SPACING = 8;
 const DEFAULT_RIGHT_OFFSET = 6;
 const PLAN_RIGHT_OFFSET = 18;
+/** Expected-move cones may widen the empty space on the right to show their first expiry, up to this share of the plot. */
+const CONE_MAX_RIGHT_SHARE = 0.4;
 const LONG_PRESS_MS = 350;
 const TOUCH_SLOP = 8;
 const VOLUME_PANE_RATIO = 0.2;
@@ -148,6 +152,10 @@ export class ChartEngine {
   private drawingColorIndex = 0;
   private drawingsVisible = true;
   private tradePlan: TradePlanOverlay | null = null;
+  private expectedMove: ExpectedMoveOverlay | null = null;
+  /** The right offset the cones last set (so a later anchor may move it again while the user hasn't scrolled). */
+  private coneRightOffset: number | null = null;
+  private lastBarTime: number | null = null;
   /** Armed price alerts for this symbol: dashed lines with a bell label. */
   private alertLines: Array<{ price: number; label: string }> = [];
   /** Split/bonus ex-dates: small tags under the bar where prices before were adjusted. */
@@ -227,10 +235,19 @@ export class ChartEngine {
     if (meta.resetView) {
       this.barSpacing = DEFAULT_BAR_SPACING;
       this.rightOffset = this.tradePlan ? PLAN_RIGHT_OFFSET : DEFAULT_RIGHT_OFFSET;
+      this.coneRightOffset = null;
       for (const pane of this.panes) pane.auto = true;
     }
     this.clampView();
+    this.reportLastBar();
     this.invalidate();
+  }
+
+  private reportLastBar() {
+    const time = this.bars.length ? this.bars[this.bars.length - 1].time : null;
+    if (time === this.lastBarTime) return;
+    this.lastBarTime = time;
+    this.callbacks.onLastBar?.(time);
   }
 
   /**
@@ -258,6 +275,7 @@ export class ChartEngine {
       this.bars.push(bar);
     }
     this.rebuildDerived();
+    this.reportLastBar();
     this.invalidate();
   }
 
@@ -366,6 +384,25 @@ export class ChartEngine {
     // Like placing a position tool: give the zone room on the right, unless the user has scrolled away.
     if (plan && Math.abs(this.rightOffset - DEFAULT_RIGHT_OFFSET) < 0.5) {
       this.rightOffset = PLAN_RIGHT_OFFSET;
+      this.clampView();
+    }
+    this.invalidate();
+  }
+
+  /**
+   * Show (or clear) the expected-move cones. Like the trade plan, the first
+   * expiry gets room on the right unless the user has scrolled the view.
+   */
+  setExpectedMove(overlay: ExpectedMoveOverlay | null) {
+    if (overlay === this.expectedMove) return;
+    this.expectedMove = overlay;
+    const untouched = [DEFAULT_RIGHT_OFFSET, PLAN_RIGHT_OFFSET, this.coneRightOffset].some((value) => value !== null && Math.abs(this.rightOffset - value) < 0.5);
+    if (untouched) {
+      const first = overlay?.cones[0];
+      const base = this.tradePlan ? PLAN_RIGHT_OFFSET : DEFAULT_RIGHT_OFFSET;
+      const visibleSlots = this.plotWidth > 0 ? this.plotWidth / this.barSpacing : 100;
+      this.rightOffset = first ? Math.max(base, Math.min(first.offset + 4, Math.floor(visibleSlots * CONE_MAX_RIGHT_SHARE))) : base;
+      this.coneRightOffset = first ? this.rightOffset : null;
       this.clampView();
     }
     this.invalidate();
@@ -820,6 +857,19 @@ export class ChartEngine {
           if (level > max) max = level;
         }
       }
+      // Keep the cones' 1σ edges in view where they're on screen (2σ may run off the pane).
+      const cones = this.expectedMove;
+      const anchor = cones ? this.barIndexOfTime(cones.anchorTime) : null;
+      if (cones && anchor !== null && anchor <= to && Number.isFinite(min)) {
+        const close = this.bars[anchor].close;
+        for (const cone of cones.cones) {
+          for (const point of cone.points) {
+            if (anchor + point.offset > to + this.rightOffset + 1) break;
+            if (close * (1 + point.k) > max) max = close * (1 + point.k);
+            if (close * (1 - point.k) < min) min = close * (1 - point.k);
+          }
+        }
+      }
       for (const config of this.indicatorConfigs) {
         const def = INDICATORS[config.type];
         if (config.hidden || def.pane !== "overlay") continue;
@@ -1037,6 +1087,7 @@ export class ChartEngine {
       .map((config) => this.annotations.get(config.id) as Annotations);
     for (const ann of visibleAnnotations) renderAnnotationBoxes(this.ctx, ann, annotationCoords);
     this.drawOverlayFills(pane, from, to);
+    this.drawExpectedMoveFills(pane);
     this.drawSeries(pane, from, to);
     for (const config of this.indicatorConfigs) {
       if (config.hidden || INDICATORS[config.type].pane !== "overlay") continue;
@@ -1044,6 +1095,7 @@ export class ChartEngine {
     }
     // The plan's labels claim space first; pattern / S/R labels then skip anything they'd overlap.
     this.drawTradePlan(pane, annotationCoords.placed);
+    this.drawExpectedMove(pane, annotationCoords.placed);
     this.drawAlertLines(pane, annotationCoords.placed);
     this.drawCorporateActions(pane, from, to);
     for (const ann of visibleAnnotations) renderAnnotationMarks(this.ctx, ann, annotationCoords);
@@ -1190,6 +1242,118 @@ export class ChartEngine {
     if (yTarget !== null && plan.target !== null) tag(yTarget, `Target ${formatPrice(plan.target)} (${pct(plan.target)})${rr ? ` · ${rr}R` : ""}`, up, yTarget > yEntry);
     tag(yEntry, `${plan.buyStop ? "Buy above" : "Entry"} ${formatPrice(plan.entry)} · ${plan.label}`, this.theme.textStrong, yTarget !== null && yTarget < yEntry);
     tag(yStop, `Stop ${formatPrice(plan.stop)} (${pct(plan.stop)})`, down, yStop > yEntry);
+    ctx.restore();
+  }
+
+  /** The index of the bar at exactly `time`; null when no bar has it. */
+  private barIndexOfTime(time: number): number | null {
+    const index = Math.round(this.timeToIndex(time));
+    return this.bars[index]?.time === time ? index : null;
+  }
+
+  /** The cones' anchor bar and the screen mapping of a cone point; null when the anchor isn't among the bars. */
+  private coneFrame(pane: Pane) {
+    const overlay = this.expectedMove;
+    if (!overlay || !overlay.cones.length) return null;
+    const anchor = this.barIndexOfTime(overlay.anchorTime);
+    if (anchor === null) return null;
+    const close = this.bars[anchor].close;
+    return {
+      overlay,
+      close,
+      x: (offset: number) => this.indexToX(anchor + offset),
+      y: (k: number) => this.valueToY(pane, close * (1 + k)),
+    };
+  }
+
+  /** Translucent 1σ and 2σ bands, behind the candles; each cone fills only from the previous expiry on, so they don't stack. */
+  private drawExpectedMoveFills(pane: Pane) {
+    const frame = this.coneFrame(pane);
+    if (!frame) return;
+    const ctx = this.ctx;
+    const dark = this.theme.scheme === "dark";
+    ctx.save();
+    for (const cone of frame.overlay.cones) {
+      const start = cone.points.findLastIndex((point) => point.offset <= cone.fillFrom);
+      const points = cone.points.slice(Math.max(0, start));
+      if (points.length < 2) continue;
+      for (const [sigma, alpha] of [[2, dark ? 0.07 : 0.06], [1, dark ? 0.11 : 0.09]] as const) {
+        ctx.fillStyle = withAlpha(this.theme.cone, alpha);
+        ctx.beginPath();
+        points.forEach((point, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, frame.x(point.offset), frame.y(sigma * point.k)));
+        for (let i = points.length - 1; i >= 0; i -= 1) ctx.lineTo(frame.x(points[i].offset), frame.y(-sigma * points[i].k));
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  /** The cones' edges (1σ solid, 2σ dashed), a dotted line at each expiry and its label. */
+  private drawExpectedMove(pane: Pane, placedRects: Array<[number, number, number, number]>) {
+    const frame = this.coneFrame(pane);
+    if (!frame) return;
+    const ctx = this.ctx;
+    const color = this.theme.cone;
+    ctx.save();
+    ctx.lineWidth = 1;
+    const edge = (points: Array<{ offset: number; k: number }>, scale: number) => {
+      ctx.beginPath();
+      points.forEach((point, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, frame.x(point.offset), frame.y(scale * point.k)));
+      ctx.stroke();
+    };
+    for (const cone of frame.overlay.cones) {
+      ctx.strokeStyle = withAlpha(color, 0.85);
+      ctx.setLineDash([]);
+      edge(cone.points, 1);
+      edge(cone.points, -1);
+      ctx.strokeStyle = withAlpha(color, 0.55);
+      ctx.setLineDash([4, 3]);
+      edge(cone.points, 2);
+      edge(cone.points, -2);
+      const x = Math.round(frame.x(cone.offset)) + 0.5;
+      if (x <= this.plotWidth) {
+        ctx.strokeStyle = withAlpha(color, 0.45);
+        ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        ctx.moveTo(x, frame.y(2 * cone.k));
+        ctx.lineTo(x, frame.y(-2 * cone.k));
+        ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]);
+
+    // A label per expiry, above its 2σ tip (pinned to the right edge with an arrow when the expiry is off screen).
+    ctx.font = this.theme.font;
+    ctx.textBaseline = "middle";
+    const overlaps = (r: [number, number, number, number]) => placedRects.some(([x1, y1, x2, y2]) => r[0] < x2 && r[2] > x1 && r[1] < y2 && r[3] > y1);
+    for (const cone of frame.overlay.cones) {
+      const tipX = frame.x(cone.offset);
+      if (tipX < 0) continue;
+      const offscreen = tipX > this.plotWidth - 2;
+      const pct = (100 * cone.k).toFixed(1);
+      const text = `${offscreen ? "→ " : ""}${cone.label} · ±${pct}% (₹${formatPrice(frame.close * cone.k)}) · 2σ ±${(200 * cone.k).toFixed(1)}%`;
+      const width = ctx.measureText(text).width + 10;
+      const right = Math.min(tipX + width / 2, this.plotWidth - 4);
+      const left = Math.max(2, right - width);
+      const anchorY = frame.y(2 * (offscreen ? coneKAt(cone.points, (this.plotWidth - frame.x(0)) / this.barSpacing) : cone.k));
+      let top = Math.max(pane.top + 2, anchorY - 20);
+      for (let tries = 0; tries < 10 && overlaps([left, top, left + width, top + 16]); tries += 1) top -= 18;
+      if (top < pane.top + 2) {
+        top = Math.max(pane.top + 2, anchorY - 20);
+        for (let tries = 0; tries < 10 && overlaps([left, top, left + width, top + 16]); tries += 1) top += 18;
+      }
+      placedRects.push([left, top, left + width, top + 16]);
+      ctx.fillStyle = withAlpha(this.theme.background, 0.9);
+      ctx.strokeStyle = withAlpha(color, 0.6);
+      ctx.beginPath();
+      ctx.roundRect(left, top, width, 16, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.textAlign = "left";
+      ctx.fillText(text, left + 5, top + 8.5);
+    }
     ctx.restore();
   }
 
@@ -2258,6 +2422,17 @@ function niceStep(raw: number) {
   const fraction = raw / base;
   const nice = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10;
   return nice * base;
+}
+
+/** A cone's σ√T fraction at a bar offset, interpolated between its points. */
+export function coneKAt(points: ReadonlyArray<{ offset: number; k: number }>, offset: number): number {
+  if (!points.length) return 0;
+  if (offset <= points[0].offset) return points[0].k;
+  for (let i = 1; i < points.length; i += 1) {
+    const [a, b] = [points[i - 1], points[i]];
+    if (offset <= b.offset) return a.k + ((b.k - a.k) * (offset - a.offset)) / Math.max(1e-9, b.offset - a.offset);
+  }
+  return points[points.length - 1].k;
 }
 
 export function toHeikinAshi(bars: Bar[]): Bar[] {

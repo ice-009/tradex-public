@@ -87,3 +87,25 @@ export interface TradePlanOverlay {
   /** Entry waits for a break above this price (buy-stop) rather than filling at the close. */
   buyStop?: boolean;
 }
+
+/**
+ * Expected-move cones (issue #37): from the anchor bar to each listed expiry,
+ * in bars after the anchor and σ√(T/365) as a fraction of the anchor bar's
+ * close (1σ; 2σ is twice it). Not a drawing: can't be edited, never saved.
+ * Built by src/core/options/expectedMove.ts (coneGeometry).
+ */
+export interface ExpectedMoveOverlay {
+  /** The anchor bar's time (the chart's last bar when the cones were built). */
+  anchorTime: number;
+  cones: Array<{
+    /** The expiry as shown ("26 Nov"). */
+    label: string;
+    /** Bars from the anchor to the expiry's last bar. */
+    offset: number;
+    /** This cone's own fill starts here (the previous expiry), so fills don't stack. */
+    fillFrom: number;
+    /** σ√(T/365) at expiry. */
+    k: number;
+    points: Array<{ offset: number; k: number }>;
+  }>;
+}

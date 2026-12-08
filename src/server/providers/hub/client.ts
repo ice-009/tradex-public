@@ -876,9 +876,9 @@ export class HubClient {
     return this.get<HubOptionDay>("/v1/options/day", { date: options.date, kind: options.kind }, { finalCodes: ["not_ready"] });
   }
 
-  /** Results dates between two IST dates (YYYY-MM-DD). */
-  resultsCalendar(from: string, to: string): Promise<HubResultsCalendar> {
-    return this.get<HubResultsCalendar>("/v1/results-calendar", { from, to });
+  /** Results dates between two IST dates (YYYY-MM-DD); only one stock's with `symbol`. */
+  resultsCalendar(from: string, to: string, symbol?: string): Promise<HubResultsCalendar> {
+    return this.get<HubResultsCalendar>("/v1/results-calendar", { from, to, symbol });
   }
 
   // ---------------------------------------------------------------- fundamentals (market-data-hub#65)

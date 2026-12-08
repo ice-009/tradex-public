@@ -1,0 +1,38 @@
+/* ============================================================
+   Expected-move cones on the chart (issue #37): the legend row and the
+   results-move card (src/terminal/ResultsMoveCard.tsx). The cones
+   themselves are drawn on the canvas (src/chart/engine.ts).
+   ============================================================ */
+
+.tx-em-legend .tx-legend-value { font-variant-numeric: tabular-nums; }
+
+.tx-em-card {
+  position: absolute;
+  z-index: 3;
+  width: 252px;
+  padding: 6px var(--sp-2) var(--sp-2);
+  transform: translateX(-100%);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  pointer-events: auto;
+}
+.tx-em-card-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-semibold); }
+.tx-em-card-head strong { font-variant-numeric: tabular-nums; cursor: help; }
+.tx-em-card-text { margin: 2px 0 4px; }
+.tx-em-card-chart { display: block; }
+.tx-em-band { fill: color-mix(in srgb, var(--accent) 12%, transparent); }
+.tx-em-edge { stroke: color-mix(in srgb, var(--accent) 70%, transparent); stroke-width: 1; stroke-dasharray: 3 2; }
+.tx-em-zero { stroke: var(--border); stroke-width: 1; }
+.tx-em-up { fill: var(--pos); }
+.tx-em-down { fill: var(--neg); }
+
+.tx-cell-action.is-disabled { opacity: 0.45; cursor: not-allowed; }
+.tx-cell-action.is-disabled:hover { background: color-mix(in srgb, var(--surface) 90%, transparent); color: var(--text-subtle); }
+
+@container cell (max-width: 520px) {
+  .tx-em-card { display: none; }
+}

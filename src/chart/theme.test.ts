@@ -41,7 +41,7 @@ describe("chart themes mirror the CSS tokens", () => {
 describe("light chart contrast", () => {
   const bg = LIGHT_THEME.background;
   it("candles and lines keep ≥ 3:1 on the canvas", () => {
-    for (const key of ["up", "down", "line", "selection", "measure", "alert", "corporateAction", "neutralTag"] as const) {
+    for (const key of ["up", "down", "line", "selection", "measure", "alert", "corporateAction", "neutralTag", "cone"] as const) {
       expect(contrastRatio(LIGHT_THEME[key], bg), key).toBeGreaterThanOrEqual(3);
     }
   });
