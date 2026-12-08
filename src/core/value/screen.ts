@@ -1,3 +1,4 @@
+import { buildDip } from "./dip";
 import { factorReturn, indexValuation, VALUATION_INDICES } from "./indices";
 import type { Close, ValueInput } from "./inputs";
 import { buildLists, markLists } from "./lists";
@@ -19,6 +20,9 @@ import type { ValueProfile, ValueRow, ValueScreen } from "./types";
 // step's module says how it follows (or, where noted, departs from) the
 // research run's Python.
 //
+// Each row also carries its Dip finder state (dip.ts, issue #113), from the
+// stock's own bars in the price window.
+//
 // Universe: the liquidity list's stocks with ≥ ₹1 cr traded a day; of those,
 // the ones with statements, a year of returns in the 3.3-year price window,
 // and a market cap of at least ₹1,000 cr are scored.
@@ -33,6 +37,13 @@ function through(closes: readonly Close[], day: number): readonly Close[] {
   let end = closes.length;
   while (end > 0 && closes[end - 1].t > day) end -= 1;
   return end === closes.length ? closes : closes.slice(0, end);
+}
+
+/** Closes after `day` (ascending input): the dip reads the price window's bars only. */
+function sinceDay(closes: readonly Close[], day: number): readonly Close[] {
+  let start = 0;
+  while (start < closes.length && closes[start].t <= day) start += 1;
+  return start ? closes.slice(start) : closes;
 }
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -125,6 +136,7 @@ export function buildValueScreen(input: ValueInput): ValueScreen {
       peers: peers[i],
       thesis: [],
       risks: [],
+      dip: buildDip(sinceDay(closesOf.get(c.symbol)!, from)),
       symbol: c.symbol,
       name: c.name,
       sector: c.sector,

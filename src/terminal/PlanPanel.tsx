@@ -34,6 +34,7 @@ import { ReceiptLine } from "./Receipt";
 import { useScreenReceipts } from "./useReceipts";
 import { useTimeMachine } from "@/client/timeMachine";
 import { LiveOnlyNote } from "./TimeMachine";
+import { PlanGrades } from "./PlanGrades";
 import { PlanLedger } from "./PlanLedger";
 import { Coach } from "./Coach";
 
@@ -120,6 +121,7 @@ export function PlanPanel() {
           <TodaysPlan plan={plan} state={state} evidence={ready} trades={trades} live={Boolean(data?.asOf?.live)} eodDate={data?.asOf?.eodDate ?? null} onSizing={() => setSettingsOpen(true)} />
           <ExposureSection plan={plan} risk={risk} />
           <PlanLedger />
+          <PlanGrades />
         </div>
         <div className="tx-plan-col">
           <JournalColumn trades={trades} error={tradesError} />
@@ -266,7 +268,7 @@ function TodaysPlan({
   const now = useNow();
   const inSession = isPlanPreview(live, now);
   const preview = inSession && Boolean(plan && (plan.ideas.length || plan.unsized.length));
-  const excluded = evidence && plan ? excludedScreens(evidence.table.screens, state, plan.eligible) : [];
+  const excluded = evidence && plan ? excludedScreens(evidence.table.screens, state, [...plan.eligible, ...plan.demoted.map((entry) => entry.screenId)]) : [];
   const btstEligible = Boolean(plan?.eligible.some((id) => SCREEN_MAP[id]?.group === "btst"));
   return (
     <section className="tx-plan-section">
@@ -314,6 +316,7 @@ function TodaysPlan({
           ))}
         </ol>
       )}
+      {plan && plan.demoted.length > 0 && <DemotedList plan={plan} />}
       {plan && plan.unsized.length > 0 && <UnsizedList plan={plan} />}
       {plan && plan.correlated.length > 0 && <CorrelatedList plan={plan} />}
       {excluded.length > 0 && plan && <LeftOut excluded={excluded} expanded={!plan.ideas.length} />}
@@ -476,6 +479,26 @@ function LeftOut({ excluded, expanded }: { excluded: Exclusion[]; expanded: bool
           Hide
         </button>
       )}
+    </div>
+  );
+}
+
+/** Setups the evidence passes but their live record has demoted (#34): why, and the ideas held back from them. */
+function DemotedList({ plan }: { plan: Plan }) {
+  return (
+    <div className="tx-plan-demoted">
+      <b>Demoted by their live record</b> (they pass the 5-year test, but their sealed ideas since have fallen short of it):
+      <ul>
+        {plan.demoted.map((entry) => {
+          const held = plan.heldBack.filter((idea) => idea.screenId === entry.screenId);
+          return (
+            <li key={entry.screenId}>
+              <b>{SCREEN_MAP[entry.screenId]?.name ?? entry.screenId}</b>: {entry.reason}
+              {held.length > 0 && <span className="tx-dim"> Held back today: {held.map((idea) => idea.symbol).join(", ")}.</span>}
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

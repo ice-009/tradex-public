@@ -11,6 +11,9 @@
 //  - Quotes are the last daily bar, marked stale (the hub's stored price, as on
 //    a weekend): Tradex shows them but builds no intraday bar from them.
 //  - The stream sends a status event and heartbeats, never a tick.
+//  - A test may set a live price for a symbol (POST /__e2e/quotes with
+//    {"symbol","ltp"}; DELETE clears them all): /v1/quotes then answers that
+//    price as live, so a server-side alert (issue #35) can be made to fire.
 //  - Daily and weekly answers carry `sources` (market-data-hub#22). A request
 //    reaching well before the 5 years (a chart scrolled left, a long backtest)
 //    also gets "archive" bars back to NSE's first session (3 Nov 1994): a
@@ -35,7 +38,8 @@
 //    liquidity list of those companies (/v1/market/liquidity), a few indices'
 //    P/E history (/v1/indices/valuations: the Market tab's and two theme
 //    indices) and no corporate actions. Cash flows carry `buybacks` (the
-//    hub's Repurchase Of Capital Stock row).
+//    hub's Repurchase Of Capital Stock row). One of them, ASTRAL, is shaped
+//    into a pullback onto its 200-day average for the Dip finder (#113).
 //
 // Usage: node e2e/stub-hub.mjs  (STUB_HUB_PORT, default 8797; STUB_HUB_KEY, default "mdh_e2e")
 
@@ -125,10 +129,37 @@ function daily(symbol) {
     const v = index ? 0 : Math.round(baseVolume * (0.5 + rand() * 1.5) * (Math.abs(close - open) / open > vol ? 1.8 : 1));
     return { t, o: round(open), h: round(high), l: round(low), c: round(close), v, dp: index ? null : Math.round(25 + rand() * 50) };
   });
+  if (underlying === DIP_DEMO) shapeDip(bars);
   // A future trades at a small premium to its stock.
   const series = symbol === underlying ? bars : bars.map((bar) => ({ ...bar, o: round(bar.o * 1.004), h: round(bar.h * 1.004), l: round(bar.l * 1.004), c: round(bar.c * 1.004), dp: null }));
   dailyCache.set(key, series);
   return series;
+}
+
+/**
+ * The Dip finder's demo stock (issue #113): its last 260 sessions are 60 flat
+ * ones, a 67% climb over 100, then a 100-session slide onto its rising
+ * 200-day average (closing 1.2% above it, ~12% under the high), with tight
+ * ranges so no swing lows compete. Its value-screen row has `dip.state`
+ * "at_support" on the 200-day average.
+ */
+const DIP_DEMO = "ASTRAL";
+function shapeDip(bars) {
+  const n = bars.length;
+  const start = n - 260;
+  const base = bars[start - 1].c;
+  const peak = base * 1.67;
+  const head = [...bars.slice(0, start).map((bar) => bar.c), ...Array.from({ length: 60 }, () => base), ...Array.from({ length: 100 }, (_, k) => base + ((peak - base) * (k + 1)) / 100)];
+  let target = peak * 0.88;
+  let closes = [];
+  for (let pass = 0; pass < 30; pass += 1) {
+    closes = [...head, ...Array.from({ length: 100 }, (_, k) => peak + ((target - peak) * (k + 1)) / 100)];
+    target = (closes.slice(-200).reduce((sum, c) => sum + c, 0) / 200) * 1.012;
+  }
+  for (let i = start; i < n; i += 1) {
+    const c = closes[i];
+    bars[i] = { ...bars[i], o: round(closes[i - 1]), h: round(Math.max(c, closes[i - 1]) * 1.004), l: round(Math.min(c, closes[i - 1]) * 0.996), c: round(c) };
+  }
 }
 
 /** NSE's first session: the archive part reaches back to it. */
@@ -244,8 +275,18 @@ function candlesFor(symbol, tf) {
 
 const known = (symbol) => /^[A-Z0-9][A-Z0-9&_-]{0,19}$/.test(symbol);
 
+/** Live prices set by a test (POST /__e2e/quotes), e.g. to make a server alert fire. */
+const LIVE = new Map();
+
 function quote(symbol) {
   const bars = daily(symbol);
+  if (LIVE.has(symbol)) {
+    const last = bars.at(-1);
+    const ltp = LIVE.get(symbol);
+    const ch = round(ltp - last.c);
+    const now = Date.now();
+    return { symbol, ltp, ch, chp: Math.round((ch / last.c) * 10_000) / 100, open: last.c, high: Math.max(last.c, ltp), low: Math.min(last.c, ltp), prevClose: last.c, volume: 1000, ltt: now, ts: now, source: "live", stale: false };
+  }
   const last = bars.at(-1);
   const prev = bars.at(-2);
   const ch = round(last.c - prev.c);
@@ -457,6 +498,8 @@ const VALUE_COMPANIES = {
   SBIN: ["Financial Services", "Banks - Regional"],
   HDFCBANK: ["Financial Services", "Banks - Regional"],
   AXISBANK: ["Financial Services", "Banks - Regional"],
+  // The Dip finder's demo (see shapeDip): pulled back onto its rising 200-day average.
+  ASTRAL: ["Industrials", "Building Products & Equipment"],
 };
 /** Market-tab indices, plus two theme indices (the value screen prices its themes by them). */
 const VALUATION_NAMES = ["Nifty 50", "Nifty Next 50", "Nifty Bank", "Nifty IT", "Nifty India Digital", "Nifty Healthcare Index"];
@@ -733,10 +776,31 @@ const routes = {
   },
 };
 
+function livePrices(req, res) {
+  if (req.method === "DELETE") {
+    LIVE.clear();
+    return send(res, 200, { ok: true });
+  }
+  if (req.method !== "POST") return notFound(res);
+  let body = "";
+  req.on("data", (chunk) => (body += chunk));
+  req.on("end", () => {
+    try {
+      const { symbol, ltp } = JSON.parse(body);
+      if (!known(String(symbol).toUpperCase()) || !(Number(ltp) > 0)) return send(res, 400, { error: "symbol and ltp", code: "bad_request" });
+      LIVE.set(String(symbol).toUpperCase(), Number(ltp));
+      send(res, 200, { ok: true });
+    } catch {
+      send(res, 400, { error: "bad json", code: "bad_request" });
+    }
+  });
+}
+
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   if (url.pathname === "/health") return send(res, 200, { ok: true });
   if (req.headers.authorization !== `Bearer ${KEY}`) return send(res, 401, { error: "bad key", code: "unauthorized" });
+  if (url.pathname === "/__e2e/quotes") return livePrices(req, res);
   const route = routes[url.pathname];
   if (!route || req.method !== "GET") return notFound(res);
   try {

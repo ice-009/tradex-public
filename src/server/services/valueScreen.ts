@@ -44,7 +44,7 @@ import type { PastDay } from "@/server/services/timeMachine";
 // session (the evening's bhavcopy), it is rebuilt while the old one is served.
 
 /** Bump when the engine's output changes, so screens cached on disk are rebuilt. */
-export const VALUE_ENGINE_VERSION = 2;
+export const VALUE_ENGINE_VERSION = 3;
 const BAR_YEARS_DAYS = 5 * 366;
 const FACTOR_DAYS = 10 * 366 + 30;
 /** The window the `restructured` flag looks back over (~20 months). */
@@ -101,9 +101,19 @@ export function toCompany(raw: HubFundamentalsCompany): CompanyStatements {
   };
 }
 
-/** Bars as traded → closes adjusted to today: × every later split/bonus/demerger factor (delivery % kept). */
-export function adjustedCloses(bars: ReadonlyArray<{ t: number; c: number; dp?: number | null }>, factors: ReadonlyArray<{ day: number; factor: number }>): Close[] {
-  return bars.map((bar) => ({ t: bar.t, c: bar.c * laterFactor(factors, bar.t), ...(typeof bar.dp === "number" ? { dp: bar.dp } : {}) }));
+/** Bars as traded → bars adjusted to today: prices × every later split/bonus/demerger factor, volume ÷ it (delivery % kept). */
+export function adjustedCloses(bars: ReadonlyArray<{ t: number; c: number; h?: number; l?: number; v?: number; dp?: number | null }>, factors: ReadonlyArray<{ day: number; factor: number }>): Close[] {
+  return bars.map((bar) => {
+    const factor = laterFactor(factors, bar.t);
+    return {
+      t: bar.t,
+      c: bar.c * factor,
+      ...(typeof bar.h === "number" ? { h: bar.h * factor } : {}),
+      ...(typeof bar.l === "number" ? { l: bar.l * factor } : {}),
+      ...(typeof bar.v === "number" ? { v: bar.v / factor } : {}),
+      ...(typeof bar.dp === "number" ? { dp: bar.dp } : {}),
+    };
+  });
 }
 
 const unavailableOn404 = (error: unknown): never => {

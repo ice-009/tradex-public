@@ -204,6 +204,14 @@ export interface EvidenceBucket {
   recent: Part;
   /** Average cost of a round trip, in R. */
   costR: number | null;
+  /**
+   * Spread of one trade's net R (sample standard deviation), and how much
+   * trades on the same signal day move together (0 = independent, 1 = one
+   * market move decides them all): what the live record is judged against
+   * (src/core/plan/drift.ts). Absent in tables computed before #34.
+   */
+  sd?: number | null;
+  dayCorr?: number | null;
   score: ScoreCheck | null;
   /** Mean > 0 in both parts and t > 2 (and at least MIN_TRADES). */
   eligible: boolean;
@@ -251,6 +259,25 @@ export function tOverDays(trades: Array<{ date: number; netR: number }>): { t: n
   return { t: sd > 0 ? m / (sd / Math.sqrt(daily.length)) : null, days: daily.length };
 }
 
+/**
+ * How much same-day trades move together, from the variance of daily means:
+ * with per-trade variance σ² and correlation ρ inside a day, a day of m trades
+ * has a mean with variance σ²(ρ + (1 − ρ)/m). Solved for ρ with the days'
+ * average 1/m; clamped to [0, 1]; null when it can't be told (fewer than
+ * 10 days, or every day has one trade).
+ */
+export function dayCorrelation(trades: Array<{ date: number; netR: number }>, sd: number | null): number | null {
+  if (sd === null || !(sd > 0)) return null;
+  const byDay = new Map<number, number[]>();
+  for (const trade of trades) byDay.set(trade.date, [...(byDay.get(trade.date) ?? []), trade.netR]);
+  if (byDay.size < 10) return null;
+  const daily = [...byDay.values()].map((values) => mean(values)!);
+  const inverse = mean([...byDay.values()].map((values) => 1 / values.length))!;
+  if (inverse >= 0.999) return null;
+  const ratio = variance(daily, mean(daily)!) / sd ** 2;
+  return Math.min(1, Math.max(0, (ratio - inverse) / (1 - inverse)));
+}
+
 /** Top vs bottom third of trades by score (null with fewer than 3 × 10 trades). */
 export function scoreCheck(trades: Array<{ score: number; netR: number }>): ScoreCheck | null {
   if (trades.length < 30) return null;
@@ -273,6 +300,7 @@ export function bucketOf(trades: EvidenceTrade[], recentFrom: number): EvidenceB
   const last = part(splitDate === null ? [] : trades.filter((trade) => trade.date >= splitDate));
   const { t, days } = tOverDays(trades);
   const m = mean(trades.map((trade) => trade.netR));
+  const sd = m !== null && trades.length > 1 ? Math.sqrt(variance(trades.map((trade) => trade.netR), m)) : null;
   const eligible = trades.length >= MIN_TRADES && (first.mean ?? 0) > 0 && (last.mean ?? 0) > 0 && t !== null && t > MIN_T;
   return {
     n: trades.length,
@@ -284,6 +312,8 @@ export function bucketOf(trades: EvidenceTrade[], recentFrom: number): EvidenceB
     splitDate,
     recent: part(trades.filter((trade) => trade.date >= recentFrom)),
     costR: mean(trades.map((trade) => trade.grossR - trade.netR)),
+    sd,
+    dayCorr: dayCorrelation(trades, sd),
     score: scoreCheck(trades),
     eligible,
   };
