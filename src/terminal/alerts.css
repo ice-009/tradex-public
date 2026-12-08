@@ -1,5 +1,7 @@
 /* Server alerts (issue #35): the alert panel's extras, its delivery settings and the brief page. Tokens only. */
 
+.tx-alert-new { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-md); color: var(--text-muted); }
+.tx-alert-new strong { color: var(--text); }
 .tx-alert-form .tx-seg { width: 100%; }
 .tx-alert-form .tx-seg button { flex: 1; }
 .tx-alert-error { color: var(--neg-text); font-size: var(--fs-xs); line-height: var(--lh-normal); }

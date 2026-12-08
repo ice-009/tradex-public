@@ -291,7 +291,7 @@ export function AlertsPanel() {
           void submit();
         }}
       >
-        <label>
+        <div className="tx-alert-new">
           <span>
             New alert on <strong>{activeSymbol}</strong>
             {current ? <span className="tx-dim"> · now {formatPrice(current)}</span> : null}
@@ -326,7 +326,7 @@ export function AlertsPanel() {
               <Icons.bell size={14} /> Add
             </button>
           </span>
-        </label>
+        </div>
         {formError && <span className="tx-alert-error">{formError}</span>}
         <span className="tx-side-note">
           {kind === "price" ? "Above the price → fires on a cross up; below → on a cross down. Once, until re-armed." : "Fires once a session when the day's move from the previous close reaches it."} Checked on the server during

@@ -27,7 +27,7 @@ test("a server alert set in the panel fires from the hub's quotes", async ({ pag
   await expect(form).toContainText("RELIANCE");
   await expect(form.locator(".tx-alert-job")).toContainText("Checking every 1 s");
   await form.getByLabel("Alert price").fill(String(level));
-  await form.getByRole("button", { name: "Add" }).click();
+  await form.getByRole("button", { name: "Add", exact: true }).click();
   const list = page.getByLabel("Alerts", { exact: true });
   await expect(list.locator(".tx-alert-row").filter({ hasText: `RELIANCE above` })).toBeVisible();
 
