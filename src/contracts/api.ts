@@ -6,6 +6,7 @@
 // Types only: this module has no runtime code and imports only from src/core.
 
 import type { ScenarioPaths } from "@/core/risk/stress";
+import type { ValueCompany, ValueScreen } from "@/core/value/types";
 import type { CostModel, CostPresetId } from "@/core/backtest/costs";
 import type { BacktestResult, EntryMode } from "@/core/backtest/portfolio";
 import type { ChartInterval, ChartRange } from "@/core/market/intervals";
@@ -25,6 +26,8 @@ import type { DataQualityFinding, DataQualityReport } from "@/core/quality/findi
 import type { ExitReason, JournalSummary } from "@/core/plan/journal";
 import type { CoachReport } from "@/core/plan/coach";
 import type { LedgerRecord, LedgerVerification, SealKind } from "@/core/plan/seal";
+import type { BookSummary, GradeSummary, GradedIdea } from "@/core/plan/grade";
+import type { SetupDrift } from "@/core/plan/drift";
 import type { TradeTrack } from "@/core/plan/tracker";
 import type { EntryKind } from "@/core/plan/instructions";
 import type { PaperSummary, PaperTradeRow } from "@/core/plan/paper";
@@ -32,6 +35,8 @@ import type { FactorKey, StockFacts } from "@/core/screener/score";
 import type { MarketOverview, ScreenerRow, TradePlan } from "@/core/screener/screens";
 import type { MarketRegime } from "@/core/screener/regime";
 import type { IvRank, OptionDay, OptionPoint, OptionView } from "@/core/options/summary";
+import type { AlertKind, AlertTag, AlertTone, MoveDirection, PriceDirection } from "@/core/alerts/evaluate";
+import type { Brief } from "@/core/alerts/brief";
 
 export type { ResultsEvent };
 
@@ -398,6 +403,41 @@ export type PlanLedgerResponse =
   | { status: "past"; error: string }
   | { status: "error"; error: string };
 
+/**
+ * GET /api/plan/grades (?asOf=YYYY-MM-DD in the Time Machine): every sealed idea graded on the
+ * stored daily bars up to `through`, the default book followed, and each setup's live record
+ * against its evidence (src/core/plan/grade.ts, drift.ts). "computing" while the evidence table it
+ * is judged against is being computed.
+ */
+export type PlanGradesResponse =
+  | {
+      status: "ready";
+      error?: undefined;
+      /** Last session the grades read (day key), and the plan day the demotions are for (observations completed before it count). */
+      through: number;
+      planDay: number;
+      /** Seals read, and the first sealed day (null: an empty ledger). */
+      seals: number;
+      firstDay: number | null;
+      /** The live record (one seal per day), plan ideas only; and the ideas held back from demoted setups. */
+      summary: GradeSummary;
+      heldBack: GradeSummary;
+      /** Close seals against final seals (plan ideas of each kind): the 3:15 PM price against the day's close. */
+      byKind: Record<SealKind, GradeSummary>;
+      book: BookSummary & { riskPerTrade: number };
+      /** The counted ideas of the last 60 days, newest first. */
+      recent: GradedIdea[];
+      drift: Record<string, SetupDrift>;
+      /** What the plan of `planDay` holds back (screen id → why). */
+      demoted: Record<string, string>;
+      test: { k: number; h: number; clip: number; minDays: number };
+      notes: string[];
+      /** Time Machine: the day graded (seals made after its close aren't read). */
+      asOf?: number;
+    }
+  | { status: "computing"; error?: undefined }
+  | { status: "error"; error: string };
+
 /** GET /api/plan/ledger/verify: the whole chain checked end to end, published hashes against it, and the trading days with no seal. */
 export type PlanLedgerVerifyResponse =
   | {
@@ -468,6 +508,18 @@ export interface TradesResponse {
  * of the stocks and NIFTY, lined up on NIFTY's sessions; the browser builds issue #40's risk model
  * from them (src/core/risk). In the Time Machine the window ends at that day's close.
  */
+/** GET /api/value (issue #105): the value screen; ?asOf=YYYY-MM-DD uses only statements public by that day. */
+/** GET /api/value/company?symbol= (issue #105): a company's statement history and point-in-time P/E; ?asOf= as /api/value. */
+export type ValueCompanyResponse = { status: "ready"; company: ValueCompany } | { status: "unavailable"; reason: string } | { status: "error"; error: string };
+
+export type ValueScreenResponse =
+  | { status: "ready"; screen: ValueScreen }
+  /** The first build of the day reads ~1,400 stocks' bars from the hub: poll. */
+  | { status: "syncing"; progress: { done: number; total: number }; stage: string }
+  /** The hub has no fundamentals (an older hub, or `hub data fundamentals` never run). */
+  | { status: "unavailable"; reason: string }
+  | { status: "error"; error: string };
+
 export type RiskReturnsResponse =
   | {
       status: "ready";
@@ -1069,4 +1121,134 @@ export interface HealthReport {
   quality: DataQualityReport | null;
   jobs: JobHealth[];
   errors: HealthLogEntry[];
+}
+
+// ------------------------------------------------------------------ /api/alerts, /api/brief (issue #35)
+
+/** A server-side alert rule (src/core/alerts/evaluate.ts). */
+export interface AlertRuleDto {
+  id: string;
+  kind: "price" | "move";
+  symbol: string;
+  /** price: the level; move: the % threshold. */
+  level: number;
+  direction: PriceDirection | MoveDirection;
+  label: string;
+  tag: AlertTag;
+  armedAt: number;
+  /** price: when it fired (null = armed); move: the last time it fired. */
+  triggeredAt: number | null;
+  createdAt: number;
+}
+
+/** Something that fired (an alert, or the morning brief), once per trigger. */
+export interface AlertEventDto {
+  id: string;
+  kind: AlertKind | "brief";
+  ruleId: string | null;
+  symbol: string;
+  price: number | null;
+  title: string;
+  detail: string;
+  tone: AlertTone;
+  firedAt: number;
+  /** Per channel: "sent", "off", or why it failed. */
+  delivery: Record<string, string> | null;
+}
+
+/** The server's alerts job, for the panel's status line. */
+export interface AlertsJobStatus {
+  /** The job runs in this server (a hub is set and ALERTS isn't off). */
+  running: boolean;
+  /** Checking now (market hours on a trading day). */
+  checking: boolean;
+  /** Why not running or not checking (null when checking). */
+  reason: string | null;
+  /** Last time quotes were checked (epoch ms). */
+  lastCheckAt: number | null;
+  /** How often it checks, ms. */
+  everyMs: number;
+}
+
+/** GET /api/alerts: your rules and the newest alerts that fired. */
+export interface AlertsResponse {
+  rules: AlertRuleDto[];
+  /** Newest first (at most 100). */
+  events: AlertEventDto[];
+  job: AlertsJobStatus;
+}
+
+/** POST /api/alerts */
+export interface AlertCreateRequest {
+  kind: "price" | "move";
+  symbol: string;
+  level: number;
+  direction: PriceDirection | MoveDirection;
+  label?: string;
+  tag?: AlertTag;
+}
+
+/** POST /api/alerts/batch: several at once (a plan's levels; moving browser-only alerts to the server). */
+export interface AlertBatchRequest {
+  alerts: AlertCreateRequest[];
+}
+
+/** GET/PUT /api/alerts/settings. Secrets are never sent back: the token only as a hint. */
+export interface AlertSettingsDto {
+  telegram: {
+    enabled: boolean;
+    /** A token and chat id are stored. */
+    configured: boolean;
+    /** The bot id and the token's last 4 characters, e.g. "123456789:…AbCd". */
+    tokenHint: string | null;
+    chatId: string | null;
+    /** A token is stored but can't be decrypted (NEXTAUTH_SECRET changed): enter it again. */
+    tokenUnreadable: boolean;
+  };
+  push: {
+    /** The server has VAPID keys (.env), so push can be turned on. */
+    available: boolean;
+    /** The VAPID public key, for the browser's subscription (null when not available). */
+    publicKey: string | null;
+    enabled: boolean;
+    /** Browsers subscribed. */
+    devices: number;
+  };
+  /** Automatic alerts: today's sealed buy-stop ideas triggering. */
+  planAlerts: boolean;
+  /** Automatic alerts: open trades reaching their stop or target. */
+  tradeAlerts: boolean;
+  /** Send the 08:45 IST brief to the channels that are on. */
+  brief: boolean;
+}
+
+export interface AlertSettingsUpdate {
+  telegramEnabled?: boolean;
+  /** A new token; "" removes it. Omit to keep the stored one. */
+  telegramToken?: string;
+  telegramChatId?: string;
+  pushEnabled?: boolean;
+  planAlerts?: boolean;
+  tradeAlerts?: boolean;
+  brief?: boolean;
+  /** The browser's watchlist symbols (for the brief's results section). */
+  watchlist?: string[];
+}
+
+/** POST /api/alerts/push: a browser's subscription (PushSubscription.toJSON()). */
+export interface PushSubscribeRequest {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
+}
+
+/** POST /api/alerts/test: send a test message. */
+export interface AlertTestResponse {
+  ok: boolean;
+  /** Per channel: "sent", "off" or why it failed. */
+  results: Record<string, string>;
+}
+
+/** GET /api/brief: today's pre-market brief, built now. */
+export interface BriefResponse {
+  brief: Brief;
 }

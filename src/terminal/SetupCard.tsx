@@ -326,7 +326,7 @@ export function SetupCard({ symbol }: { symbol: string }) {
                 type="button"
                 className="tx-btn-outline"
                 disabled={off}
-                onClick={() => setAlertsAdded(addPlanAlerts(symbol, plan, hit.row.close, hit.screen.name))}
+                onClick={() => void addPlanAlerts(symbol, plan, hit.row.close, hit.screen.name).then(setAlertsAdded)}
                 title={why ?? "Alerts at the breakout (if it's a buy-stop), the stop and the target"}
               >
                 {alertsAdded ? <Icons.check size={15} /> : <Icons.bell size={15} />} {alertsAdded === null ? "Alerts" : alertsAdded ? `${alertsAdded} set` : "Already set"}

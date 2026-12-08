@@ -28,6 +28,20 @@ const nextConfig: NextConfig = {
   // better-sqlite3 is a native Node addon: keep it out of the Server Components
   // bundle and let it load via native require.
   serverExternalPackages: ["better-sqlite3"],
+  // The web-push service worker (issue #35, public/sw.js): never cached, so a
+  // new version is picked up, and allowed to load only same-origin scripts.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
+    ];
+  },
   turbopack: {
     root: path.join(__dirname),
   },

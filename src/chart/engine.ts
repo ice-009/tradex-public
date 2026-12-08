@@ -1,6 +1,6 @@
-import type { Anchor, ChartType, Drawing, LegendState, PaneLayout, ScaleMode, Tool, TradePlanOverlay } from "@/chart/types";
+import type { Anchor, ChartType, Drawing, LegendState, PaneLayout, ScaleMode, SupportLineOverlay, Tool, TradePlanOverlay } from "@/chart/types";
 import type { Bar, IndicatorConfig } from "@/core/types";
-import { DARK_THEME, type ChartTheme } from "./theme";
+import { DARK_THEME, seriesColor, type ChartTheme } from "./theme";
 import { INDICATORS, outputOffset, resolveParams, type IndicatorDef, type OutputDef, type Series } from "@/core/indicators/indicators";
 import {
   withAlpha,
@@ -18,6 +18,7 @@ import {
   type DrawingHit,
 } from "./drawings";
 import { renderAnnotationBoxes, renderAnnotationMarks, type AnnotationCoords } from "./annotations";
+import { layoutSupportLines } from "./supportLines";
 import type { Annotations } from "@/core/indicators/smc";
 import { formatCompact, formatCrosshairTime, formatPrice, formatTickLabel, formatValue, istClock } from "@/core/format";
 
@@ -104,11 +105,8 @@ const DEFAULT_BAR_SPACING = 8;
 const DEFAULT_RIGHT_OFFSET = 6;
 const PLAN_RIGHT_OFFSET = 18;
 const LONG_PRESS_MS = 350;
-const ALERT_COLOR = "#f7a600";
 const TOUCH_SLOP = 8;
 const VOLUME_PANE_RATIO = 0.2;
-const SESSION_BREAK_COLOR = "rgba(41, 98, 255, 0.28)";
-const CORPORATE_ACTION_COLOR = "#b39ddb";
 
 function newDrawingId() {
   return `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -120,7 +118,7 @@ export class ChartEngine {
   private readonly ctx: CanvasRenderingContext2D;
   private readonly callbacks: EngineCallbacks;
   private readonly resizeObserver: ResizeObserver;
-  private readonly theme: ChartTheme = DARK_THEME;
+  private theme: ChartTheme = DARK_THEME;
 
   private width = 0;
   private height = 0;
@@ -151,6 +149,8 @@ export class ChartEngine {
   private drawingColorIndex = 0;
   private drawingsVisible = true;
   private tradePlan: TradePlanOverlay | null = null;
+  /** Support levels from the Value panel's Dip finder (issue #113): labelled horizontal lines, the nearest bolder. */
+  private supportLines: SupportLineOverlay[] = [];
   /** Armed price alerts for this symbol: dashed lines with a bell label. */
   private alertLines: Array<{ price: number; label: string }> = [];
   /** Split/bonus ex-dates: small tags under the bar where prices before were adjusted. */
@@ -293,6 +293,19 @@ export class ChartEngine {
     this.invalidate();
   }
 
+  /** Switch the colour theme (light / dark): everything is repainted from it on the next frame. */
+  setTheme(theme: ChartTheme) {
+    if (theme === this.theme) return;
+    this.theme = theme;
+    this.lastLegendKey = "";
+    this.invalidate();
+  }
+
+  /** A series / annotation colour as painted in the current theme (see seriesColor). */
+  private ink(color: string): string {
+    return seriesColor(this.theme, color);
+  }
+
   setIndicators(configs: IndicatorConfig[]) {
     this.indicatorConfigs = configs.filter((config) => INDICATORS[config.type]);
     this.indicatorsDirty = true;
@@ -322,6 +335,19 @@ export class ChartEngine {
     if (same) return;
     this.alertLines = lines;
     this.invalidate();
+  }
+
+  /** Show (or clear, with []) a stock's support levels: one labelled line each across the price pane. */
+  setSupportLines(lines: SupportLineOverlay[]) {
+    const same = lines.length === this.supportLines.length && lines.every((line, i) => line.price === this.supportLines[i].price && line.label === this.supportLines[i].label && line.nearest === this.supportLines[i].nearest);
+    if (same) return;
+    this.supportLines = lines;
+    this.invalidate();
+  }
+
+  /** The support levels shown (not to be modified). */
+  getSupportLines(): readonly SupportLineOverlay[] {
+    return this.supportLines;
   }
 
   /** Splits, bonuses and the like to mark (ex-date bar times); [] for none. */
@@ -810,6 +836,12 @@ export class ChartEngine {
           if (level > max) max = level;
         }
       }
+      // Keep the nearest support on screen when it is close to the prices in view (a dip sits just above it).
+      const nearest = this.supportLines.find((line) => line.nearest);
+      if (nearest && Number.isFinite(min) && nearest.price >= min * 0.7 && nearest.price <= max * 1.3) {
+        if (nearest.price < min) min = nearest.price;
+        if (nearest.price > max) max = nearest.price;
+      }
       for (const config of this.indicatorConfigs) {
         const def = INDICATORS[config.type];
         if (config.hidden || def.pane !== "overlay") continue;
@@ -1005,7 +1037,7 @@ export class ChartEngine {
     if (this.barSpacing * 3 < 1) return;
     const ctx = this.ctx;
     ctx.save();
-    ctx.strokeStyle = SESSION_BREAK_COLOR;
+    ctx.strokeStyle = this.theme.sessionBreak;
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 4]);
     ctx.beginPath();
@@ -1034,11 +1066,52 @@ export class ChartEngine {
     }
     // The plan's labels claim space first; pattern / S/R labels then skip anything they'd overlap.
     this.drawTradePlan(pane, annotationCoords.placed);
+    this.drawSupportLines(pane, annotationCoords.placed);
     this.drawAlertLines(pane, annotationCoords.placed);
     this.drawCorporateActions(pane, from, to);
     for (const ann of visibleAnnotations) renderAnnotationMarks(this.ctx, ann, annotationCoords);
     this.drawLastPriceLine(pane);
     this.drawDrawings();
+  }
+
+  /** Support levels (Dip finder): full-width lines, the nearest solid and bolder, labels on pills at the right edge. */
+  private drawSupportLines(pane: Pane, placedRects: Array<[number, number, number, number]>) {
+    if (!this.supportLines.length || !this.bars.length) return;
+    const ctx = this.ctx;
+    const color = this.theme.support;
+    const laid = layoutSupportLines(this.supportLines, (price) => this.valueToY(pane, price), pane.top, pane.top + pane.height, (price) => formatPrice(price));
+    ctx.save();
+    for (const line of laid) {
+      ctx.strokeStyle = line.nearest ? color : withAlpha(color, 0.7);
+      ctx.lineWidth = line.nearest ? 1.5 : 1;
+      ctx.setLineDash(line.nearest ? [] : [6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, line.y);
+      ctx.lineTo(this.plotWidth, line.y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    const overlaps = (r: [number, number, number, number]) => placedRects.some(([x1, y1, x2, y2]) => r[0] < x2 && r[2] > x1 && r[1] < y2 && r[3] > y1);
+    for (const line of laid) {
+      if (!line.label) continue;
+      ctx.font = line.nearest ? `600 ${this.theme.font}` : this.theme.font;
+      const width = ctx.measureText(line.label).width + 10;
+      const x = Math.max(2, this.plotWidth - width - 6);
+      // Above the line when there is room (candles sit on supports from above), else below it.
+      let rect: [number, number, number, number] = [x, line.y - 18, x + width, line.y - 2];
+      if (rect[1] < pane.top + 2 || overlaps(rect)) rect = [x, line.y + 2, x + width, line.y + 18];
+      if (overlaps(rect)) continue; // the line still shows; its price is on the axis
+      placedRects.push(rect);
+      ctx.fillStyle = withAlpha(this.theme.background, 0.88);
+      ctx.beginPath();
+      ctx.roundRect(rect[0], rect[1], width, 16, 3);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.fillText(line.label, rect[0] + 5, rect[1] + 8.5);
+    }
+    ctx.restore();
   }
 
   private drawAlertLines(pane: Pane, placedRects: Array<[number, number, number, number]>) {
@@ -1050,7 +1123,7 @@ export class ChartEngine {
     for (const alert of this.alertLines) {
       const y = Math.round(this.valueToY(pane, alert.price)) + 0.5;
       if (y < pane.top || y > pane.top + pane.height) continue;
-      ctx.strokeStyle = withAlpha(ALERT_COLOR, 0.85);
+      ctx.strokeStyle = withAlpha(this.theme.alert, 0.85);
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 3]);
       ctx.beginPath();
@@ -1067,7 +1140,7 @@ export class ChartEngine {
       ctx.beginPath();
       ctx.roundRect(rect[0], rect[1], width, 16, 3);
       ctx.fill();
-      ctx.fillStyle = ALERT_COLOR;
+      ctx.fillStyle = this.theme.alert;
       ctx.textAlign = "left";
       ctx.fillText(text, rect[0] + 5, y - 9.5);
     }
@@ -1088,7 +1161,7 @@ export class ChartEngine {
       const index = Math.floor(this.timeToIndex(event.time) + 1e-9);
       if (index < from || index > to || index >= this.bars.length) continue;
       const x = Math.round(this.indexToX(index)) + 0.5;
-      ctx.strokeStyle = withAlpha(CORPORATE_ACTION_COLOR, 0.5);
+      ctx.strokeStyle = withAlpha(this.theme.corporateAction, 0.5);
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 3]);
       ctx.beginPath();
@@ -1101,12 +1174,12 @@ export class ChartEngine {
       if (left < lastRight + 2) continue; // crowded: the dotted line still marks it
       lastRight = left + width;
       ctx.fillStyle = withAlpha(this.theme.background, 0.9);
-      ctx.strokeStyle = CORPORATE_ACTION_COLOR;
+      ctx.strokeStyle = this.theme.corporateAction;
       ctx.beginPath();
       ctx.roundRect(left, bottom - 15, width, 14, 3);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = CORPORATE_ACTION_COLOR;
+      ctx.fillStyle = this.theme.corporateAction;
       ctx.textAlign = "left";
       ctx.fillText(event.label, left + 4, bottom - 8);
     }
@@ -1191,6 +1264,7 @@ export class ChartEngine {
       from,
       to,
       font: this.theme.font,
+      ink: (color) => this.ink(color),
       // The legend's and the toolbar's areas count as already taken.
       placed:
         pane.id === "main"
@@ -1335,7 +1409,7 @@ export class ChartEngine {
     const xAt = (i: number) => this.indexToX(i + offset);
     const yAt = (value: number) => this.valueToY(pane, value);
     const tint = (color: string, alpha: number) => (color.startsWith("#") ? withAlpha(color, alpha) : color);
-    const color = config.colors[fill.from] ?? def.outputs[0].color;
+    const color = this.ink(config.colors[fill.from] ?? def.outputs[0].color);
 
     if (edge?.style === "levels") {
       // Stepped band (CPR, opening range): one rectangle per run of constant edges, no slope between days.
@@ -1384,9 +1458,9 @@ export class ChartEngine {
         polygon(d0 > 0 ? up : down, [[x0, yAt(a0)], cross, [x0, yAt(b0)]]);
         polygon(d1 > 0 ? up : down, [cross, [x1, yAt(a1)], [x1, yAt(b1)]]);
       }
-      ctx.fillStyle = tint(fill.upColor, 0.16);
+      ctx.fillStyle = tint(this.ink(fill.upColor), 0.16);
       ctx.fill(up);
-      ctx.fillStyle = tint(fill.downColor, 0.16);
+      ctx.fillStyle = tint(this.ink(fill.downColor), 0.16);
       ctx.fill(down);
       return;
     }
@@ -1417,7 +1491,7 @@ export class ChartEngine {
 
     if (pane.def.levels) {
       ctx.save();
-      ctx.strokeStyle = "rgba(138, 147, 166, 0.35)";
+      ctx.strokeStyle = this.theme.paneLevel;
       ctx.setLineDash([4, 4]);
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -1433,7 +1507,7 @@ export class ChartEngine {
         const levels = [...pane.def.levels].sort((a, b) => a - b);
         const top = this.valueToY(pane, levels[levels.length - 1]);
         const bottom = this.valueToY(pane, levels[0]);
-        ctx.fillStyle = withAlpha(config.colors[pane.def.outputs[0].key] ?? pane.def.outputs[0].color, 0.06);
+        ctx.fillStyle = withAlpha(this.ink(config.colors[pane.def.outputs[0].key] ?? pane.def.outputs[0].color), 0.06);
         ctx.fillRect(0, top, this.plotWidth, bottom - top);
       }
     }
@@ -1453,7 +1527,7 @@ export class ChartEngine {
     for (const output of def.outputs) {
       const series = data[output.key];
       if (!series) continue;
-      const color = config.colors[output.key] ?? output.color;
+      const color = this.ink(config.colors[output.key] ?? output.color);
       // Value i is drawn at bar i + offset (Ichimoku spans run into the future area).
       const offset = outputOffset(output, params);
       const [start, end] = this.offsetSourceRange(offset, visibleFrom, visibleTo);
@@ -1496,7 +1570,7 @@ export class ChartEngine {
         ctx.globalAlpha = 0.6;
         ctx.fillStyle = color;
         ctx.fill(positive);
-        ctx.fillStyle = config.colors[`${output.key}Neg`] ?? output.negColor ?? color;
+        ctx.fillStyle = this.ink(config.colors[`${output.key}Neg`] ?? output.negColor ?? color);
         ctx.fill(negative);
         ctx.restore();
         continue;
@@ -1664,22 +1738,23 @@ export class ChartEngine {
       const tags: Array<{ y: number; text: string; bg: string; fg: string; priority: number }> = [];
       if (pane.id === "main") {
         const last = this.bars[this.bars.length - 1];
-        if (last) tags.push({ y: this.valueToY(pane, last.close), text: formatPrice(last.close), bg: last.close >= last.open ? this.theme.up : this.theme.down, fg: "#fff", priority: 0 });
+        if (last) tags.push({ y: this.valueToY(pane, last.close), text: formatPrice(last.close), bg: last.close >= last.open ? this.theme.up : this.theme.down, fg: this.theme.tagText, priority: 0 });
         if (this.tradePlan) {
           const plan = this.tradePlan;
-          if (plan.target !== null) tags.push({ y: this.valueToY(pane, plan.target), text: formatPrice(plan.target), bg: this.theme.up, fg: "#fff", priority: 1 });
-          tags.push({ y: this.valueToY(pane, plan.stop), text: formatPrice(plan.stop), bg: this.theme.down, fg: "#fff", priority: 1 });
+          if (plan.target !== null) tags.push({ y: this.valueToY(pane, plan.target), text: formatPrice(plan.target), bg: this.theme.up, fg: this.theme.tagText, priority: 1 });
+          tags.push({ y: this.valueToY(pane, plan.stop), text: formatPrice(plan.stop), bg: this.theme.down, fg: this.theme.tagText, priority: 1 });
           // The entry usually equals the last price at the close; one tag is enough then.
           if (!last || Math.abs(plan.entry - last.close) > plan.entry * 0.0005) {
             tags.push({ y: this.valueToY(pane, plan.entry), text: formatPrice(plan.entry), bg: this.theme.crosshairLabel, fg: this.theme.textStrong, priority: 2 });
           }
         }
-        for (const alert of this.alertLines) tags.push({ y: this.valueToY(pane, alert.price), text: formatPrice(alert.price), bg: ALERT_COLOR, fg: "#1b1300", priority: 2 });
+        for (const alert of this.alertLines) tags.push({ y: this.valueToY(pane, alert.price), text: formatPrice(alert.price), bg: this.theme.alert, fg: this.theme.alertText, priority: 2 });
+        for (const line of this.supportLines) tags.push({ y: this.valueToY(pane, line.price), text: formatPrice(line.price), bg: this.theme.support, fg: this.theme.supportText, priority: line.nearest ? 2 : 3 });
         if (this.drawingsVisible) {
           for (const drawing of this.drawings) {
             const active = drawing.id === this.selectedId || drawing.id === this.hoveredId;
             for (const level of axisLabels(drawing, active, this.theme)) {
-              tags.push({ y: this.valueToY(pane, level.price), text: formatPrice(level.price), bg: level.color, fg: "#fff", priority: active ? 1 : 3 });
+              tags.push({ y: this.valueToY(pane, level.price), text: formatPrice(level.price), bg: level.color, fg: this.theme.tagText, priority: active ? 1 : 3 });
             }
           }
         }
@@ -1693,7 +1768,7 @@ export class ChartEngine {
             const series = data[output.key];
             const value = series?.[series.length - 1];
             if (value === undefined || Number.isNaN(value)) continue;
-            tags.push({ y: this.valueToY(pane, value), text: this.formatPaneValue(pane, value), bg: config.colors[output.key] ?? output.color, fg: "#fff", priority: 1 });
+            tags.push({ y: this.valueToY(pane, value), text: this.formatPaneValue(pane, value), bg: this.ink(config.colors[output.key] ?? output.color), fg: this.theme.tagText, priority: 1 });
           }
         }
       }
@@ -1822,7 +1897,7 @@ export class ChartEngine {
         const value = data?.[output.key]?.[index - outputOffset(output, params)];
         return {
           label: output.label,
-          color: config.colors[output.key] ?? output.color,
+          color: this.ink(config.colors[output.key] ?? output.color),
           value: value === undefined || Number.isNaN(value) ? null : value,
         };
       });

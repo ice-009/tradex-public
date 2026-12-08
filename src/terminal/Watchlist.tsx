@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { formatCompact, formatPrice } from "@/core/format";
 import { fetchQuotes, getSymbolInfo, liveHub, type Quote, type SymbolInfo } from "@/client/marketData";
 import { useAsOfKey } from "@/client/timeMachine";
@@ -125,7 +125,7 @@ const SORT_COLUMNS: Array<{ key: WatchlistSortKey; label: string }> = [
   { key: "ch", label: "Chg" },
   { key: "chp", label: "Chg%" },
 ];
-const PANEL_TITLE = { movers: "Market movers", sectors: "Sectors", results: "Results calendar", alerts: "Price alerts", options: "Options" } as const;
+const PANEL_TITLE = { movers: "Market movers", sectors: "Sectors", results: "Results calendar", alerts: "Alerts", options: "Options" } as const;
 const MIN_SIDEBAR = 260;
 const MAX_SIDEBAR = 620;
 const ROW_HEIGHT_FALLBACK = 32;
@@ -571,6 +571,7 @@ function SymbolDetails({ symbol, quote }: { symbol: string; quote?: Quote }) {
 }
 
 // Muted, low-chroma tints: they tell symbols apart without competing with the red / green P&L colours.
+// Passed as --logo: the dark theme paints it as is, the light theme mixes it into white (globals.css .tx-logo).
 const LOGO_COLORS = ["#2d3b57", "#2b4747", "#4a3d2c", "#3e3352", "#2c4252", "#4a3240", "#38452f", "#45392f", "#33394a", "#3d4048"];
 
 /** A letter "logo" in a stable color per symbol (no third-party logos). */
@@ -578,7 +579,7 @@ export function SymbolLogo({ symbol }: { symbol: string }) {
   let hash = 0;
   for (const char of symbol) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return (
-    <span className="tx-logo" style={{ background: LOGO_COLORS[hash % LOGO_COLORS.length] }} aria-hidden>
+    <span className="tx-logo" style={{ "--logo": LOGO_COLORS[hash % LOGO_COLORS.length] } as CSSProperties} aria-hidden>
       {symbol.slice(0, 1)}
     </span>
   );

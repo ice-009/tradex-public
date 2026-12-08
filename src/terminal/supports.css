@@ -1,0 +1,13 @@
+/* ============================================================
+   Support levels (the Value panel's Dip finder, issue #113).
+   --support mirrors the chart theme's `support` colour
+   (src/chart/theme.ts), so a support reads the same on the chart's
+   lines, its toolbar button and the Value panel's ladders.
+   ============================================================ */
+:root { --support: #4fc3f7; }
+:root[data-theme="light"] { --support: #0277bd; }
+
+.tx-cell-supports { display: inline-flex; align-items: center; gap: 3px; width: auto !important; padding: 0 6px; }
+.tx-cell-supports.is-on { color: var(--support) !important; }
+.tx-cell-supports:not(.is-on) { opacity: 0.6; }
+.tx-cell-supports span { font-size: var(--fs-xs); font-weight: var(--fw-semibold); }

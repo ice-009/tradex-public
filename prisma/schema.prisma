@@ -54,6 +54,10 @@ model User {
   portfolioPositions   PortfolioPosition[]
   trades               Trade[]
   paperSessions        PaperSession[]
+  alertRules           AlertRule[]
+  alertEvents          AlertEvent[]
+  alertSettings        AlertSettings?
+  pushSubscriptions    PushSubscription[]
 }
 
 model VerificationToken {
@@ -206,4 +210,93 @@ model PaperTrade {
   session PaperSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   @@index([sessionId, signalDay])
+}
+
+// Server-side alerts (issue #35): checked by the server against the Market
+// Data Hub's quotes during market hours (src/server/services/alertsJob.ts), so
+// they fire with the browser closed. Rules in src/core/alerts/evaluate.ts.
+model AlertRule {
+  id          String    @id @default(cuid())
+  userId      String
+  // "price" (a level; one shot) or "move" (% from the previous close; once a session)
+  kind        String
+  symbol      String
+  // price: the level; move: the % threshold
+  level       Float
+  // price: "above" | "below"; move: "up" | "down" | "either"
+  direction   String
+  label       String
+  // "entry", "stop" or "target" when made from a plan's levels; null otherwise
+  tag         String?
+  // Created or last re-armed: part of the de-dup key, so a re-armed rule fires again.
+  armedAt     DateTime  @default(now())
+  // price: fired and not re-armed; move: the last time it fired
+  triggeredAt DateTime?
+  createdAt   DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Every alert that fired, once per trigger: `key` names it (the rule and when
+// it was armed, the day, the trade and its level) and is unique per user, so a
+// second tick, a restart or a second server can't fire it twice. Also the
+// browser's toasts and the alert history read from here.
+model AlertEvent {
+  id       String   @id @default(cuid())
+  userId   String
+  key      String
+  // "price", "move", "plan-entry", "trade-stop", "trade-target" or "brief"
+  kind     String
+  ruleId   String?
+  symbol   String
+  price    Float?
+  title    String
+  detail   String
+  // "above", "below", "setup" or "problem"
+  tone     String
+  firedAt  DateTime @default(now())
+  // How it was delivered, e.g. {"telegram":"sent","push":"off"}
+  delivery String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@index([userId, firedAt])
+}
+
+// Delivery settings. The Telegram bot token is kept encrypted with a key
+// derived from NEXTAUTH_SECRET (src/server/notify/secretBox.ts) and never
+// sent back to the browser or written to the log.
+model AlertSettings {
+  userId           String   @id
+  telegramEnabled  Boolean  @default(false)
+  telegramToken    String?
+  telegramChatId   String?
+  pushEnabled      Boolean  @default(false)
+  // Automatic plan alerts: today's sealed buy-stop ideas, open trades' stops and targets.
+  planAlerts       Boolean  @default(true)
+  tradeAlerts      Boolean  @default(true)
+  // Send the 08:45 IST pre-market brief to the channels above.
+  brief            Boolean  @default(true)
+  // The browser's watchlist symbols (JSON array), for the brief's results section.
+  watchlist        String   @default("[]")
+  updatedAt        DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// A browser's web-push subscription (one per device that turned push on).
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }

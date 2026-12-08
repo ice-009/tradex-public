@@ -1,5 +1,6 @@
 "use client";
 
+import "./supports.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChartEngine } from "@/chart/engine";
 import { INDICATORS, createIndicatorConfig, indicatorTitle } from "@/core/indicators/indicators";
@@ -18,12 +19,16 @@ import {
 } from "./store";
 import { commitDrawings, redoDrawings, undoDrawings } from "./drawingHistory";
 import { publishCrosshair, subscribeCrosshair } from "./crosshairSync";
-import { toggleAutoPatterns, toggleShowPlans, toggleSyncCrosshair, usePrefs } from "./uiPrefs";
+import { toggleAutoPatterns, toggleShowPlans, toggleShowSupports, toggleSyncCrosshair, usePrefs } from "./uiPrefs";
+import { clearChartSupports, getChartSupports, useChartSupports } from "./chartSupports";
+import { readTheme, useResolvedTheme } from "./ThemeController";
+import { CHART_THEMES } from "@/chart/theme";
 import { GROUP_LABEL, focusedHit, useIdea, useScreenerFeed } from "@/client/screenerFeed";
 import { DrawingProperties } from "./DrawingProperties";
 import { CHART_INTERVAL_CONFIG, INTERVAL_META } from "@/core/market/intervals";
 import { olderRequest } from "@/core/market/olderBars";
 import { applyTick, fetchHistory, liveHub } from "@/client/marketData";
+import { useAlerts } from "@/client/alertsFeed";
 import { timeMachine, useAsOfKey } from "@/client/timeMachine";
 import { replayBusy, replayState, setReplayBars, useReplay } from "@/client/replay";
 import { revealLimit, revealed } from "@/core/reference/replay";
@@ -145,6 +150,7 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
       },
       onNeedOlder: () => needOlderRef.current?.(),
     });
+    engine.setTheme(CHART_THEMES[readTheme()]);
     engineRef.current = engine;
     engines.set(index, engine);
     const unsubscribeSync = subscribeCrosshair((source, time) => {
@@ -159,6 +165,9 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
     };
   }, [index]);
 
+  // The canvas can't read CSS variables cheaply per frame: it gets the matching chart theme and repaints.
+  const scheme = useResolvedTheme();
+  useEffect(() => engineRef.current?.setTheme(CHART_THEMES[scheme]), [scheme]);
   useEffect(() => engineRef.current?.setChartType(cell.chartType), [cell.chartType]);
   useEffect(() => engineRef.current?.setScaleMode(cell.scaleMode), [cell.scaleMode]);
   useEffect(() => engineRef.current?.setShowVolume(cell.showVolume), [cell.showVolume]);
@@ -173,11 +182,11 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
   useEffect(() => engineRef.current?.setMagnet(magnet), [magnet]);
   useEffect(() => engineRef.current?.setDrawingsVisible(!hideDrawings), [hideDrawings]);
 
-  // Armed price alerts for this symbol, drawn as dashed lines.
-  const alerts = useTerminal((state) => state.alerts);
+  // Armed price alerts for this symbol (kept on the server, issue #35), drawn as dashed lines.
+  const alertRules = useAlerts((state) => state.rules);
   const alertLines = useMemo(
-    () => alerts.filter((alert) => alert.symbol === cell.symbol && !alert.triggeredAt).map((alert) => ({ price: alert.price, label: alert.label })),
-    [alerts, cell.symbol],
+    () => alertRules.filter((rule) => rule.kind === "price" && rule.symbol === cell.symbol && rule.triggeredAt === null).map((rule) => ({ price: rule.level, label: rule.label })),
+    [alertRules, cell.symbol],
   );
   useEffect(() => engineRef.current?.setAlertLines(alertLines), [alertLines]);
 
@@ -226,6 +235,19 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
       buyStop: plan.entry > close * 1.0005,
     });
   }, [hit, showPlans]);
+
+  // A dip's support levels (opened from the Value panel's Dip finder), until another symbol is opened here.
+  const supports = useChartSupports();
+  const showSupports = usePrefs((prefs) => prefs.showSupports);
+  const ownSupports = supports && supports.symbol === cell.symbol ? supports : null;
+  const supportLines = ownSupports && showSupports ? ownSupports.lines : null;
+  useEffect(() => engineRef.current?.setSupportLines(supportLines ?? []), [supportLines]);
+  const shownSymbolRef = useRef(cell.symbol);
+  useEffect(() => {
+    const previous = shownSymbolRef.current;
+    shownSymbolRef.current = cell.symbol;
+    if (previous !== cell.symbol && getChartSupports()?.symbol === previous) clearChartSupports();
+  }, [cell.symbol]);
 
   // Undo/redo drawing edits on the active chart's symbol.
   useEffect(() => {
@@ -457,6 +479,21 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
             >
               <Icons.target size={15} />
               <span>{idea.hits.length}</span>
+            </button>
+          )}
+          {ownSupports && (
+            <button
+              type="button"
+              className={`tx-cell-action tx-cell-supports ${showSupports ? "is-on" : ""}`}
+              title={`Support levels from the Value panel's Dip finder: ${ownSupports.lines.map((line) => line.label).join(", ")}\n${showSupports ? "Hide" : "Show"} them`}
+              aria-label="Show or hide support levels"
+              aria-pressed={showSupports}
+              data-testid="chart-supports"
+              data-lines={supportLines?.length ?? 0}
+              onClick={toggleShowSupports}
+            >
+              <Icons.hline size={15} />
+              <span>{ownSupports.lines.length}</span>
             </button>
           )}
           <button

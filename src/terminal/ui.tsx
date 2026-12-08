@@ -60,22 +60,31 @@ export function Dropdown({
   children,
   align = "left",
   className = "",
+  label,
 }: {
   trigger: ReactNode;
   title?: string;
+  /** Accessible name of the trigger when its content alone doesn't say what it opens. */
+  label?: string;
   children: (close: () => void) => ReactNode;
   align?: "left" | "right";
   className?: string;
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: PointerEvent) => {
       if (!ref.current?.contains(event.target as Node)) setOpen(false);
     };
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      // Escape from inside the menu: hand focus back to the trigger, not to <body>.
+      if (ref.current?.contains(document.activeElement)) buttonRef.current?.focus();
+      setOpen(false);
+    };
     window.addEventListener("pointerdown", onPointer);
     window.addEventListener("keydown", onKey);
     return () => {
@@ -87,9 +96,13 @@ export function Dropdown({
   return (
     <div className="tx-dropdown" ref={ref}>
       <button
+        ref={buttonRef}
         type="button"
         className={`tx-tb-btn ${open ? "is-open" : ""} ${className}`}
         title={title}
+        aria-label={label}
+        aria-haspopup="true"
+        aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
       >
         {trigger}
