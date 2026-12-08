@@ -11,6 +11,9 @@
 //  - Quotes are the last daily bar, marked stale (the hub's stored price, as on
 //    a weekend): Tradex shows them but builds no intraday bar from them.
 //  - The stream sends a status event and heartbeats, never a tick.
+//  - A test may set a live price for a symbol (POST /__e2e/quotes with
+//    {"symbol","ltp"}; DELETE clears them all): /v1/quotes then answers that
+//    price as live, so a server-side alert (issue #35) can be made to fire.
 //  - Daily and weekly answers carry `sources` (market-data-hub#22). A request
 //    reaching well before the 5 years (a chart scrolled left, a long backtest)
 //    also gets "archive" bars back to NSE's first session (3 Nov 1994): a
@@ -244,8 +247,18 @@ function candlesFor(symbol, tf) {
 
 const known = (symbol) => /^[A-Z0-9][A-Z0-9&_-]{0,19}$/.test(symbol);
 
+/** Live prices set by a test (POST /__e2e/quotes), e.g. to make a server alert fire. */
+const LIVE = new Map();
+
 function quote(symbol) {
   const bars = daily(symbol);
+  if (LIVE.has(symbol)) {
+    const last = bars.at(-1);
+    const ltp = LIVE.get(symbol);
+    const ch = round(ltp - last.c);
+    const now = Date.now();
+    return { symbol, ltp, ch, chp: Math.round((ch / last.c) * 10_000) / 100, open: last.c, high: Math.max(last.c, ltp), low: Math.min(last.c, ltp), prevClose: last.c, volume: 1000, ltt: now, ts: now, source: "live", stale: false };
+  }
   const last = bars.at(-1);
   const prev = bars.at(-2);
   const ch = round(last.c - prev.c);
@@ -733,10 +746,31 @@ const routes = {
   },
 };
 
+function livePrices(req, res) {
+  if (req.method === "DELETE") {
+    LIVE.clear();
+    return send(res, 200, { ok: true });
+  }
+  if (req.method !== "POST") return notFound(res);
+  let body = "";
+  req.on("data", (chunk) => (body += chunk));
+  req.on("end", () => {
+    try {
+      const { symbol, ltp } = JSON.parse(body);
+      if (!known(String(symbol).toUpperCase()) || !(Number(ltp) > 0)) return send(res, 400, { error: "symbol and ltp", code: "bad_request" });
+      LIVE.set(String(symbol).toUpperCase(), Number(ltp));
+      send(res, 200, { ok: true });
+    } catch {
+      send(res, 400, { error: "bad json", code: "bad_request" });
+    }
+  });
+}
+
 const server = createServer((req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   if (url.pathname === "/health") return send(res, 200, { ok: true });
   if (req.headers.authorization !== `Bearer ${KEY}`) return send(res, 401, { error: "bad key", code: "unauthorized" });
+  if (url.pathname === "/__e2e/quotes") return livePrices(req, res);
   const route = routes[url.pathname];
   if (!route || req.method !== "GET") return notFound(res);
   try {

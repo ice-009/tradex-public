@@ -32,7 +32,7 @@ layers below it. ESLint enforces this (`no-restricted-imports` in
 | Providers | `src/server/providers` | The Market Data Hub client (`hub/`) and what is built on it: the daily-bar store (`dailyBars`, `dailyStore`), reference data (`reference`: lots, ban list, results calendar; `referenceHistory`: their past values; `asOf`: the point-in-time door the screener, plan and backtests must use), F&O data (`foData`: OI, membership), futures contracts (`futures`), option summaries (`options`), universes; plus symbols, sample data and the trade-record database. | same |
 | Services | `src/server/services` | One use case per file: load data from providers, run the engine, return a contract type. | same |
 | Routes | `src/app/api/**/route.ts` | `export const GET = authed(...)`: read params, call one service, `NextResponse.json`. No logic. | `@/server`, `@/contracts` |
-| Client data | `src/client` | `api.ts` (typed fetchers, the only place that knows URLs) plus feeds: `marketData` (history, quotes, live ticks), `screenerFeed`, `highLowFeed`, `lotsFeed`, `futuresFeed`, `optionsFeed`, `usageFeed` (the hub's health and budget). | `@/core`, `@/contracts`, `@/client` |
+| Client data | `src/client` | `api.ts` (typed fetchers, the only place that knows URLs) plus feeds: `marketData` (history, quotes, live ticks), `screenerFeed`, `highLowFeed`, `lotsFeed`, `futuresFeed`, `optionsFeed`, `usageFeed` (the hub's health and budget), `alertsFeed` (server alerts and what fired), `push` (this browser's web-push subscription). | `@/core`, `@/contracts`, `@/client` |
 | Renderer | `src/chart` | Canvas chart engine, drawings, annotations, theme. Draws engine output; fetches nothing. | `@/core`, `@/chart` |
 | UI | `src/terminal`, `src/components` | React components and UI state (`store`, `uiPrefs`, `presets`, `ideaActions`). | everything except `@/server` and `@/app` |
 
@@ -66,7 +66,7 @@ npm test        # unit tests only
 
 Tradex fetches no market data itself. Everything — candles, quotes, live prices, daily bars with delivery %, open interest, the F&O list, lot sizes, the ban list, results dates, futures contracts, daily option summaries — comes from a [Market Data Hub](https://github.com/ice-009/market-data-hub): a separate service that owns the one broker login, its request budget and live socket, and NSE's daily files, and serves them to every app over HTTP with an API key (`HUB_URL`, `HUB_KEY`). Tradex's key needs only the read scopes `history`, `live` and `fo`; backfills and downloads are run on the hub.
 
-`src/hubOnly.test.ts` keeps it that way: no code under `src/` may mention Fyers or NSE's download hosts, and on the server only the hub client may call `fetch()`.
+`src/hubOnly.test.ts` keeps it that way: no code under `src/` may mention Fyers or NSE's download hosts, and on the server only the hub client may call `fetch()` for data (the only other callers, `server/notify/telegram.ts` and `webPush.ts`, send the user's own alerts out; see [Server-side alerts](#server-side-alerts-and-the-morning-brief-srccorealerts-issue-35)).
 
 ```
  Market Data Hub
@@ -231,7 +231,7 @@ The **`/health`** page answers "why is this number old?". It reads `GET /api/hea
 | Background jobs | The hub's backfills and live gap repair; Tradex's daily-bar sync, plan evidence and Day High/Low sweep. |
 | Recent warnings and errors | The newest 30 warn/error lines of the server log, with their request ids. |
 
-**Logs** (`src/server/log.ts`): one JSON object per line on stdout (warn/error on stderr), threshold `LOG_LEVEL`. Every API route goes through `authed()` (`src/server/http.ts`), which gives the request an id (the caller's `X-Request-Id` if sane, else a UUID), returns it as `X-Request-Id`, puts it on every log line written while handling the request (AsyncLocalStorage), and includes it in a 500's body. Requests are logged at `debug`, or `info` when slow (≥ 1 s) or 4xx, `warn` when 5xx. The hub key, `METRICS_TOKEN`, `NEXTAUTH_SECRET`, hub API keys and bearer tokens are scrubbed from every line. `src/instrumentation.ts` logs server start and errors Next.js catches itself. Use `log` instead of `console` on the server.
+**Logs** (`src/server/log.ts`): one JSON object per line on stdout (warn/error on stderr), threshold `LOG_LEVEL`. Every API route goes through `authed()` (`src/server/http.ts`), which gives the request an id (the caller's `X-Request-Id` if sane, else a UUID), returns it as `X-Request-Id`, puts it on every log line written while handling the request (AsyncLocalStorage), and includes it in a 500's body. Requests are logged at `debug`, or `info` when slow (≥ 1 s) or 4xx, `warn` when 5xx. The hub key, `METRICS_TOKEN`, `NEXTAUTH_SECRET`, `VAPID_PRIVATE_KEY`, hub API keys, bearer tokens and Telegram bot tokens are scrubbed from every line. `src/instrumentation.ts` logs server start and errors Next.js catches itself. Use `log` instead of `console` on the server.
 
 **Metrics** (`GET /api/metrics`, Prometheus text format, no client library): a signed-in session or `Authorization: Bearer $METRICS_TOKEN`. Request counts and a duration histogram per route (`tradex_http_*`), log lines per level, and the health page as gauges: `tradex_hub_reachable`, `tradex_hub_budget_*`, `tradex_hub_feed_*`, `tradex_hub_stream_*`, `tradex_dataset_stale{dataset}`, `tradex_dataset_as_of_timestamp_seconds{dataset}`, `tradex_job_failed{job}`, the hub's data-quality findings (`tradex_data_quality_findings{severity}`, `tradex_data_quality_recent_findings{severity}`, `…_by_check{check,severity}`, `tradex_data_quality_pending_days`) and more (`services/metrics.ts`).
 
@@ -314,6 +314,46 @@ A backtest can be tuned after the fact; a live record can't. The server seals ea
 - **In the Plan tab** (`terminal/PlanLedger.tsx`): today's seal (time, hash, ideas, the default book), how the live plan differs from it since (`compareToSeal`: added, dropped and why, changed levels, market state — both sides ranked by the same rules with no trades open), the last 30 days with each seal's hash and its ideas, **Verify the chain** and **Export**.
 
 What #34 and #35 build on: grading reads `plan.ideas` (every idea, with its exit rule and hold) and `plan.reference.take` (the default book) from the ledger and settles them on the stored bars; the 08:45 brief (#35) reads the newest `final` seal as "today's plan" before the open.
+
+## Server-side alerts and the morning brief (`src/core/alerts`, issue #35)
+
+Alerts are kept and checked on the server, so they fire with every browser closed; the terminal is their client. They go only to the user's own channels: Tradex never sends alerts, plans or signals to anyone else.
+
+```
+ instrumentationNode.ts → services/alertsJob.ts: a timer in the Next.js server process (every ALERTS_TICK_MS, 30 s)
+        │  alertPhase(now, NSE calendar)                       core/alerts/schedule.ts
+        │    alerts: 09:15–15:30 IST on a trading day · brief: 08:45–09:15 IST
+        ▼
+ Prisma AlertRule (price, % move) + open Trade (stop, target) + today's sealed buy-stop ideas (plan ledger, #33)
+        │  one quote request for the symbols they need: DataEngine.quotes → the hub's /v1/quotes
+        ▼
+ evaluateAlerts(rules, ideas, trades, quotes, fired keys)       core/alerts/evaluate.ts (pure)
+        │  each new trigger → AlertEvent (unique per user + key) → rule marked fired
+        ▼
+ services/alertDelivery.ts: groupForDelivery + rate limit (core/alerts/delivery.ts)
+        ├─▶ Telegram Bot API sendMessage (server/notify/telegram.ts, the user's own bot)
+        ├─▶ web push (server/notify/webPush.ts: RFC 8291 + VAPID, node:crypto only) → public/sw.js
+        └─▶ GET /api/alerts ← client/alertsFeed.ts (every 15 s) → toasts, the panel's history, chart lines
+```
+
+| Piece | Job |
+|---|---|
+| `core/alerts/evaluate.ts` | Pure: quotes + rules → fired alerts. **price** (a level crossed in its direction; one shot until re-armed), **move** (% from the previous close, up/down/either; once a session), **plan-entry** (a buy-stop idea of today's sealed plan at or above its entry, not below its stop), **trade-stop** / **trade-target** (an open trade at its stop or target). Delayed quotes (the hub's stored price) never fire. |
+| De-duplication | Every firing has a key naming the trigger: `price:<rule>:<armedAt>`, `move:<rule>:<day>`, `entry:<day>:<symbol>:<screen>`, `stop:<trade>:<level>`, `target:<trade>:<level>`, `brief:<day>`. Keys already stored are passed in and skipped, and `AlertEvent` is unique on (user, key), so a second tick, a restart or a second server can't fire one trigger twice. Re-arming a rule or moving a stop makes a new key. |
+| `core/alerts/schedule.ts` | When: market hours on a trading day by the hub's holiday calendar (`asOf.tradingDays`; without it only weekends are skipped and the panel says so), and the brief window. `ALERTS_ANY_TIME=1` (e2e only) checks at any time; the brief keeps its window. |
+| `core/alerts/delivery.ts` | Telegram MarkdownV2 text (escaped), and bursts held down: per user per tick the first 3 alerts one by one and the rest as one summary, at most 12 messages a minute per chat (sliding window); what doesn't fit stays in the app's history with "skipped: rate limit". |
+| `core/alerts/brief.ts` | Pure: composes the brief — the newest sealed plan before today (the evening's `final` seal, else the close seal) with its top 5 ideas, open trades with today's action (`tracker.ts`) and stop/target vs the last close, results dated today for watchlist / plan / held stocks, today's F&O ban list against the previous session's (new, out, yours in it), and the `/health` verdict with its worst issues — and renders it for Telegram. It holds no secrets. |
+| `services/brief.ts` | Gathers those pieces (plan ledger, Prisma trades, the screener's stored bars, the hub's ban list, ban history, results calendar and status). `GET /api/brief` builds it on demand for the `/brief` page; the job sends it once a trading day at 08:45 IST to users with a channel on. |
+| `services/alerts.ts` | CRUD and settings per user: `GET/POST /api/alerts`, `POST /api/alerts/batch`, `PATCH/DELETE /api/alerts/:id` (re-arm, delete), `DELETE /api/alerts/history`, `GET/PUT /api/alerts/settings`, `POST /api/alerts/test`, `POST/DELETE /api/alerts/push`. |
+| `server/notify/telegram.ts` | `sendMessage` over HTTPS with the user's own bot token and chat id; sorts failures into bad token, a chat the bot can't write to, a bad message, rate limits (with `retry_after`) and network errors, and scrubs the token from every message. |
+| `server/notify/secretBox.ts` | The bot token is stored AES-256-GCM-encrypted under a key derived (HKDF) from `NEXTAUTH_SECRET`; the settings route only ever returns a hint (`123456789:…AbCd`). |
+| `server/notify/webPush.ts`, `public/sw.js` | Web push without a library: the payload encrypted for the subscription (RFC 8291 aes128gcm) and the request signed with the server's VAPID key (RFC 8292). Keys are made locally (`node scripts/vapid-keys.mjs`) and kept in `.env`; without them push is off. Expired subscriptions (404/410) are deleted. The service worker only shows notifications and opens Tradex on a click; it caches nothing. |
+
+**Storage** (Prisma, per user, `npm run db:setup`): `AlertRule`, `AlertEvent` (what fired, with each channel's delivery status, newest 100 shown), `AlertSettings` (Telegram on/off, the encrypted token, chat id, push on/off, plan and trade alerts, the brief, and the browser's watchlist symbols for the brief's results section, synced from the terminal), `PushSubscription`.
+
+**In the terminal:** the **Alerts** side panel creates price and % move alerts, lists armed and fired ones (re-arm, delete), shows the history with each channel's status and the job's state ("Checking every 30 s", or why not), and opens **Delivery** (`AlertSettings.tsx`). **Alerts** on a trade setup or the order ticket makes the plan's breakout, stop and target alerts on the server. Alerts kept in the browser by earlier versions are moved to the server once. Toasts appear for events that fire while the terminal is open (`alertsFeed.ts` remembers which it has seen, so a reload doesn't replay them). `ALERTS=off` stops the job.
+
+**Not covered:** the server checks every 30 s from quotes, so a spike shorter than that can be missed, and an alert reaches the browser on its next poll (≤ 15 s). Plan entry alerts watch buy-stop ideas only (close and BTST entries are the plan's 3:15 PM instructions). Short trades don't exist yet, so stops are long-only.
 
 ## Backtesting (`src/core/backtest`)
 

@@ -6,6 +6,15 @@
 // call these; components should not call fetch() for /api themselves.
 
 import type {
+  AlertBatchRequest,
+  AlertCreateRequest,
+  AlertRuleDto,
+  AlertSettingsDto,
+  AlertSettingsUpdate,
+  AlertsResponse,
+  AlertTestResponse,
+  BriefResponse,
+  PushSubscribeRequest,
   AnalyzeResponse,
   ApiUsageResponse,
   BacktestInfoResponse,
@@ -90,7 +99,7 @@ async function getStatusJson<T extends { status: string }>(path: string, params:
 }
 
 /** Send a JSON body (POST by default); non-2xx throws ApiError with the server's `error` message. */
-async function postJson<T>(path: string, body: unknown, method: "POST" | "PATCH" | "DELETE" = "POST"): Promise<T> {
+async function postJson<T>(path: string, body: unknown, method: "POST" | "PATCH" | "PUT" | "DELETE" = "POST"): Promise<T> {
   const response = await fetch(path, {
     method,
     headers: { "content-type": "application/json" },
@@ -177,6 +186,21 @@ export const api = {
   verifyPlanLedger: () => getStatusJson<PlanLedgerVerifyResponse>("/api/plan/ledger/verify", withAsOf({})),
 
   /** The trade journal: open trades with today's action, closed ones with the summary. */
+  /** Server-side alerts (issue #35): your rules and the newest that fired. Live only. */
+  alerts: () => getJson<AlertsResponse>("/api/alerts"),
+  createAlert: (body: AlertCreateRequest) => postJson<AlertRuleDto>("/api/alerts", body),
+  createAlerts: (body: AlertBatchRequest) => postJson<{ rules: AlertRuleDto[] }>("/api/alerts/batch", body),
+  deleteAlert: (id: string) => postJson<{ ok: boolean }>(`/api/alerts/${encodeURIComponent(id)}`, undefined, "DELETE"),
+  rearmAlert: (id: string, currentPrice?: number) => postJson<AlertRuleDto>(`/api/alerts/${encodeURIComponent(id)}`, { currentPrice }, "PATCH"),
+  clearAlertHistory: () => postJson<{ ok: boolean }>("/api/alerts/history", undefined, "DELETE"),
+  alertSettings: () => getJson<AlertSettingsDto>("/api/alerts/settings"),
+  updateAlertSettings: (body: AlertSettingsUpdate) => postJson<AlertSettingsDto>("/api/alerts/settings", body, "PUT"),
+  testAlert: (channel: "telegram" | "push" | "all" = "all") => postJson<AlertTestResponse>(`/api/alerts/test?channel=${channel}`, {}),
+  pushSubscribe: (body: PushSubscribeRequest) => postJson<AlertSettingsDto>("/api/alerts/push", body),
+  pushUnsubscribe: (endpoint: string) => postJson<AlertSettingsDto>("/api/alerts/push", { endpoint }, "DELETE"),
+  /** Today's pre-market brief, built now. */
+  brief: () => getJson<BriefResponse>("/api/brief"),
+
   trades: () => getJson<TradesResponse>("/api/trades"),
   createTrade: (body: TradeCreateRequest) => postJson<TradeDto>("/api/trades", body),
   updateTrade: (id: string, body: TradeUpdateRequest) => postJson<TradeDto>(`/api/trades/${encodeURIComponent(id)}`, body, "PATCH"),
