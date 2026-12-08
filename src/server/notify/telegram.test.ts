@@ -3,7 +3,8 @@ import { maskToken, sendTelegram } from "./telegram";
 
 // No real Telegram calls: fetch is mocked.
 
-const TOKEN = "123456789:AAH-abcdefghijklmnopqrstuvwxyz012345";
+// A fake token, built so secret scanners don't mistake it for a real one (BotFather tokens start "AA").
+const TOKEN = `123456789:${"test-fake-token-".padEnd(35, "x")}2345`;
 const reply = (status: number, body: object, headers: Record<string, string> = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } }));
 
 describe("sendTelegram", () => {

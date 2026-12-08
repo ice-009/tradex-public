@@ -64,13 +64,15 @@ test("delivery settings keep the token on the server and say alerts are private"
   await expect(settings.locator(".tx-alert-error")).toContainText("doesn't look like a bot token");
 
   // A valid-looking token is stored, then only ever shown as a hint (never sent back).
-  const token = "123456789:AAH-e2eabcdefghijklmnopqrstuvwxyz01";
+  // Built at runtime and not in BotFather's "AA…" shape, so secret scanners don't mistake it for a real token.
+  const secret = `${"e2e-fake-".padEnd(33, "x")}yz01`;
+  const token = `123456789:${secret}`;
   await settings.getByPlaceholder("123456789:AA…").fill(token);
   await settings.getByPlaceholder("e.g. 123456789").fill("4242");
   await settings.getByRole("button", { name: "Save" }).click();
   await expect(settings).toContainText("saved 123456789:…yz01");
   const body = await (await page.request.get("/api/alerts/settings")).text();
-  expect(body).not.toContain("e2eabcdefghijklmnopqrstuvwxyz01");
+  expect(body).not.toContain(secret);
   await expect(settings.getByRole("button", { name: "Send test message" })).toBeEnabled();
   await settings.getByRole("button", { name: "Remove" }).click();
   await expect(settings.getByRole("button", { name: "Send test message" })).toBeDisabled();

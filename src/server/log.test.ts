@@ -83,7 +83,8 @@ describe("redact / parseLevel", () => {
     expect(redact("key=abcdef and abc", ["abc", "abcdef"])).toBe("key=[redacted] and abc");
   });
   it("removes Telegram bot tokens (issue #35)", () => {
-    expect(redact("POST https://api.telegram.org/bot123456789:AAH-abcdefghijklmnopqrstuvwxyz012345/sendMessage failed", [])).toBe(
+    const fake = `123456789:${"test-fake-token-".padEnd(35, "x")}`; // not in BotFather's "AA…" shape, so scanners skip it
+    expect(redact(`POST https://api.telegram.org/bot${fake}/sendMessage failed`, [])).toBe(
       "POST https://api.telegram.org/bot123456789:[redacted]/sendMessage failed",
     );
   });
