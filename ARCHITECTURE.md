@@ -32,7 +32,7 @@ layers below it. ESLint enforces this (`no-restricted-imports` in
 | Providers | `src/server/providers` | The Market Data Hub client (`hub/`) and what is built on it: the daily-bar store (`dailyBars`, `dailyStore`), reference data (`reference`: lots, ban list, results calendar; `referenceHistory`: their past values; `asOf`: the point-in-time door the screener, plan and backtests must use), F&O data (`foData`: OI, membership), futures contracts (`futures`), option summaries (`options`), universes; plus symbols, sample data and the trade-record database. | same |
 | Services | `src/server/services` | One use case per file: load data from providers, run the engine, return a contract type. | same |
 | Routes | `src/app/api/**/route.ts` | `export const GET = authed(...)`: read params, call one service, `NextResponse.json`. No logic. | `@/server`, `@/contracts` |
-| Client data | `src/client` | `api.ts` (typed fetchers, the only place that knows URLs) plus feeds: `marketData` (history, quotes, live ticks), `screenerFeed`, `highLowFeed`, `lotsFeed`, `futuresFeed`, `optionsFeed`, `usageFeed` (the hub's health and budget). | `@/core`, `@/contracts`, `@/client` |
+| Client data | `src/client` | `api.ts` (typed fetchers, the only place that knows URLs) plus feeds: `marketData` (history, quotes, live ticks), `screenerFeed`, `highLowFeed`, `lotsFeed`, `futuresFeed`, `optionsFeed`, `usageFeed` (the hub's health and budget), `alertsFeed` (server alerts and what fired), `push` (this browser's web-push subscription). | `@/core`, `@/contracts`, `@/client` |
 | Renderer | `src/chart` | Canvas chart engine, drawings, annotations, theme. Draws engine output; fetches nothing. | `@/core`, `@/chart` |
 | UI | `src/terminal`, `src/components` | React components and UI state (`store`, `uiPrefs`, `presets`, `ideaActions`). | everything except `@/server` and `@/app` |
 
@@ -54,6 +54,7 @@ layers below it. ESLint enforces this (`no-restricted-imports` in
 - **Time:** use `src/core/market/session.ts` for IST days, market hours and day keys (UTC midnight of the IST date). Don't write a new `+ 5.5h` helper.
 - **Futures:** contract names, expiry and lot maths live in `src/core/market/futures.ts`. Prices are rounded with `src/core/market/ticks.ts`.
 - **Auth:** every route goes through `authed()` in `src/server/http.ts`.
+- **Colours and themes:** the terminal has a dark and a light theme, plus "System" (follow the OS, the default), picked in the top bar (`ThemeMenu`) and saved in `uiPrefs`. `<html data-theme="dark|light">` carries the resolved theme: an inline script in the root layout (`THEME_BOOT_SCRIPT`, `src/terminal/themeBoot.ts`) sets it before first paint, and `ThemeController` keeps it in step with the pref and the OS. `src/app/globals.css` defines the dark tokens on `:root` and overrides the colour tokens under `:root[data-theme="light"]`; panels use tokens only (no hex in components; mix with `color-mix(in srgb, var(--token) N%, transparent)` for tints). The canvas can't use CSS variables, so `src/chart/theme.ts` holds a `ChartTheme` per theme that mirrors the tokens; `ChartCell` passes the active one to `engine.setTheme()`, which repaints. Colours that identify a series (indicator lines, drawing colours, SMC and pattern annotations) are picked for the dark canvas and stored as is; `seriesColor()` paints a darker step of any that would fall under 3:1 on the light canvas. Tests: `src/app/themeTokens.test.ts` (every dark colour token is defined for light, contrast), `src/chart/theme.test.ts` (chart themes mirror the tokens, series contrast), `e2e/theme.spec.ts`.
 - **Tests:** engine tests sit next to the code as `*.test.ts` (vitest). They need no network or server. End-to-end tests (`e2e/`, Playwright) run the production build against a stub Market Data Hub with fixed data, including screenshots of the chart canvas; see [CONTRIBUTING.md](CONTRIBUTING.md#end-to-end-tests).
 
 ```bash
@@ -65,7 +66,7 @@ npm test        # unit tests only
 
 Tradex fetches no market data itself. Everything — candles, quotes, live prices, daily bars with delivery %, open interest, the F&O list, lot sizes, the ban list, results dates, futures contracts, daily option summaries — comes from a [Market Data Hub](https://github.com/ice-009/market-data-hub): a separate service that owns the one broker login, its request budget and live socket, and NSE's daily files, and serves them to every app over HTTP with an API key (`HUB_URL`, `HUB_KEY`). Tradex's key needs only the read scopes `history`, `live` and `fo`; backfills and downloads are run on the hub.
 
-`src/hubOnly.test.ts` keeps it that way: no code under `src/` may mention Fyers or NSE's download hosts, and on the server only the hub client may call `fetch()`.
+`src/hubOnly.test.ts` keeps it that way: no code under `src/` may mention Fyers or NSE's download hosts, and on the server only the hub client may call `fetch()` for data (the only other callers, `server/notify/telegram.ts` and `webPush.ts`, send the user's own alerts out; see [Server-side alerts](#server-side-alerts-and-the-morning-brief-srccorealerts-issue-35)).
 
 ```
  Market Data Hub
@@ -80,6 +81,8 @@ Tradex fetches no market data itself. Everything — candles, quotes, live price
    /v1/lots/history, /v1/fo/ban/history,                                ├▶ providers/asOf.ts ─▶ screener, plan, backtests
    /v1/adjustments/batch, /v1/symbols/changes ▶ providers/referenceHistory.ts ┘   (the only door to reference data for them)
    /v1/universe/fno ──────────────────────────▶ providers/universe.ts (index lists are snapshots in data/universe)
+   /v1/fundamentals/latest, /v1/market/liquidity,
+   /v1/indices/valuations, /v1/corporate-actions ▶ services/valueScreen.ts ─▶ /api/value (the value screen)
    /v1/status ────────────────────────────────▶ providers/hub/index.ts ─▶ budget pacing, top bar, "Market data" panel
 ```
 
@@ -228,7 +231,7 @@ The **`/health`** page answers "why is this number old?". It reads `GET /api/hea
 | Background jobs | The hub's backfills and live gap repair; Tradex's daily-bar sync, plan evidence and Day High/Low sweep. |
 | Recent warnings and errors | The newest 30 warn/error lines of the server log, with their request ids. |
 
-**Logs** (`src/server/log.ts`): one JSON object per line on stdout (warn/error on stderr), threshold `LOG_LEVEL`. Every API route goes through `authed()` (`src/server/http.ts`), which gives the request an id (the caller's `X-Request-Id` if sane, else a UUID), returns it as `X-Request-Id`, puts it on every log line written while handling the request (AsyncLocalStorage), and includes it in a 500's body. Requests are logged at `debug`, or `info` when slow (≥ 1 s) or 4xx, `warn` when 5xx. The hub key, `METRICS_TOKEN`, `NEXTAUTH_SECRET`, hub API keys and bearer tokens are scrubbed from every line. `src/instrumentation.ts` logs server start and errors Next.js catches itself. Use `log` instead of `console` on the server.
+**Logs** (`src/server/log.ts`): one JSON object per line on stdout (warn/error on stderr), threshold `LOG_LEVEL`. Every API route goes through `authed()` (`src/server/http.ts`), which gives the request an id (the caller's `X-Request-Id` if sane, else a UUID), returns it as `X-Request-Id`, puts it on every log line written while handling the request (AsyncLocalStorage), and includes it in a 500's body. Requests are logged at `debug`, or `info` when slow (≥ 1 s) or 4xx, `warn` when 5xx. The hub key, `METRICS_TOKEN`, `NEXTAUTH_SECRET`, `VAPID_PRIVATE_KEY`, hub API keys, bearer tokens and Telegram bot tokens are scrubbed from every line. `src/instrumentation.ts` logs server start and errors Next.js catches itself. Use `log` instead of `console` on the server.
 
 **Metrics** (`GET /api/metrics`, Prometheus text format, no client library): a signed-in session or `Authorization: Bearer $METRICS_TOKEN`. Request counts and a duration histogram per route (`tradex_http_*`), log lines per level, and the health page as gauges: `tradex_hub_reachable`, `tradex_hub_budget_*`, `tradex_hub_feed_*`, `tradex_hub_stream_*`, `tradex_dataset_stale{dataset}`, `tradex_dataset_as_of_timestamp_seconds{dataset}`, `tradex_job_failed{job}`, the hub's data-quality findings (`tradex_data_quality_findings{severity}`, `tradex_data_quality_recent_findings{severity}`, `…_by_check{check,severity}`, `tradex_data_quality_pending_days`) and more (`services/metrics.ts`).
 
@@ -336,6 +339,46 @@ The ledger says what the plan said; grading says how it did, and drift detection
 - **Demotion is explainable and reversible.** A demoted setup leaves `eligible` (builder.ts step 4b), and the Plan tab says why with the numbers ("Demoted on …: from … N live trades on M days averaged −0.62R against +0.21R expected (CUSUM ≥ 12)"). Its ideas — what the plan would have picked for it — are still sealed as `heldBack` and graded; the mirror test U ← max(0, U + z + 0.25) on them reinstates it at U ≥ 12 (same false rate). Nothing is stored: the state is recomputed from the ledger, the bars and the evidence on every ask, so every reader sees the same and a corrected evidence table re-judges the record.
 - **In the Plan tab** (`terminal/PlanGrades.tsx`, under the sealed plan): closed / sealed ideas and mean net R against what the seals expected (with "too few to say anything" under 30), the default book in ₹, slippage vs plan by seal kind, each setup's live R against its backtest with the test's statistic and verdict, and the last 60 days' graded ideas. Demoted setups and their held-back ideas are listed in Today's plan.
 
+## Server-side alerts and the morning brief (`src/core/alerts`, issue #35)
+
+Alerts are kept and checked on the server, so they fire with every browser closed; the terminal is their client. They go only to the user's own channels: Tradex never sends alerts, plans or signals to anyone else.
+
+```
+ instrumentationNode.ts → services/alertsJob.ts: a timer in the Next.js server process (every ALERTS_TICK_MS, 30 s)
+        │  alertPhase(now, NSE calendar)                       core/alerts/schedule.ts
+        │    alerts: 09:15–15:30 IST on a trading day · brief: 08:45–09:15 IST
+        ▼
+ Prisma AlertRule (price, % move) + open Trade (stop, target) + today's sealed buy-stop ideas (plan ledger, #33)
+        │  one quote request for the symbols they need: DataEngine.quotes → the hub's /v1/quotes
+        ▼
+ evaluateAlerts(rules, ideas, trades, quotes, fired keys)       core/alerts/evaluate.ts (pure)
+        │  each new trigger → AlertEvent (unique per user + key) → rule marked fired
+        ▼
+ services/alertDelivery.ts: groupForDelivery + rate limit (core/alerts/delivery.ts)
+        ├─▶ Telegram Bot API sendMessage (server/notify/telegram.ts, the user's own bot)
+        ├─▶ web push (server/notify/webPush.ts: RFC 8291 + VAPID, node:crypto only) → public/sw.js
+        └─▶ GET /api/alerts ← client/alertsFeed.ts (every 15 s) → toasts, the panel's history, chart lines
+```
+
+| Piece | Job |
+|---|---|
+| `core/alerts/evaluate.ts` | Pure: quotes + rules → fired alerts. **price** (a level crossed in its direction; one shot until re-armed), **move** (% from the previous close, up/down/either; once a session), **plan-entry** (a buy-stop idea of today's sealed plan at or above its entry, not below its stop), **trade-stop** / **trade-target** (an open trade at its stop or target). Delayed quotes (the hub's stored price) never fire. |
+| De-duplication | Every firing has a key naming the trigger: `price:<rule>:<armedAt>`, `move:<rule>:<day>`, `entry:<day>:<symbol>:<screen>`, `stop:<trade>:<level>`, `target:<trade>:<level>`, `brief:<day>`. Keys already stored are passed in and skipped, and `AlertEvent` is unique on (user, key), so a second tick, a restart or a second server can't fire one trigger twice. Re-arming a rule or moving a stop makes a new key. |
+| `core/alerts/schedule.ts` | When: market hours on a trading day by the hub's holiday calendar (`asOf.tradingDays`; without it only weekends are skipped and the panel says so), and the brief window. `ALERTS_ANY_TIME=1` (e2e only) checks at any time; the brief keeps its window. |
+| `core/alerts/delivery.ts` | Telegram MarkdownV2 text (escaped), and bursts held down: per user per tick the first 3 alerts one by one and the rest as one summary, at most 12 messages a minute per chat (sliding window); what doesn't fit stays in the app's history with "skipped: rate limit". |
+| `core/alerts/brief.ts` | Pure: composes the brief — the newest sealed plan before today (the evening's `final` seal, else the close seal) with its top 5 ideas, open trades with today's action (`tracker.ts`) and stop/target vs the last close, results dated today for watchlist / plan / held stocks, today's F&O ban list against the previous session's (new, out, yours in it), and the `/health` verdict with its worst issues — and renders it for Telegram. It holds no secrets. |
+| `services/brief.ts` | Gathers those pieces (plan ledger, Prisma trades, the screener's stored bars, the hub's ban list, ban history, results calendar and status). `GET /api/brief` builds it on demand for the `/brief` page; the job sends it once a trading day at 08:45 IST to users with a channel on. |
+| `services/alerts.ts` | CRUD and settings per user: `GET/POST /api/alerts`, `POST /api/alerts/batch`, `PATCH/DELETE /api/alerts/:id` (re-arm, delete), `DELETE /api/alerts/history`, `GET/PUT /api/alerts/settings`, `POST /api/alerts/test`, `POST/DELETE /api/alerts/push`. |
+| `server/notify/telegram.ts` | `sendMessage` over HTTPS with the user's own bot token and chat id; sorts failures into bad token, a chat the bot can't write to, a bad message, rate limits (with `retry_after`) and network errors, and scrubs the token from every message. |
+| `server/notify/secretBox.ts` | The bot token is stored AES-256-GCM-encrypted under a key derived (HKDF) from `NEXTAUTH_SECRET`; the settings route only ever returns a hint (`123456789:…AbCd`). |
+| `server/notify/webPush.ts`, `public/sw.js` | Web push without a library: the payload encrypted for the subscription (RFC 8291 aes128gcm) and the request signed with the server's VAPID key (RFC 8292). Keys are made locally (`node scripts/vapid-keys.mjs`) and kept in `.env`; without them push is off. Expired subscriptions (404/410) are deleted. The service worker only shows notifications and opens Tradex on a click; it caches nothing. |
+
+**Storage** (Prisma, per user, `npm run db:setup`): `AlertRule`, `AlertEvent` (what fired, with each channel's delivery status, newest 100 shown), `AlertSettings` (Telegram on/off, the encrypted token, chat id, push on/off, plan and trade alerts, the brief, and the browser's watchlist symbols for the brief's results section, synced from the terminal), `PushSubscription`.
+
+**In the terminal:** the **Alerts** side panel creates price and % move alerts, lists armed and fired ones (re-arm, delete), shows the history with each channel's status and the job's state ("Checking every 30 s", or why not), and opens **Delivery** (`AlertSettings.tsx`). **Alerts** on a trade setup or the order ticket makes the plan's breakout, stop and target alerts on the server. Alerts kept in the browser by earlier versions are moved to the server once. Toasts appear for events that fire while the terminal is open (`alertsFeed.ts` remembers which it has seen, so a reload doesn't replay them). `ALERTS=off` stops the job.
+
+**Not covered:** the server checks every 30 s from quotes, so a spike shorter than that can be missed, and an alert reaches the browser on its next poll (≤ 15 s). Plan entry alerts watch buy-stop ideas only (close and BTST entries are the plan's 3:15 PM instructions). Short trades don't exist yet, so stops are long-only.
+
 ## Backtesting (`src/core/backtest`)
 
 The **Backtest** tab in the bottom dock replays the screens over the stored daily history and trades their signals as one account. It answers "what would this set of screens have done with my sizing, my position limit and real costs", with enough detail to judge whether the result can be trusted.
@@ -431,6 +474,16 @@ Further warnings flag one trade making most of the profit, most signals being sk
 
 The daily bars come from the hub's `/v1/candles/batch`; a symbol the hub doesn't hold yet is downloaded by the hub in the background, and the panel says so until it arrives.
 
+## Value screen (`src/core/value`, issue #105)
+
+A full-market, long-term shortlist — NSE companies cheap against their profits, cash flows, peers and their own history while still good businesses — with a model portfolio. [docs/value-screen.md](docs/value-screen.md) is the contract (the hub's endpoints, the engine's rules); `src/core/value/types.ts` holds the shapes the panel shows. The rules are a port of a Python research run (6 Dec 2026), checked against its output.
+
+- **Data** (`services/valueScreen.ts`, `GET /api/value`): the hub's liquidity list (`/v1/market/liquidity`; its `asOf` is the session), statements public by that day (`/v1/fundamentals/latest`, market-data-hub#65; each period has an `availableFrom`), 5 years of daily bars of the liquid companies with statements and NIFTY 500 — read as traded (`adjust=none`: the stored bhavcopies, nothing queued for the broker) in 40-symbol batches through `LongBars`, and adjusted here with the hub's split/bonus/demerger factors — demergers and mergers of the last ~20 months (`/v1/corporate-actions`, the `restructured` flag), index P/E history (`/v1/indices/valuations`) and the factor indices' closes. A hub without the fundamentals endpoints answers 404: the route says `unavailable`, with what to run.
+- **Engine** (pure, ~0.2 s for ~1,100 companies): `priceFactors` (returns, volatility, beta, distance from the high and the 200-day average, drawdown, residual momentum, on one session calendar), `metrics` (TTM, EV, normalised yields, ROCE, F-score, M-score, P/E vs its own fiscal year-ends), `scoring` (red flags; percentile composites for non-financials and financials apart), `strategies` (six published screens), `lists` (five shortlists), `portfolio` (five buckets chosen by rule — passes the flags, ≥ 2 strategies first, ≤ 2 per industry, no sector over 25% in any profile — three profiles, basket statistics), `indices` (index P/E percentiles, factor returns), and `screen` tying them together.
+- **Builds**: one per session day and per Time Machine day, in the background (the route answers `syncing` with progress); finished screens are kept in memory (4) and in `.cache/value/<day>.json` (bump `VALUE_ENGINE_VERSION` when the output changes); the live one is re-checked every 2 hours for a newer session.
+- **Time Machine**: `?asOf=` → statements with `availableFrom` ≤ the day, bars through its close, the liquidity list of that session. Prices stay adjusted to today and market caps use today's share count (equivalent for splits and bonuses, not for issues since).
+- **Checks**: `golden.test.ts` runs the engine on 10 real companies (`src/test/fixtures/valueGolden.json`: seed statements in the hub's shape, closes from the hub's bhavcopies) and matches the research run's metrics and price factors to 0.1%. On the full market (offline) the composite's rank correlation with the run's is 0.99 and its core list is identical; the differences are where the port fixes the run (see the PR for #105).
+
 ## Signal Lab (`src/core/lab`)
 
 The **Lab** tab in the bottom dock (and `npm run lab`) is a test bench for any signal: one number per stock per day. Every idea has to show an edge on Tradex's own data, net of costs and after counting how many variants were tried, before it reaches the score.
@@ -487,3 +540,31 @@ npm run lab -- --signal overnight-return --forward close-open --horizons 1 --fro
 ```
 
 Results so far: [lottery-max-volatility.md](docs/research/lottery-max-volatility.md) (#26) and [overnight-intraday.md](docs/research/overnight-intraday.md) (#28).
+
+## The Value panel (`src/terminal/Value*.tsx`, issue #105)
+
+The **Value** tab in the bottom dock is a long-term research screen, not a trading one: which NSE companies are cheap against their profits, cash flows, peers and own history while still being good businesses, and a model portfolio to buy them with. The engine and the hub contract are in [docs/value-screen.md](docs/value-screen.md).
+
+```
+ GET /api/value[?asOf] ─────────────── src/client/valueFeed.ts: useValueScreen (polls every 2 s while "syncing", re-reads after 30 min)
+ GET /api/value/company?symbol[&asOf] ─ src/client/valueFeed.ts: useValueCompany (kept per day and symbol for the session)
+        │
+        ▼
+ ValuePanel.tsx ── Overview (ValueOverview.tsx) · Plan (ValuePlan.tsx) · Shortlists / Explore / Market (ValueTabs.tsx, ValueTable.tsx)
+        │          · Map (ValueMap.tsx) · Themes (ValueThemes.tsx) · Compare (ValueCompare.tsx)
+        │          · stock side panel (ValueDrawer.tsx, statement history: ValueHistory.tsx)
+        │            charts: ValueCharts.tsx (SVG)   words, sorting, filters: valueModel.ts; derived views: valueInsights.ts (pure, tested)
+        ▼
+ src/core/value/entryPlan.ts: the three tranches (40% now, 30% after each of the next two results seasons), whole shares filled
+                              cumulatively; the tranche order list (clipboard) and the holdings CSV
+```
+
+- **Overview** (the opening tab): today's best ideas (passing, listed, strategy-backed, best composite first, one per industry; each led by its first thesis line), the market's temperature (Nifty 50, Nifty Bank and Smallcap 250 P/E percentiles of 10 years), how the screen narrows the market, each shortlist's leaders and the strongest themes.
+- **Plan**: capital and risk profile (kept in `uiPrefs` as `valueCapital` / `valueProfile`, apart from the trading capital), basket stats, an allocation mosaic (every holding, grouped by bucket), sector exposure against the 25% cap, the entry-plan timeline (each tranche's orders copy to the clipboard, or show in a box to copy by hand when the browser refuses), holdings with each tranche's shares (CSV download, as the Paper panel does) and the hindsight chart of today's picks against NIFTY 500. Its caption is written from the numbers (beat or lagged, fell harder or less) and always says it is not a backtest.
+- **Map**: value score against quality score for every scored company (bubble area = market cap; three validated hues for the large, mid & small and financials lists plus a recessive grey; hover or arrow keys for a company, click or Enter to open it), and each sector's medians as a shaded grid that leads to Explore. **Themes**: a card per investment theme (its NSE index's P/E percentile, median score and P/E, best three) that opens Explore filtered to it. **Compare**: up to four pinned stocks side by side, the best of each row marked.
+- **Results seasons** end on SEBI's LODR deadlines (45 days after a quarter, 60 after March); a season that ends within 3 weeks of the screen is skipped. The early-buy level is 8% under NIFTY 50's close on the screen day, read from the NIFTY daily chart (left out when the chart has no bar that day).
+- A stock's side panel shows why the screen likes it and what to check, its year, scores, latest signals, five years of statements (revenue, profit, free cash flow, ROCE, quarterly profit against a year earlier, point-in-time P/E against its median; its own loading, unavailable and error states) and its peers; it opens the stock on the active chart (`openIdea`), adds it to the open watchlist or pins it to Compare. Escape closes it and focus returns to its row; ↑/↓ in a table move it along.
+- Keyboard: the tabs follow the ARIA tabs pattern (←/→/Home/End); table rows take Enter/Space and ↑/↓/Home/End. Stock tables hide their least useful columns as the panel or an open drawer narrows them, so they don't scroll sideways.
+- Colours: the panel's series colours are tokens (`--val-s1`…`--val-s5`, `--val-bench`, `--val-other` in `value.css`, with light steps under `:root[data-theme="light"]`); everything else uses the terminal's tokens.
+- In the Time Machine the screen is the one for that day (`asOf` is added by `api.ts`); the panel says so in its header and status line.
+- States: loading, `syncing` (progress), `unavailable` (the hub has no fundamentals: update it and run `hub data fundamentals import`) and `error` (Retry).

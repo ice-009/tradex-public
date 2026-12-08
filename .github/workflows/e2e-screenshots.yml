@@ -43,6 +43,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # As in ci.yml's e2e job: npm compiles better-sqlite3 from its binding.gyp, and the
+      # Playwright image has no compiler.
+      - name: Build tools for native modules
+        run: apt-get update && apt-get install -y --no-install-recommends make g++
       - run: npm ci
       - run: npm run build
       - name: Render the baselines

@@ -1,10 +1,13 @@
 import { useSyncExternalStore } from "react";
 import type { Tool } from "@/chart/types";
 import { DEFAULT_CORRELATION_SETTINGS } from "@/core/risk/sizing";
+import type { ValueProfileId } from "@/core/value/types";
+import { DEFAULT_THEME_CHOICE, isThemeChoice, UI_PREFS_KEY, type ThemeChoice } from "./themeBoot";
 
 // Small UI-preference store for the drawing/chart chrome (kept apart from the
 // terminal store): hide-all-drawings, crosshair sync, and the tool last used in
-// each left-toolbar flyout group. Persisted to localStorage.
+// each left-toolbar flyout group, the colour theme. Persisted to localStorage
+// (the theme is also read from there by the boot script in themeBoot.ts).
 
 export interface UIPrefs {
   hideDrawings: boolean;
@@ -24,10 +27,15 @@ export interface UIPrefs {
   corrSizing: boolean;
   maxCorrRisk: number;
   corrThreshold: number;
+  /** Value panel (issue #105): the long-term capital its model portfolio is sized for (₹, apart from the trading capital above), and the risk profile. */
+  valueCapital: number;
+  valueProfile: ValueProfileId;
+  /** Colour theme: "system" follows the OS (prefers-color-scheme). See themeBoot.ts. */
+  theme: ThemeChoice;
 }
 
-const STORAGE_KEY = "tradex.uiprefs.v1";
-const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, showPlans: true, autoPatterns: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold };
+const STORAGE_KEY = UI_PREFS_KEY;
+const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, showPlans: true, autoPatterns: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold, valueCapital: 500_000, valueProfile: "balanced", theme: DEFAULT_THEME_CHOICE };
 
 let prefs: UIPrefs | null = null;
 const listeners = new Set<() => void>();
@@ -38,7 +46,7 @@ function load(): UIPrefs {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULTS;
     const saved = JSON.parse(raw) as Partial<UIPrefs>;
-    return { ...DEFAULTS, ...saved, groupTools: { ...(saved.groupTools ?? {}) } };
+    return { ...DEFAULTS, ...saved, groupTools: { ...(saved.groupTools ?? {}) }, theme: isThemeChoice(saved.theme) ? saved.theme : DEFAULT_THEME_CHOICE };
   } catch {
     return DEFAULTS;
   }
@@ -103,5 +111,13 @@ export function toggleAutoPatterns() {
 }
 
 export function setCorrelationSizing(patch: Partial<Pick<UIPrefs, "corrSizing" | "maxCorrRisk" | "corrThreshold">>) {
+  setPrefs((current) => ({ ...current, ...patch }));
+}
+
+export function setTheme(theme: ThemeChoice) {
+  setPrefs((current) => (current.theme === theme ? current : { ...current, theme }));
+}
+
+export function setValuePlan(patch: Partial<Pick<UIPrefs, "valueCapital" | "valueProfile">>) {
   setPrefs((current) => ({ ...current, ...patch }));
 }

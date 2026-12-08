@@ -1,6 +1,6 @@
 import type { Anchor, Drawing, DrawingType, LineExtend } from "@/chart/types";
 import type { Bar } from "@/core/types";
-import type { ChartTheme } from "./theme";
+import { seriesColor, type ChartTheme } from "./theme";
 import { formatPrice } from "@/core/format";
 
 // Drawing tools: geometry, handles, hit testing and rendering. Drawings are
@@ -623,8 +623,8 @@ function renderPosition(ctx: CanvasRenderingContext2D, drawing: Drawing, c: Draw
   const targetLabel = `Target: ${formatPrice(stats.target)} (${signed((targetDiff / stats.entry) * 100, 2)}%) ${signed(targetDiff)}`;
   const stopLabel = `Stop: ${formatPrice(stats.stop)} (${signed((stopDiff / stats.entry) * 100, 2)}%) ${signed(stopDiff)}`;
   const targetAbove = yT < yE;
-  drawTag(ctx, targetLabel, midX, yT + (targetAbove ? -12 : 12), theme.up, "#fff");
-  drawTag(ctx, stopLabel, midX, yS + (targetAbove ? 12 : -12), theme.down, "#fff");
+  drawTag(ctx, targetLabel, midX, yT + (targetAbove ? -12 : 12), theme.up, theme.tagText);
+  drawTag(ctx, stopLabel, midX, yS + (targetAbove ? 12 : -12), theme.down, theme.tagText);
 
   let center = `${stats.long ? "Long" : "Short"} @ ${formatPrice(stats.entry)}  ·  R:R ${stats.rr.toFixed(2)}`;
   if (outcome.status !== "waiting") {
@@ -633,8 +633,8 @@ function renderPosition(ctx: CanvasRenderingContext2D, drawing: Drawing, c: Draw
     const head = outcome.status === "target" ? "Target hit" : outcome.status === "stop" ? "Stop hit" : "Open P&L";
     center += `\n${head}: ${signed(pnl)} (${signed(pct, 2)}%)`;
   }
-  const centerBg = outcome.status === "target" ? theme.up : outcome.status === "stop" ? theme.down : "#3a4256";
-  drawTag(ctx, center, midX, yE, centerBg, "#fff");
+  const centerBg = outcome.status === "target" ? theme.up : outcome.status === "stop" ? theme.down : theme.neutralTag;
+  drawTag(ctx, center, midX, yE, centerBg, theme.tagText);
 }
 
 function renderRange(ctx: CanvasRenderingContext2D, drawing: Drawing, pts: Point[], c: DrawingCoords, theme: ChartTheme) {
@@ -642,7 +642,7 @@ function renderRange(ctx: CanvasRenderingContext2D, drawing: Drawing, pts: Point
   const change = b.p - a.p;
   const timeForward = b.t >= a.t;
   const up = drawing.type === "daterange" ? timeForward : change >= 0;
-  const tint = drawing.type === "daterange" ? "#2962ff" : up ? theme.up : theme.down;
+  const tint = drawing.type === "daterange" ? theme.measure : up ? theme.up : theme.down;
   const x = Math.min(pts[0].x, pts[1].x);
   const y = Math.min(pts[0].y, pts[1].y);
   const w = Math.abs(pts[1].x - pts[0].x);
@@ -673,7 +673,7 @@ function renderRange(ctx: CanvasRenderingContext2D, drawing: Drawing, pts: Point
   const lines = label.split("\n").length;
   const offset = 8 + lines * 8;
   const labelY = drawing.type === "daterange" || !up ? y + h + offset : y - offset;
-  drawTag(ctx, label, midX, labelY, tint, "#fff");
+  drawTag(ctx, label, midX, labelY, tint, theme.tagText);
 }
 
 export function renderDrawing(
@@ -684,7 +684,8 @@ export function renderDrawing(
   state: { selected: boolean; hovered: boolean },
 ) {
   const pts = toPixels(drawing.points, c);
-  const color = drawing.color;
+  // Stored colours are picked for the dark canvas; the light theme paints a darker step of pale ones.
+  const color = seriesColor(theme, drawing.color);
   const active = state.hovered || state.selected;
   ctx.save();
   ctx.strokeStyle = color;
@@ -786,7 +787,7 @@ export function renderDrawing(
       FIB_LEVELS.forEach((level, index) => {
         const price = fibPrice(drawing.points, level);
         const y = c.toY(price);
-        const levelColor = FIB_COLORS[index];
+        const levelColor = seriesColor(theme, FIB_COLORS[index]);
         if (prevY !== null) {
           ctx.fillStyle = withAlpha(levelColor, 0.08);
           ctx.fillRect(left, Math.min(prevY, y), right - left, Math.abs(y - prevY));
@@ -817,7 +818,7 @@ export function renderDrawing(
   }
 
   if (active) {
-    const handleColor = isPosition(drawing) ? theme.textStrong : drawing.type === "measure" || drawing.type === "pricerange" || drawing.type === "daterange" ? "#2962ff" : color;
+    const handleColor = isPosition(drawing) ? theme.textStrong : drawing.type === "measure" || drawing.type === "pricerange" || drawing.type === "daterange" ? theme.measure : color;
     drawHandles(ctx, drawingHandles(drawing, c), drawing.locked ? theme.text : handleColor, theme, isPosition(drawing));
   }
   ctx.restore();
@@ -826,12 +827,12 @@ export function renderDrawing(
 /** Price tags on the axis: horizontal lines always, position levels while the tool is active. */
 export function axisLabels(drawing: Drawing, active: boolean, theme: ChartTheme): Array<{ price: number; color: string }> {
   if (drawing.hidden) return [];
-  if (drawing.type === "hline" || drawing.type === "hray") return [{ price: drawing.points[0].p, color: drawing.color }];
+  if (drawing.type === "hline" || drawing.type === "hray") return [{ price: drawing.points[0].p, color: seriesColor(theme, drawing.color) }];
   if (active && isPosition(drawing) && drawing.points.length >= 3) {
     const [entry, target, stop] = drawing.points;
     return [
       { price: target.p, color: theme.up },
-      { price: entry.p, color: "#3a4256" },
+      { price: entry.p, color: theme.neutralTag },
       { price: stop.p, color: theme.down },
     ];
   }

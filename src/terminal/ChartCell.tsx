@@ -19,11 +19,14 @@ import {
 import { commitDrawings, redoDrawings, undoDrawings } from "./drawingHistory";
 import { publishCrosshair, subscribeCrosshair } from "./crosshairSync";
 import { toggleAutoPatterns, toggleShowPlans, toggleSyncCrosshair, usePrefs } from "./uiPrefs";
+import { readTheme, useResolvedTheme } from "./ThemeController";
+import { CHART_THEMES } from "@/chart/theme";
 import { GROUP_LABEL, focusedHit, useIdea, useScreenerFeed } from "@/client/screenerFeed";
 import { DrawingProperties } from "./DrawingProperties";
 import { CHART_INTERVAL_CONFIG, INTERVAL_META } from "@/core/market/intervals";
 import { olderRequest } from "@/core/market/olderBars";
 import { applyTick, fetchHistory, liveHub } from "@/client/marketData";
+import { useAlerts } from "@/client/alertsFeed";
 import { timeMachine, useAsOfKey } from "@/client/timeMachine";
 import { replayBusy, replayState, setReplayBars, useReplay } from "@/client/replay";
 import { revealLimit, revealed } from "@/core/reference/replay";
@@ -145,6 +148,7 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
       },
       onNeedOlder: () => needOlderRef.current?.(),
     });
+    engine.setTheme(CHART_THEMES[readTheme()]);
     engineRef.current = engine;
     engines.set(index, engine);
     const unsubscribeSync = subscribeCrosshair((source, time) => {
@@ -159,6 +163,9 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
     };
   }, [index]);
 
+  // The canvas can't read CSS variables cheaply per frame: it gets the matching chart theme and repaints.
+  const scheme = useResolvedTheme();
+  useEffect(() => engineRef.current?.setTheme(CHART_THEMES[scheme]), [scheme]);
   useEffect(() => engineRef.current?.setChartType(cell.chartType), [cell.chartType]);
   useEffect(() => engineRef.current?.setScaleMode(cell.scaleMode), [cell.scaleMode]);
   useEffect(() => engineRef.current?.setShowVolume(cell.showVolume), [cell.showVolume]);
@@ -173,11 +180,11 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
   useEffect(() => engineRef.current?.setMagnet(magnet), [magnet]);
   useEffect(() => engineRef.current?.setDrawingsVisible(!hideDrawings), [hideDrawings]);
 
-  // Armed price alerts for this symbol, drawn as dashed lines.
-  const alerts = useTerminal((state) => state.alerts);
+  // Armed price alerts for this symbol (kept on the server, issue #35), drawn as dashed lines.
+  const alertRules = useAlerts((state) => state.rules);
   const alertLines = useMemo(
-    () => alerts.filter((alert) => alert.symbol === cell.symbol && !alert.triggeredAt).map((alert) => ({ price: alert.price, label: alert.label })),
-    [alerts, cell.symbol],
+    () => alertRules.filter((rule) => rule.kind === "price" && rule.symbol === cell.symbol && rule.triggeredAt === null).map((rule) => ({ price: rule.level, label: rule.label })),
+    [alertRules, cell.symbol],
   );
   useEffect(() => engineRef.current?.setAlertLines(alertLines), [alertLines]);
 

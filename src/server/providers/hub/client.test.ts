@@ -137,3 +137,44 @@ describe("parseRetryAfter", () => {
     expect(parseRetryAfter("soon")).toBeNull();
   });
 });
+
+describe("HubClient fundamentals (market-data-hub#65)", () => {
+  it("asks for statements, liquidity and index valuations as the contract says", async () => {
+    const { client, requests } = fakeHub([
+      { status: 200, body: { asOf: "2026-12-02", companies: [] } },
+      { status: 200, body: { asOf: "2026-12-02", companies: [] } },
+      { status: 200, body: { asOf: "2026-12-02", rows: [] } },
+      { status: 200, body: { series: {} } },
+    ]);
+    await client.fundamentalsLatest("2026-12-02");
+    await client.fundamentals(["TCS", "M&M"], "2026-12-02");
+    await client.marketLiquidity("2026-12-02", 0);
+    await client.indexValuations(["Nifty 50", "Nifty Bank"], "2016-12-02", "2026-12-02");
+    const urls = requests.map((request) => new URL(request.url));
+    expect(urls.map((url) => url.pathname)).toEqual(["/v1/fundamentals/latest", "/v1/fundamentals", "/v1/market/liquidity", "/v1/indices/valuations"]);
+    expect(Object.fromEntries(urls[0].searchParams)).toEqual({ asOf: "2026-12-02" });
+    expect(Object.fromEntries(urls[1].searchParams)).toEqual({ symbols: "TCS,M&M", asOf: "2026-12-02" });
+    expect(Object.fromEntries(urls[2].searchParams)).toEqual({ asOf: "2026-12-02", minCr: "0" });
+    expect(Object.fromEntries(urls[3].searchParams)).toEqual({ names: "Nifty 50,Nifty Bank", from: "2016-12-02", to: "2026-12-02" });
+  });
+
+  it("answers a hub without the endpoints with its 404 at once", async () => {
+    const { client, requests } = fakeHub([{ status: 404, body: { error: "not found", code: "not_found" } }]);
+    await expect(client.fundamentalsLatest()).rejects.toMatchObject({ status: 404, code: "not_found" });
+    expect(requests).toHaveLength(1);
+  });
+
+  it("reads corporate actions 400 days at a time", async () => {
+    const action = (symbol: string) => ({ symbol, exDate: "2025-06-01", exDay: Date.UTC(2025, 5, 1), purpose: "DEMERGER", kinds: ["demerger"], ratio: null });
+    const { client, requests } = fakeHub([
+      { status: 200, body: { asOf: "2026-12-02", actions: [action("A")] } },
+      { status: 200, body: { asOf: "2026-12-02", actions: [action("B")] } },
+    ]);
+    const answer = await client.corporateActions(Date.UTC(2025, 3, 1), Date.UTC(2026, 11, 2));
+    expect(answer.actions.map((a) => a.symbol)).toEqual(["A", "B"]);
+    expect(requests.map((request) => Object.fromEntries(new URL(request.url).searchParams))).toEqual([
+      { from: "2025-04-01", to: "2026-05-05" },
+      { from: "2026-05-06", to: "2026-12-02" },
+    ]);
+  });
+});

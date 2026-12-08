@@ -23,6 +23,7 @@ import { HighLowPanel } from "./HighLowPanel";
 import { BacktestPanel } from "./BacktestPanel";
 import { LabPanel } from "./LabPanel";
 import { PlanPanel } from "./PlanPanel";
+import { ValuePanel } from "./ValuePanel";
 import { usePlanPolling } from "@/client/planFeed";
 import { useHighLowPolling } from "@/client/highLowFeed";
 import { SmcGuide } from "./SmcGuide";
@@ -202,6 +203,8 @@ function Workspace() {
                 <PlanPanel />
               ) : screenerView === "paper" ? (
                 <PaperPanel />
+              ) : screenerView === "value" ? (
+                <ValuePanel />
               ) : (
                 <ScreenerPanel />
               ))}

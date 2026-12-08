@@ -42,7 +42,8 @@
 - **Live during the session:** setups are re-checked against fresh quotes every ~30–60 s (paced from the remaining API budget, with socket ticks laid over the top). Setups that appear after the opening scan get a **NEW** badge, and the **N new** button sorts them to the top.
 - **Market context:** a regime badge (NIFTY vs its 50/200-day averages plus breadth), sector strength (each sector index's 1-month return, from the hub's index history back to 2012; a clearly labelled synthetic equal-weight basket where no NSE index reaches back that far) and the NSE **F&O ban list** all feed the score. Relative strength is volatility-adjusted (6 and 12 months) with credit for trading near the 52-week high.
 - **Track record** shows how often each screen's past signals hit target before stop. **Compare** ranks a whole watchlist side by side.
-- Live watchlists (every F&O stock, grouped by sector), market movers, sector strength, an NSE results calendar and price alerts.
+- Live watchlists (every F&O stock, grouped by sector), market movers, sector strength and an NSE results calendar.
+- **Alerts that fire with the browser closed:** price levels, % moves, today's sealed buy-stop ideas and your open trades' stops and targets, checked on the server during market hours. Delivered as terminal toasts, to your own Telegram bot and by web push, plus an **08:45 IST pre-market brief**. See [Alerts and the morning brief](#alerts-and-the-morning-brief).
 - An **Options** panel (right sidebar): the charted stock's or index's implied volatility from NSE's F&O archive back to 2001 — near, next and 30-day ATM IV, its rank against the past year, 25-delta skew, the put–call ratio, max pain and the OI walls, the move the ATM straddle prices to expiry, and an IV history chart — plus every underlying that day, sortable by IV rank. Information only: option signals aren't scored until they pass the Signal Lab.
 - A **Day High / Low** scanner for F&O cash and near-month futures.
 - A futures **order ticket helper**: the right contract, basis-adjusted levels, lots sized from your max loss, and GTT OCO prices to copy into your broker.
@@ -164,6 +165,25 @@ Without `HUB_URL` and `HUB_KEY` (or while the hub is unreachable) Tradex shows a
 
 > **Upgrading from a version that talked to Fyers itself?** The Fyers login (`FYERS_*`), the **Download F&O history** and **F&O bhavcopy** buttons, and `DATA_SOURCES` are gone: the hub does all of that now. Remove the `FYERS_*` lines from `.env` and set `HUB_URL`/`HUB_KEY`. Candles already in `.cache/market.db` are still used as a chart cache, and the hub can import them (`npm run hub -- data import-tradex`). The screener's daily bars are read again from the hub once, for the full 5 years.
 
+## Alerts and the morning brief
+
+Alerts are kept and checked on the Tradex server, so they fire with the terminal closed. Set them in the **Alerts** side panel (the bell): a price level, a % move from the previous close, or **Alerts** on a trade setup (its breakout, stop and target). Two kinds run by themselves (switch them off under **Delivery**): today's sealed buy-stop ideas triggering, and your open trades reaching their stop or target. The server checks every 30 s during market hours (09:15–15:30 IST) on NSE trading days, from the Market Data Hub's quotes; each trigger fires once. **Today's brief** (`/brief`) shows the pre-market brief: the sealed plan's ideas, your open trades and what to do with them, results today for your stocks, F&O ban-list changes and data health.
+
+**Private to your install.** Alerts and briefs go only to your own Telegram bot and your own browsers. Tradex never sends your alerts, plan or signals to anyone else.
+
+**Telegram** (optional):
+
+1. In Telegram, talk to [@BotFather](https://t.me/BotFather): `/newbot`, pick a name, and copy the token (`123456789:AA…`).
+2. Open your new bot and send it `/start` (a bot can't write to you first).
+3. Find your chat id: open `https://api.telegram.org/bot<token>/getUpdates` in a browser after step 2 and read `"chat":{"id": …}` (or ask @userinfobot).
+4. In Tradex: **Alerts** panel → **Delivery** → paste the token and chat id → **Save** → **Send test message**. When it arrives, tick **Send alerts and the brief to Telegram**.
+
+The token is stored on the server, encrypted with a key derived from `NEXTAUTH_SECRET`, and never sent back to the browser or written to the log (if you change `NEXTAUTH_SECRET`, enter it again). The 08:45 IST brief goes to Telegram on trading days once a channel is on.
+
+**Web push** (optional): run `node scripts/vapid-keys.mjs`, paste its three lines into `.env` and restart Tradex; then **Delivery** → **Turn push on in this browser**. Push needs https (or `localhost`); on iPhone or iPad, add Tradex to the Home Screen first. Never commit the keys.
+
+**Testing it:** **Send test message** checks Telegram without waiting for the market. Alerts are only checked during market hours; the e2e tests (`e2e/alerts.spec.ts`) fire one against the stub hub by setting `ALERTS_ANY_TIME=1`, which is for tests only. `ALERTS=off` stops the job.
+
 ## Architecture
 
 Tradex is a Next.js 16 app (React 19, TypeScript). The server side runs in the same process: API routes, a disk cache and one connection to the Market Data Hub. The code is split into layers, and ESLint enforces the boundaries, so a wrong import fails the build.
@@ -256,6 +276,8 @@ All settings live in `.env`. [`.env.example`](.env.example) documents each one.
 | `MARKET_DB_PATH` | Where the local candle cache lives (default `.cache/market.db`) |
 | `LOG_LEVEL` | Server log threshold: `debug`, `info` (default), `warn`, `error`. Logs are JSON lines with a request id |
 | `PLAN_LEDGER`, `PLAN_LEDGER_PUBLISH_CMD` | The sealed daily plan: `PLAN_LEDGER=off` stops the server sealing the plan each day; the command (opt-in, off by default) publishes each seal's hash outside the ledger (`scripts/ledger-anchor.sh` is an example). `npm run ledger -- verify` checks the chain |
+| `ALERTS`, `ALERTS_TICK_MS` | Server-side alerts and the morning brief: `ALERTS=off` stops the job; how often it checks during market hours (default 30 000 ms) |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web push for alerts (optional; make them with `node scripts/vapid-keys.mjs`, never commit them) |
 | `METRICS_TOKEN` | Bearer token a Prometheus scraper uses for `/api/metrics` (otherwise a signed-in session is needed) |
 | `TRADEX_PORT`, `TRADEX_BIND`, `TRADEX_URL`, `HUB_REF`, `TRADEX_VERSION`, `FYERS_*` | Docker Compose only: where Tradex is published, which hub to build, which release image to run, and the hub's broker login |
 
