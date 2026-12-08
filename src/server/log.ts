@@ -55,7 +55,7 @@ export interface LoggerOptions {
 const KEY_PATTERN = /mdh_[A-Za-z0-9_-]{16,}/g;
 const BEARER_PATTERN = /(Bearer\s+)[A-Za-z0-9._~+/=-]+/gi;
 /** Telegram bot tokens (`<bot id>:<secret>`, issue #35): the secret part is removed. */
-const TELEGRAM_PATTERN = /\b(\d{5,15}):[A-Za-z0-9_-]{30,64}\b/g;
+const TELEGRAM_PATTERN = /(\d{5,15}):[A-Za-z0-9_-]{30,64}/g;
 
 /** `text` with hub keys, bearer tokens, Telegram bot tokens and each secret (4+ characters) replaced. */
 export function redact(text: string, secrets: Array<string | undefined>): string {

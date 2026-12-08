@@ -82,6 +82,11 @@ describe("redact / parseLevel", () => {
   it("removes the longest secret first and ignores short ones", () => {
     expect(redact("key=abcdef and abc", ["abc", "abcdef"])).toBe("key=[redacted] and abc");
   });
+  it("removes Telegram bot tokens (issue #35)", () => {
+    expect(redact("POST https://api.telegram.org/bot123456789:AAH-abcdefghijklmnopqrstuvwxyz012345/sendMessage failed", [])).toBe(
+      "POST https://api.telegram.org/bot123456789:[redacted]/sendMessage failed",
+    );
+  });
   it("reads LOG_LEVEL, defaulting to info", () => {
     expect(parseLevel("DEBUG")).toBe("debug");
     expect(parseLevel(" warn ")).toBe("warn");

@@ -17,10 +17,13 @@ export interface AlertsState {
   rules: AlertRuleDto[];
   events: AlertEventDto[];
   job: AlertsJobStatus | null;
+  /** Alerts (not briefs) that fired in the last 24 hours, as of the last answer. */
+  firedLastDay: number;
   error: string | null;
 }
 
-let state: AlertsState = { loaded: false, rules: [], events: [], job: null, error: null };
+let state: AlertsState = { loaded: false, rules: [], events: [], job: null, firedLastDay: 0, error: null };
+const DAY_MS = 86_400_000;
 const listeners = new Set<() => void>();
 const firedListeners = new Set<(events: AlertEventDto[]) => void>();
 let seen: Set<string> | null = null;
@@ -35,7 +38,9 @@ function set(next: Partial<AlertsState>) {
 function apply(answer: AlertsResponse) {
   const fresh = seen ? answer.events.filter((event) => !seen!.has(event.id)) : [];
   seen = new Set(answer.events.map((event) => event.id));
-  set({ loaded: true, rules: answer.rules, events: answer.events, job: answer.job, error: null });
+  const now = Date.now();
+  const firedLastDay = answer.events.filter((event) => event.kind !== "brief" && now - event.firedAt < DAY_MS).length;
+  set({ loaded: true, rules: answer.rules, events: answer.events, job: answer.job, firedLastDay, error: null });
   // Oldest first, so toasts stack in the order they fired.
   if (fresh.length) firedListeners.forEach((listener) => listener([...fresh].reverse()));
 }

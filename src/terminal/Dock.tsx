@@ -169,9 +169,8 @@ export function WidgetBar() {
   const events = useScreenerFeed((feed) => feed.results?.events);
   const ideaMap = useScreenerFeed((feed) => feed.ideas);
   const alertRules = useAlerts((state) => state.rules);
-  const alertEvents = useAlerts((state) => state.events);
   const armedAlerts = useMemo(() => alertRules.filter((rule) => rule.kind === "move" || rule.triggeredAt === null).length, [alertRules]);
-  const firedAlerts = useMemo(() => alertEvents.filter((event) => event.kind !== "brief" && Date.now() - event.firedAt < 86_400_000).length, [alertEvents]);
+  const firedAlerts = useAlerts((state) => state.firedLastDay);
   // Only stocks you'd act on — the open list and current screener ideas — not the whole market.
   const resultsSoon = useMemo(() => {
     if (!events?.length) return 0;

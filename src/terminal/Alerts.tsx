@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { AlertCreateRequest, AlertEventDto, AlertRuleDto, AlertsJobStatus } from "@/contracts/api";
 import { formatPrice } from "@/core/format";
@@ -443,8 +444,9 @@ function RuleRow({ rule, last }: { rule: AlertRuleDto; last?: number }) {
 const DELIVERY_WORDS: Record<string, string> = { telegram: "Telegram", push: "Push" };
 
 function EventRow({ event }: { event: AlertEventDto }) {
+  const router = useRouter();
   const channels = Object.entries(event.delivery ?? {}).filter(([, status]) => status !== "off");
-  const open = () => (event.kind === "brief" ? window.location.assign("/brief") : updateActiveCell({ symbol: event.symbol }));
+  const open = () => (event.kind === "brief" ? router.push("/brief") : updateActiveCell({ symbol: event.symbol }));
   return (
     <div className={`tx-alert-row tx-alert-event is-${event.tone}`} role="button" tabIndex={0} onClick={open}>
       <span className="tx-alert-main">
