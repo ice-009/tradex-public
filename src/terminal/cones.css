@@ -24,6 +24,7 @@
 .tx-em-card-head strong { font-variant-numeric: tabular-nums; cursor: help; }
 .tx-em-card-text { margin: 2px 0 4px; }
 .tx-em-card-chart { display: block; }
+.tx-em-card-note { margin: 3px 0 0; color: var(--text-subtle); }
 .tx-em-band { fill: color-mix(in srgb, var(--accent) 12%, transparent); }
 .tx-em-edge { stroke: color-mix(in srgb, var(--accent) 70%, transparent); stroke-width: 1; stroke-dasharray: 3 2; }
 .tx-em-zero { stroke: var(--border); stroke-width: 1; }

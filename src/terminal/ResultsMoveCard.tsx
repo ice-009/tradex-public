@@ -52,6 +52,11 @@ export const ResultsMoveCard = forwardRef<HTMLDivElement, { view: ResultsMoveVie
           })}
         </svg>
       )}
+      {view.past.length > 0 && (
+        <p className="tx-em-card-note">
+          Last {view.past.length} results, close before → after{implied ? "; band: the implied ±1σ" : ""}
+        </p>
+      )}
     </div>
   );
 });

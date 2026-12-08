@@ -76,7 +76,8 @@ test("the toggle is disabled with the reason where there are no cones", async ({
   await openSymbol(page, "TCS");
   await expect(toggle(page)).toHaveAttribute("aria-disabled", "true");
   await expect(toggle(page)).toHaveAttribute("title", /^Expected move: .*hub data nse-history --only options/);
-  await toggle(page).click();
+  // Playwright won't click an aria-disabled button on its own: force it, nothing happens.
+  await toggle(page).click({ force: true });
   await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
   // A weekly chart.
   await openSymbol(page, "SBIN");

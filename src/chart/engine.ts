@@ -398,11 +398,15 @@ export class ChartEngine {
     this.expectedMove = overlay;
     const untouched = [DEFAULT_RIGHT_OFFSET, PLAN_RIGHT_OFFSET, this.coneRightOffset].some((value) => value !== null && Math.abs(this.rightOffset - value) < 0.5);
     if (untouched) {
-      const first = overlay?.cones[0];
       const base = this.tradePlan ? PLAN_RIGHT_OFFSET : DEFAULT_RIGHT_OFFSET;
       const visibleSlots = this.plotWidth > 0 ? this.plotWidth / this.barSpacing : 100;
-      this.rightOffset = first ? Math.max(base, Math.min(first.offset + 4, Math.floor(visibleSlots * CONE_MAX_RIGHT_SHARE))) : base;
-      this.coneRightOffset = first ? this.rightOffset : null;
+      const cap = Math.floor(visibleSlots * CONE_MAX_RIGHT_SHARE);
+      // As many expiries as fit in the space allowed; at least the start of the first.
+      const offsets = (overlay?.cones ?? []).map((cone) => cone.offset + 4);
+      const fitting = offsets.filter((offset) => offset <= cap);
+      const wanted = fitting.length ? Math.max(...fitting) : offsets.length ? cap : base;
+      this.rightOffset = Math.max(base, wanted);
+      this.coneRightOffset = offsets.length ? this.rightOffset : null;
       this.clampView();
     }
     this.invalidate();
@@ -1334,15 +1338,27 @@ export class ChartEngine {
       const pct = (100 * cone.k).toFixed(1);
       const text = `${offscreen ? "→ " : ""}${cone.label} · ±${pct}% (₹${formatPrice(frame.close * cone.k)}) · 2σ ±${(200 * cone.k).toFixed(1)}%`;
       const width = ctx.measureText(text).width + 10;
+      // Labels stay right of the last bar, so they never cover a candle; no room there, no label (the legend has it).
       const right = Math.min(tipX + width / 2, this.plotWidth - 4);
-      const left = Math.max(2, right - width);
-      const anchorY = frame.y(2 * (offscreen ? coneKAt(cone.points, (this.plotWidth - frame.x(0)) / this.barSpacing) : cone.k));
-      let top = Math.max(pane.top + 2, anchorY - 20);
-      for (let tries = 0; tries < 10 && overlaps([left, top, left + width, top + 16]); tries += 1) top -= 18;
-      if (top < pane.top + 2) {
-        top = Math.max(pane.top + 2, anchorY - 20);
-        for (let tries = 0; tries < 10 && overlaps([left, top, left + width, top + 16]); tries += 1) top += 18;
+      const left = Math.max(2, right - width, frame.x(0) + this.barSpacing / 2 + 2);
+      if (left + width > this.plotWidth - 2) continue;
+      // On screen: above the 2σ tip. Off screen: on the 1σ edge where it leaves the plot (the 2σ one is often off the pane by then).
+      const anchorY = offscreen ? frame.y(coneKAt(cone.points, (this.plotWidth - frame.x(0)) / this.barSpacing)) : frame.y(2 * cone.k);
+      // Nearest free spot to just above the tip, trying above and below in turn; no label when there's none (the legend has it).
+      const start = anchorY - 20;
+      const bottom = pane.top + pane.height - 18;
+      let top: number | null = null;
+      const steps = Math.ceil(pane.height / 18) + Math.ceil(Math.abs(start - pane.top) / 18);
+      for (let step = 0; step <= steps && top === null; step += 1) {
+        for (const candidate of step ? [start - 18 * step, start + 18 * step] : [start]) {
+          if (candidate < pane.top + 2 || candidate > bottom) continue;
+          if (!overlaps([left, candidate, left + width, candidate + 16])) {
+            top = candidate;
+            break;
+          }
+        }
       }
+      if (top === null) continue;
       placedRects.push([left, top, left + width, top + 16]);
       ctx.fillStyle = withAlpha(this.theme.background, 0.9);
       ctx.strokeStyle = withAlpha(color, 0.6);
