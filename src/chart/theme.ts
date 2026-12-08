@@ -24,6 +24,9 @@ export interface ChartTheme {
   /** Price alert lines and their axis tag (with its text colour). */
   alert: string;
   alertText: string;
+  /** Support levels from the Dip finder (issue #113) and their axis tag (with its text colour). */
+  support: string;
+  supportText: string;
   /** Faint vertical line at each intraday session start. */
   sessionBreak: string;
   /** Split / bonus / dividend markers. */
@@ -60,6 +63,8 @@ export const DARK_THEME: ChartTheme = {
   neutralTag: "#3a4256",
   alert: "#f7a600",
   alertText: "#1b1300",
+  support: "#4fc3f7",
+  supportText: "#04202e",
   sessionBreak: "rgba(41, 98, 255, 0.28)",
   corporateAction: "#b39ddb",
   paneLevel: "rgba(138, 147, 166, 0.35)",
@@ -91,6 +96,8 @@ export const LIGHT_THEME: ChartTheme = {
   neutralTag: "#5a6270",
   alert: "#b06d00",
   alertText: "#ffffff",
+  support: "#0277bd",
+  supportText: "#ffffff",
   sessionBreak: "rgba(41, 98, 255, 0.2)",
   corporateAction: "#7a5cc0",
   paneLevel: "rgba(71, 77, 86, 0.4)",

@@ -1,5 +1,6 @@
 "use client";
 
+import "./supports.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChartEngine } from "@/chart/engine";
 import { INDICATORS, createIndicatorConfig, indicatorTitle } from "@/core/indicators/indicators";
@@ -18,7 +19,8 @@ import {
 } from "./store";
 import { commitDrawings, redoDrawings, undoDrawings } from "./drawingHistory";
 import { publishCrosshair, subscribeCrosshair } from "./crosshairSync";
-import { toggleAutoPatterns, toggleShowPlans, toggleSyncCrosshair, usePrefs } from "./uiPrefs";
+import { toggleAutoPatterns, toggleShowPlans, toggleShowSupports, toggleSyncCrosshair, usePrefs } from "./uiPrefs";
+import { clearChartSupports, getChartSupports, useChartSupports } from "./chartSupports";
 import { readTheme, useResolvedTheme } from "./ThemeController";
 import { CHART_THEMES } from "@/chart/theme";
 import { GROUP_LABEL, focusedHit, useIdea, useScreenerFeed } from "@/client/screenerFeed";
@@ -233,6 +235,19 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
       buyStop: plan.entry > close * 1.0005,
     });
   }, [hit, showPlans]);
+
+  // A dip's support levels (opened from the Value panel's Dip finder), until another symbol is opened here.
+  const supports = useChartSupports();
+  const showSupports = usePrefs((prefs) => prefs.showSupports);
+  const ownSupports = supports && supports.symbol === cell.symbol ? supports : null;
+  const supportLines = ownSupports && showSupports ? ownSupports.lines : null;
+  useEffect(() => engineRef.current?.setSupportLines(supportLines ?? []), [supportLines]);
+  const shownSymbolRef = useRef(cell.symbol);
+  useEffect(() => {
+    const previous = shownSymbolRef.current;
+    shownSymbolRef.current = cell.symbol;
+    if (previous !== cell.symbol && getChartSupports()?.symbol === previous) clearChartSupports();
+  }, [cell.symbol]);
 
   // Undo/redo drawing edits on the active chart's symbol.
   useEffect(() => {
@@ -464,6 +479,21 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
             >
               <Icons.target size={15} />
               <span>{idea.hits.length}</span>
+            </button>
+          )}
+          {ownSupports && (
+            <button
+              type="button"
+              className={`tx-cell-action tx-cell-supports ${showSupports ? "is-on" : ""}`}
+              title={`Support levels from the Value panel's Dip finder: ${ownSupports.lines.map((line) => line.label).join(", ")}\n${showSupports ? "Hide" : "Show"} them`}
+              aria-label="Show or hide support levels"
+              aria-pressed={showSupports}
+              data-testid="chart-supports"
+              data-lines={supportLines?.length ?? 0}
+              onClick={toggleShowSupports}
+            >
+              <Icons.hline size={15} />
+              <span>{ownSupports.lines.length}</span>
             </button>
           )}
           <button
