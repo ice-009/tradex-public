@@ -101,6 +101,7 @@ export interface FlowStrength {
 /** Why a board row is not a pick. Every non-pick row carries at least one. */
 export type FlowReasonCode =
   | "before_start" // before 09:20, or before the opening range is complete for picks (09:30)
+  | "gate" | "stale" | "session_ended"
   | "thin_history" // avgMove from fewer than 20 sessions
   | "event" // results today/next session, F&O ban, ex-date, ASM/GSM
   | "news_gap" // opening gap > newsGapMoves × avgMove
@@ -387,6 +388,8 @@ export interface FlowGateVerdict {
 export interface FlowParams {
   /** Sessions in avgMove. */
   avgMoveSessions: number;
+  /** Fewer sessions behind avgMove than this = `thin_history`. */
+  minSessions: number;
   /** One-sided when the far side of the open is more than this multiple of the near side. */
   oneSidedRatio: number;
   /** Board rows per side. */
@@ -418,6 +421,7 @@ export interface FlowParams {
 
 export const FLOW_DEFAULTS: FlowParams = {
   avgMoveSessions: 50,
+  minSessions: 20,
   oneSidedRatio: 2,
   boardSize: 20,
   picksPerSide: 3,
