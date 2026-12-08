@@ -39,6 +39,7 @@ import type {
   OptionRange,
   OptionsDayResponse,
   OptionsResponse,
+  PlanGradesResponse,
   PlanLedgerResponse,
   PlanLedgerVerifyResponse,
   PresetList,
@@ -184,6 +185,9 @@ export const api = {
 
   /** The sealed-plan ledger verified end to end. */
   verifyPlanLedger: () => getStatusJson<PlanLedgerVerifyResponse>("/api/plan/ledger/verify", withAsOf({})),
+
+  /** Every sealed idea graded, the default book, and each setup's live record against its evidence (#34). */
+  planGrades: () => getStatusJson<PlanGradesResponse>("/api/plan/grades", withAsOf({})),
 
   /** The trade journal: open trades with today's action, closed ones with the summary. */
   /** Server-side alerts (issue #35): your rules and the newest that fired. Live only. */

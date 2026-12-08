@@ -4,6 +4,7 @@ import { seriesOf, type SignalScan } from "@/core/backtest/signals";
 import type { DailyBar } from "@/core/types";
 import {
   bucketOf,
+  dayCorrelation,
   eligibleIn,
   marketStates,
   netRMultiple,
@@ -61,6 +62,20 @@ describe("statistics", () => {
     const { t, days } = tOverDays(busy);
     expect(days).toBe(4);
     expect(t).toBeCloseTo(0, 5);
+  });
+
+  it("measures one trade's spread and how much same-day trades move together", () => {
+    // Every day's three trades are identical: they move together completely.
+    const together = Array.from({ length: 30 }, (_, i) => [trade(i, i % 2 ? 1 : -1), trade(i, i % 2 ? 1 : -1), trade(i, i % 2 ? 1 : -1)]).flat();
+    const bucket = bucketOf(together, 0);
+    expect(bucket.sd).toBeCloseTo(1, 1);
+    expect(bucket.dayCorr).toBeCloseTo(1, 1);
+    // Each day's trades cancel out: no common move.
+    const apart = Array.from({ length: 30 }, (_, i) => [trade(i, 1), trade(i, -1)]).flat();
+    expect(dayCorrelation(apart, bucketOf(apart, 0).sd!)).toBe(0);
+    // One trade a day, or too few days: it can't be told.
+    expect(dayCorrelation(Array.from({ length: 30 }, (_, i) => trade(i, i % 2)), 0.5)).toBeNull();
+    expect(dayCorrelation([trade(0, 1), trade(0, -1)], 1)).toBeNull();
   });
 
   it("splits a bucket at 60% of its own signals, keeping a day's signals together", () => {
