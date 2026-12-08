@@ -123,6 +123,51 @@ export function priorMedian(get: (j: number) => number, from: number, end: numbe
   return values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
 }
 
+/**
+ * priorMedian over a whole series at once, for finite values: out[j] = the median of
+ * src[j − length … j − 1] for j ≥ length (NaN before). One sorted window slid along the
+ * series (a binary search and a shift per bar) instead of a sort per bar; the window holds
+ * the same values in the same order as priorMedian's sorted copy, so the medians are equal.
+ */
+export function slidingMedians(src: ArrayLike<number>, length: number): Float64Array {
+  const total = src.length;
+  const out = new Float64Array(total).fill(NaN);
+  if (total <= length) return out;
+  const window = new Float64Array(length);
+  for (let j = 0; j < length; j += 1) window[j] = src[j];
+  window.sort();
+  const mid = length >> 1;
+  /** First position whose value is ≥ value. */
+  const lowerBound = (value: number) => {
+    let lo = 0;
+    let hi = length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (window[m] < value) lo = m + 1;
+      else hi = m;
+    }
+    return lo;
+  };
+  for (let j = length; ; j += 1) {
+    out[j] = length % 2 ? window[mid] : (window[mid - 1] + window[mid]) / 2;
+    if (j + 1 >= total) break;
+    // Slide: drop src[j − length], add src[j].
+    const gone = lowerBound(src[j - length]);
+    window.copyWithin(gone, gone + 1, length);
+    const value = src[j];
+    let at = 0;
+    let hi = length - 1;
+    while (at < hi) {
+      const m = (at + hi) >> 1;
+      if (window[m] < value) at = m + 1;
+      else hi = m;
+    }
+    window.copyWithin(at + 1, at, length - 1);
+    window[at] = value;
+  }
+  return out;
+}
+
 /** Highest of get(j) for j in [max(from, end − length), end); NaN with fewer than `min` sessions. */
 export function priorMax(get: (j: number) => number, from: number, end: number, length: number, min: number): number {
   const start = Math.max(from, end - length);

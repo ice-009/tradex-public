@@ -13,6 +13,7 @@ import {
   onResultsDay,
   priorMax,
   priorMedian,
+  slidingMedians,
   type JumpInputs,
 } from "./jumpCheck";
 import { jumpChecks } from "./run";
@@ -57,6 +58,21 @@ describe("the jump check's baselines", () => {
     expect(priorMedian((j) => values[j], 0, 6, 10, 3)).toBe(5); // 5 1 3 9 7 → 5
     expect(priorMedian((j) => values[j], 0, 6, 3, 2)).toBe(7); // the last 3: 3, 9, 7
     expect(priorMedian((j) => values[j], 0, 6, 4, 4)).toBeNaN(); // NaN, 3, 9, 7: only 3 finite
+  });
+
+  it("slidingMedians equals priorMedian at every bar, ties included", () => {
+    let seed = 7;
+    const next = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    // Rounded values so the window holds many ties.
+    const values = Array.from({ length: 400 }, () => Math.round(next() * 30) * 1000);
+    for (const length of [20, 21, 60]) {
+      const fast = slidingMedians(values, length);
+      for (let j = 0; j < values.length; j += 1) {
+        const slow = j >= length ? priorMedian((k) => values[k], 0, j, length, length) : NaN;
+        expect(Object.is(fast[j], slow) || fast[j] === slow, `length ${length} bar ${j}`).toBe(true);
+      }
+    }
+    expect([...slidingMedians([1, 2, 3], 5)].every(Number.isNaN)).toBe(true);
   });
 
   it("priorMax needs `min` sessions in the window", () => {
