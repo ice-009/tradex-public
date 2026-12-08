@@ -1,0 +1,112 @@
+# Flow board
+
+An intraday board for the ~210 F&O stocks: every minute it ranks them by how far they have moved
+in **one direction** from the open, measured in their own average daily move, and for the strongest
+it draws a 5-minute order block, liquidity levels and an entry / stop / target ladder. It is
+modelled on the idea behind order-block.com, with three differences: every rule and threshold is
+published here, the board only calls anything a **pick** after a pre-registered study passes (until
+then it is a **watch list, no proven edge**), and every pick is logged and scored automatically.
+
+Trades are taken in **cash** (default) or **futures**. No options.
+
+Plan and rationale: the "Tradex Flow Board — plan" doc. Types: `src/core/flow/types.ts`. HTTP:
+`src/contracts/api.ts` (Flow section). Every threshold below is a field of `FLOW_DEFAULTS`;
+changing one bumps `FLOW_ENGINE_VERSION`.
+
+## Data (Market Data Hub)
+
+The hub stays the only Fyers connection. Standard-plan budget: 5 req/s, 50/min, 5,000/day, 50
+symbols per quote call, 100 socket symbols.
+
+| Hub endpoint | What Tradex gets |
+| --- | --- |
+| `GET /v1/quotes?set=fo` | The latest minute snapshot for every F&O stock: `{ asOf, stale, quotes: [{ symbol, t, o, h, l, c (last), pc (prev close), v }] }`. The hub polls stocks not on the socket once a minute in session (~3 calls/min). |
+| `POST /v1/live/lease { owner, symbols, ttlSec }` | Puts up to `capacity − pinned` symbols on the live socket for `ttlSec`; answers `{ granted, denied, capacity, expiresAt }`. Re-posting renews. Fixed pins always win. A stock newly granted gets today's 1-minute bars backfilled with one history call. |
+| `GET /v1/candles?symbol&tf=5m&from&to` | 5-minute bars: stored history (1 year backfill + nightly top-up) merged with today's live 1-minute bars. |
+| `GET /v1/candles/batch?tf=1d` etc. | Daily bars for avgMove, averages, previous-day levels (exists). |
+| F&O ban, results calendar, lot sizes, futures OI | Exists. |
+
+## Engine rules (`src/core/flow`, pure)
+
+### Strength
+
+- `avgMove` = mean of (high − low) ÷ previous close over the last 50 completed **sessions**,
+  adjusted. Fewer than 20 sessions → `thin_history`.
+- `upPct` = (high − open) ÷ open, `downPct` = (open − low) ÷ open.
+- Bull when `upPct > 2 × downPct` and last > open; bear is the mirror. Otherwise strength 0.
+- `strength` = |last − open| ÷ open ÷ avgMove.
+- Percentile and rank within each side among non-zero stocks. The board starts at 09:20.
+
+### Picks
+
+Top `boardSize` (20) per side. Checks in this order, every failure recorded as a reason:
+`before_start` (before 09:30) → `thin_history` → `event` (results today or next session, F&O ban,
+ex-date, ASM/GSM) → `news_gap` (|open − prevClose| ÷ prevClose > 2.5 × avgMove) → `no_zone` →
+`low_rr` (R:R to T1 < 1.5 after costs) → `sector_cap` (2 per sector per side) → `outside_top`
+(top 3 per side). A pick stays in `picksToday` with its time even if it drops off later.
+
+### 5-minute structure
+
+- Swing high: a bar whose high is above the 2 bars on each side (confirmed 2 bars later); swing
+  low mirrors. Structure levels = unbroken swings, the opening range (09:15–09:30), previous day
+  high/low.
+- Break: a 5-minute **close** beyond the nearest unbroken structure level. Wicks never count.
+- Displacement: the leg from the last opposite swing to the break bar contains a fair value gap
+  (bull: `low[i] > high[i−2]`) or a body ≥ 1.5 × ATR(14). Without it, no block.
+- Block: the last opposite-colour candle before the leg; if none, the leg's lowest-low (bull) /
+  highest-high (bear) candle. Zone = that candle's low–high.
+- States: fresh → tested (a later bar trades into the zone and closes back outside on the right
+  side) → broken (a 5-minute close beyond the far edge). One block per break.
+- `legVolumeRatio` = leg volume ÷ median volume of the same bars of day over 20 sessions.
+- ATR = Wilder ATR(14) on 5-minute bars, seeded with earlier sessions.
+
+### Liquidity, sweeps, ladder
+
+- Levels: equal highs/lows (2+ swing points within 0.1 × ATR, not traded through), previous day
+  high/low/close, today's open, opening range high/low, day high/low, untested swings, unfilled
+  opening gap and intraday FVG edges, the nearest unmitigated daily order block edge.
+- Sweep: a bar trades beyond a level by ≥ 0.05% and closes back inside. Reclaimed when a following
+  bar closes beyond the active block's near edge.
+- Ladder (bull; bear mirrors): Z = block top, S1 = block bottom − 0.1 × ATR, T1–T3 = next three
+  levels above Z. R:R = (T − Z − cost) ÷ (Z − S1 + cost) with cost = Z × round-trip cost
+  (cash 0.10%, futures 0.08%).
+- VWAP from session bars (typical price × volume), bands ±1 standard deviation.
+
+### Tags
+
+Daily trend (above 20/50/200-day averages), NIFTY agrees (NIFTY's own one-sided side matches),
+sector agrees (sector mean strength same sign and in the top/bottom 3), relative volume (volume
+so far ÷ median volume by the same time over 20 sessions), futures OI build-up, VWAP side and
+distance in ATR.
+
+## Server (`src/server/services/flow*.ts`)
+
+- A job runs each minute 09:15–15:35 IST on trading days (independent of any open browser):
+  fetch universe quotes, compute strength, lease the top 20 per side + all picks on the hub
+  socket (TTL 10 min, renewed each minute), fetch 5-minute bars for leased stocks, build the
+  board, persist new picks (`FlowPick` table), cache the board in memory.
+- 15:35: score every pick of the day from 5-minute bars (fill = a later bar trades 1 tick through
+  Z; then T1 first / S1 first / exit 15:15), plus a random twin, and send the recap.
+- `mode` = "picks" only if `FLOW_GATE` in `src/core/flow/gate.ts` (committed by the research-gate PR) says `pass` for the running
+  `FLOW_ENGINE_VERSION`; otherwise "watch".
+
+## Research gate
+
+Pre-registered in `docs/research/flow-gate.md` BEFORE results are computed. Pass needs all of:
++0.10R per trade net of 0.10% costs with t ≥ 2.0 (clustered by day); beats the random twin by
+≥ 0.10R; positive in both halves of the year and for longs and shorts separately; deflated
+Sharpe ≥ 0.95 over all variants tried; still positive at 0.15% costs.
+
+## Work split (one PR each, into `feat/flow-board`)
+
+| Issue | Owns |
+| --- | --- |
+| Strength, percentiles, pick checks | `src/core/flow/strength.ts`, `picks.ts`, `tags.ts`, `board.ts` (assemble `FlowBoard` from strength + setups + tags) + tests |
+| 5-minute structure | `src/core/flow/structure.ts`, `liquidity.ts`, `ladder.ts`, `vwap.ts` + tests (may extract shared pivot/ATR helpers from `src/core/indicators/smc.ts` without changing its output) |
+| Server job + record + scoring | `src/server/services/flow*.ts`, `src/server/providers/hub` additions, `prisma` `FlowPick`, `src/app/api/flow/**`, `src/core/flow/score.ts` |
+| Flow tab | `src/terminal/Flow*.tsx`, `flow.css`, tab registration |
+| Setup sheet | `src/terminal/FlowSetup*.tsx`, chart overlay in `src/chart` |
+| Alerts + recap | `src/server/services/flowAlerts.ts` on the #124 delivery |
+| Replay | `/api/flow/replay`, replay controls in the Flow tab |
+| Evidence card + re-test | `src/terminal/FlowEvidence.tsx`, `/api/flow/picks` stats |
+| Research gate | `docs/research/flow-gate.md`, `scripts/research/flow/`, `src/core/flow/gate.ts` |
