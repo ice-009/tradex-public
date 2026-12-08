@@ -7,6 +7,7 @@ import type { ValueList } from "@/core/value/types";
 import { useValueScreen } from "@/client/valueFeed";
 import { useTimeMachine } from "@/client/timeMachine";
 import { ValueCompare } from "./ValueCompare";
+import { ValueDips } from "./ValueDips";
 import { ValueDrawer } from "./ValueDrawer";
 import { ValueMap } from "./ValueMap";
 import { ValueOverview, type OverviewTarget } from "./ValueOverview";
@@ -17,12 +18,13 @@ import type { OpenStock } from "./ValueTable";
 import { Icons } from "./icons";
 import { updateScreener, useTerminal } from "./store";
 import { togglePin } from "./valueInsights";
-import { dayLabel } from "./valueModel";
+import { dayLabel, type ExploreFilters } from "./valueModel";
 
 // The Value panel (issue #105): a full-market, long-term value + quality
 // shortlist with a model portfolio and an entry plan, in the bottom dock.
 // Tabs: Overview (today's best ideas and the market's temperature), Plan,
-// Shortlists, Explore (every scored company), Map (value vs quality, and
+// Shortlists, Dips (good businesses pulled back to a support, issue #113),
+// Explore (every scored company), Map (value vs quality, and
 // sectors), Themes, Market (index valuations and factor returns) and Compare
 // (up to four pinned stocks). A stock opens a side panel with its profile,
 // statement history and the way onto the chart. The tabs follow the ARIA tabs
@@ -30,11 +32,12 @@ import { dayLabel } from "./valueModel";
 // src/client/valueFeed.ts (Time Machine-aware). The engine is src/core/value;
 // see docs/value-screen.md.
 
-type Tab = "overview" | "plan" | "lists" | "explore" | "map" | "themes" | "market" | "compare";
+type Tab = "overview" | "plan" | "lists" | "dips" | "explore" | "map" | "themes" | "market" | "compare";
 const TABS: Array<{ id: Tab; label: string; title: string }> = [
   { id: "overview", label: "Overview", title: "Today's best ideas, the market's temperature and the shortlists at a glance" },
   { id: "plan", label: "Plan", title: "A model portfolio for your capital and risk profile, with an entry plan" },
   { id: "lists", label: "Shortlists", title: "Large caps, mid & small caps, financials, quality on sale, cyclicals" },
+  { id: "dips", label: "Dips", title: "Good businesses pulled back to a support level (read the evidence first)" },
   { id: "explore", label: "Explore", title: "Every scored company: search, filter, sort" },
   { id: "map", label: "Map", title: "Value score against quality score for every company, and each sector's medians" },
   { id: "themes", label: "Themes", title: "Investment themes: how cheap each is and its best names" },
@@ -89,6 +92,10 @@ export function ValuePanel() {
   }, [setTab]);
   const exploreTheme = useCallback((theme: string) => {
     presetExplore({ theme });
+    setTab("explore");
+  }, [setTab]);
+  const exploreDip = useCallback((dip: ExploreFilters["dip"]) => {
+    presetExplore({ dip });
     setTab("explore");
   }, [setTab]);
   const showList = useCallback((list: ValueList) => {
@@ -176,6 +183,7 @@ export function ValuePanel() {
               {tab === "overview" && <ValueOverview screen={screen} rows={rows} onOpen={open} onGo={(target: OverviewTarget) => setTab(target)} onShowList={showList} pastDay={pastDay} />}
               {tab === "plan" && <ValuePlan screen={screen} rows={rows} onOpen={open} selected={symbol} />}
               {tab === "lists" && <ValueShortlists screen={screen} onOpen={open} selected={symbol} />}
+              {tab === "dips" && <ValueDips screen={screen} onOpen={open} selected={symbol} pinned={pinned} onPin={pin} pastDay={pastDay} onExplore={exploreDip} />}
               {tab === "explore" && <ValueExplore screen={screen} onOpen={open} selected={symbol} />}
               {tab === "map" && <ValueMap screen={screen} onOpen={open} selected={symbol} onExploreSector={exploreSector} />}
               {tab === "themes" && <ValueThemes screen={screen} rows={rows} onOpen={open} onExploreTheme={exploreTheme} />}

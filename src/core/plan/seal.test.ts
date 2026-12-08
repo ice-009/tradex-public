@@ -215,4 +215,16 @@ describe("live plan vs the sealed one", () => {
     expect(drift.dropped.find((item) => item.symbol === "BIG")?.why).toBe("now in the F&O ban");
     expect(drift.stateChanged).toBe(true);
   });
+
+  it("seals a demoted setup's ideas as held back, and says why they left the live plan", () => {
+    const demoted = { "pos-turtle-adx": "Demoted on 1 Dec: …" };
+    const sealed = sealablePlan(sealInput({ demoted }));
+    expect(sealed.eligible).not.toContain("pos-turtle-adx");
+    expect(sealed.demoted).toEqual([{ screenId: "pos-turtle-adx", reason: demoted["pos-turtle-adx"] }]);
+    expect(sealed.heldBack?.map((idea) => idea.symbol)).toEqual(["AAA", "CCC"]);
+    expect(sealed.ideas.some((idea) => idea.screenId === "pos-turtle-adx")).toBe(false);
+    const before = sealablePlan(sealInput());
+    const live = { ...rankCandidates({ results: RESULTS, evidence: EVIDENCE, state: "up", banned: new Set(), open: [], lots: LOTS, demoted }), state: "up" as const };
+    expect(compareToSeal(before, live).dropped.find((item) => item.symbol === "CCC")?.why).toBe("its setup was demoted by its live record");
+  });
 });

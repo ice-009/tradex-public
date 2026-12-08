@@ -69,7 +69,7 @@ export interface WatchList {
 
 export type SidePanel = "watchlist" | "movers" | "sectors" | "results" | "alerts" | "options";
 
-/** A price alert: fires once when the price crosses `price` in `direction`. */
+/** A price alert as the browser kept it before alerts moved to the server (issue #35); read once to move them. */
 export interface PriceAlert {
   id: string;
   symbol: string;
@@ -114,6 +114,7 @@ export interface TerminalState {
   sidePanel: SidePanel;
   /** Multi-chart layouts: changing the symbol in one chart changes it in all (each keeps its interval). */
   linkSymbols: boolean;
+  /** Browser-only alerts from before issue #35, until they are moved to the server (then empty). */
   alerts: PriceAlert[];
   /** The full F&O list has been created and made the default once (never forced again). */
   fnoSeeded: boolean;
@@ -346,56 +347,14 @@ export function adaptToEndOfDay(): number {
   return changed;
 }
 
-// ------------------------------------------------------------------ price alerts
+// ------------------------------------------------------------------ price alerts (moved to the server)
 
-const MAX_ALERTS = 200;
-
-/** Add an alert; the direction comes from where the price is now. Duplicates (same symbol, price, label) are ignored. */
-export function addAlert(symbol: string, price: number, currentPrice: number, label: string): PriceAlert | null {
-  if (!(price > 0) || !(currentPrice > 0)) return null;
-  const alert: PriceAlert = {
-    id: `alert-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-    symbol,
-    price,
-    direction: price >= currentPrice ? "above" : "below",
-    label: label.trim().slice(0, 60) || `${symbol} ${price >= currentPrice ? "above" : "below"} ${price}`,
-    createdAt: Date.now(),
-    triggeredAt: null,
-  };
-  let added: PriceAlert | null = alert;
-  setState((current) => {
-    if (current.alerts.some((existing) => existing.symbol === symbol && existing.price === price && existing.label === alert.label && !existing.triggeredAt)) {
-      added = null;
-      return current;
-    }
-    return { ...current, alerts: [alert, ...current.alerts].slice(0, MAX_ALERTS) };
-  });
-  return added;
-}
-
-export function removeAlert(id: string) {
-  setState((current) => ({ ...current, alerts: current.alerts.filter((alert) => alert.id !== id) }));
-}
-
-export function triggerAlert(id: string, price: number) {
-  setState((current) => ({
-    ...current,
-    alerts: current.alerts.map((alert) => (alert.id === id && !alert.triggeredAt ? { ...alert, triggeredAt: Date.now(), triggeredPrice: price } : alert)),
-  }));
-}
-
-/** Re-arm a fired alert; the direction is re-read from the current price. */
-export function rearmAlert(id: string, currentPrice: number) {
-  setState((current) => ({
-    ...current,
-    alerts: current.alerts.map((alert) =>
-      alert.id === id ? { ...alert, triggeredAt: null, triggeredPrice: undefined, direction: alert.price >= currentPrice ? "above" : "below" } : alert,
-    ),
-  }));
-}
-
-export function clearTriggeredAlerts() {
-  setState((current) => ({ ...current, alerts: current.alerts.filter((alert) => !alert.triggeredAt) }));
+/**
+ * Alerts made before they moved to the server (issue #35) were kept here. The
+ * alert watcher sends the armed ones to the server once and then clears them.
+ */
+export function clearLegacyAlerts() {
+  setState((current) => (current.alerts.length ? { ...current, alerts: [] } : current));
 }
 
 export function toggleLinkSymbols() {

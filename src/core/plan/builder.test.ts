@@ -220,4 +220,19 @@ describe("daily plan", () => {
     expect(exitRuleFor({ id: "res-drift" }, { target: 110 })).toBe("stop-target");
     expect(exitText("trail-low:10", { stop: 95, target: null }, 25)).toMatch(/close below the 10-day low.*25 sessions/);
   });
+
+  it("holds back a setup its live record demoted, with the ideas it would have had", () => {
+    const results = { "pos-turtle-adx": [row("CCC", 100, 95), row("AAA", 100, 95)], "res-drift": [row("AAA", 100, 95), row("BBB", 100, 96)] };
+    const plan = buildPlan(input({ results, demoted: { "pos-turtle-adx": "Demoted: live −0.6R against +0.33R expected" } }));
+    expect(plan.eligible).not.toContain("pos-turtle-adx");
+    expect(plan.demoted).toEqual([{ screenId: "pos-turtle-adx", reason: "Demoted: live −0.6R against +0.33R expected" }]);
+    // AAA goes to its next setup in the plan; the held-back list is what the demoted setup would have had.
+    expect(plan.ideas.map((idea) => [idea.symbol, idea.screenId])).toEqual([
+      ["AAA", "res-drift"],
+      ["BBB", "res-drift"],
+    ]);
+    expect(plan.heldBack.map((idea) => idea.symbol)).toEqual(["AAA", "CCC"]);
+    // A demotion of a setup the evidence doesn't pass changes nothing.
+    expect(buildPlan(input({ results, demoted: { "swing-nr7": "x" } })).demoted).toEqual([]);
+  });
 });

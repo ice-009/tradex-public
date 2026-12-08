@@ -3,10 +3,11 @@
 import { useEffect, useRef } from "react";
 import type { ValueRow, ValueScreen } from "@/core/value/types";
 import { Sparkline } from "./ValueCharts";
+import { DipSection } from "./ValueDips";
 import { ValueHistory } from "./ValueHistory";
 import { ScoreCell } from "./ValueTable";
 import { Icons } from "./icons";
-import { openIdea } from "./ideaActions";
+import { openOnChart, useChartSupports } from "./chartSupports";
 import { addToWatchlist, useTerminal } from "./store";
 import { MAX_PINNED } from "./ValueCompare";
 import { FLAGS, LISTS, STRATEGIES, crore, dayLabel, isExcluding, num, pct, price } from "./valueModel";
@@ -14,7 +15,8 @@ import { FLAGS, LISTS, STRATEGIES, crore, dayLabel, isExcluding, num, pct, price
 // A stock's side panel in the Value panel (issue #105): why the screen likes
 // it and what to check, its year, its score broken down, the latest signals
 // and the numbers behind them, five years of statements (ValueHistory), its
-// peers, why each strategy picked it and what each red flag means, which
+// peers, its dip and support levels when it has pulled back (issue #113),
+// why each strategy picked it and what each red flag means, which
 // model portfolios hold it, and the way into the rest of the terminal (the
 // chart, the watchlist, Compare) and out (Screener, NSE). Escape closes it;
 // the panel returns focus to the row that opened it. Opened by arrow keys in
@@ -43,6 +45,10 @@ export function ValueDrawer({
   const inWatchlist = useTerminal((state) => state.watchlist.includes(row.symbol));
   const onChart = useTerminal((state) => state.cells[state.activeCell]?.symbol === row.symbol);
   const isPinned = pinned.includes(row.symbol);
+  // On the chart already, but opened some other way: the button can still draw its supports.
+  const hasSupports = Boolean(row.dip?.supports.length);
+  const supportsShown = useChartSupports()?.symbol === row.symbol;
+  const chartDone = onChart && (!hasSupports || supportsShown);
 
   useEffect(() => {
     if (autoFocus) closeRef.current?.focus({ preventScroll: true });
@@ -125,8 +131,8 @@ export function ValueDrawer({
       </div>
 
       <div className="tx-val-actions">
-        <button type="button" className="tx-btn tx-btn-primary" onClick={() => openIdea(row.symbol)} disabled={onChart} title="Show this stock's daily chart in the active chart">
-          <Icons.candles size={15} /> {onChart ? "On the chart" : "Open on chart"}
+        <button type="button" className="tx-btn tx-btn-primary" onClick={() => openOnChart(row)} disabled={chartDone} title={hasSupports ? "Show this stock's daily chart in the active chart, with its support levels" : "Show this stock's daily chart in the active chart"}>
+          <Icons.candles size={15} /> {chartDone ? "On the chart" : onChart ? "Draw supports" : "Open on chart"}
         </button>
         <button type="button" className="tx-btn" onClick={() => addToWatchlist(row.symbol)} disabled={inWatchlist} title="Add to the open watchlist">
           <Icons.star size={15} /> {inWatchlist ? "In watchlist" : "Add to watchlist"}
@@ -175,6 +181,8 @@ export function ValueDrawer({
           )}
         </section>
       )}
+
+      <DipSection row={row} />
 
       <section>
         <h4>Last 12 months</h4>
