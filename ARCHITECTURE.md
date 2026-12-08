@@ -53,7 +53,7 @@ layers below it. ESLint enforces this (`no-restricted-imports` in
 
 - **Time:** use `src/core/market/session.ts` for IST days, market hours and day keys (UTC midnight of the IST date). Don't write a new `+ 5.5h` helper.
 - **Futures:** contract names, expiry and lot maths live in `src/core/market/futures.ts`. Prices are rounded with `src/core/market/ticks.ts`.
-- **Auth:** every route goes through `authed()` in `src/server/http.ts`.
+- **Auth:** every route goes through `authed()` in `src/server/http.ts`. Services throw `RequestError` (`src/server/requestError.ts`, kept apart so the Lab CLI can bundle services without next-auth) for a bad parameter.
 - **Colours and themes:** the terminal has a dark and a light theme, plus "System" (follow the OS, the default), picked in the top bar (`ThemeMenu`) and saved in `uiPrefs`. `<html data-theme="dark|light">` carries the resolved theme: an inline script in the root layout (`THEME_BOOT_SCRIPT`, `src/terminal/themeBoot.ts`) sets it before first paint, and `ThemeController` keeps it in step with the pref and the OS. `src/app/globals.css` defines the dark tokens on `:root` and overrides the colour tokens under `:root[data-theme="light"]`; panels use tokens only (no hex in components; mix with `color-mix(in srgb, var(--token) N%, transparent)` for tints). The canvas can't use CSS variables, so `src/chart/theme.ts` holds a `ChartTheme` per theme that mirrors the tokens; `ChartCell` passes the active one to `engine.setTheme()`, which repaints. Colours that identify a series (indicator lines, drawing colours, SMC and pattern annotations) are picked for the dark canvas and stored as is; `seriesColor()` paints a darker step of any that would fall under 3:1 on the light canvas. Tests: `src/app/themeTokens.test.ts` (every dark colour token is defined for light, contrast), `src/chart/theme.test.ts` (chart themes mirror the tokens, series contrast), `e2e/theme.spec.ts`.
 - **Tests:** engine tests sit next to the code as `*.test.ts` (vitest). They need no network or server. End-to-end tests (`e2e/`, Playwright) run the production build against a stub Market Data Hub with fixed data, including screenshots of the chart canvas; see [CONTRIBUTING.md](CONTRIBUTING.md#end-to-end-tests).
 
@@ -420,6 +420,23 @@ A full-market, long-term shortlist — NSE companies cheap against their profits
 - **Time Machine**: `?asOf=` → statements with `availableFrom` ≤ the day, bars through its close, the liquidity list of that session. Prices stay adjusted to today and market caps use today's share count (equivalent for splits and bonuses, not for issues since).
 - **Checks**: `golden.test.ts` runs the engine on 10 real companies (`src/test/fixtures/valueGolden.json`: seed statements in the hub's shape, closes from the hub's bhavcopies) and matches the research run's metrics and price factors to 0.1%. On the full market (offline) the composite's rank correlation with the run's is 0.99 and its core list is identical; the differences are where the port fixes the run (see the PR for #105).
 
+## Jump check (`src/core/screener/jumpCheck.ts`, issue #121)
+
+What kind of move a stock's latest completed session was. `classifyJump` labels it, first match wins: **breakout** (up 4–10%, within 5% of the 52-week closing high, above the 200-session average, volume ≥ 3× the median of the 20 sessions before, close location ≥ 0.8), **results jump** (up ≥ 4% with a results board meeting 0–3 days before, volume ≥ 3×), **bounce** (up ≥ 4% below the 200-day, volume < 1.5×), **low-volume pop** (up ≥ 4%, volume < 1.5×), **faded** (up ≥ 4%, close location < 0.5), **big drop** (down ≥ 4%) or none. Each check carries its numbers, a one-line reason and the line from the 2010–26 cash-market study (dips.md on PR #116); `jumpTooltip` adds the Lab's result for breakouts and bounces. Liquidity (60-session median traded value ≥ ₹5 cr, price ≥ ₹20) is the study's universe: outside it the label stands with a caveat, and `breakoutRule` / `bounceRule` (the study's portfolio rules exactly) require it.
+
+```
+ features.ts (volMedian20, valueMedian60Cr, closeHigh252Prev; featureCursor.ts the same, bit for bit)
+     │  jumpInputsFrom(f)                         jumpInputsAt(bars, i)  ◀─ Lab signals (jumpSignals.ts)
+     ▼
+ run.ts jumpChecks(eod features, results days) ─▶ ScreenerResponse.jumps (symbol → check, labelled only)
+     ▼
+ screenerFeed useJump(symbol) ─▶ JumpChip: screener rows, watchlist rows, chart legend
+```
+
+- **Server side, end of day.** The screener service computes the checks on each covered stock's stored (completed) sessions, like the study: a forming bar's volume is only part of the day's. Results days come from `asOf().results.reported` (the Time Machine: as of that day). Stocks outside the screener's universe get no chip.
+- **The chip** (`src/terminal/JumpChip.tsx`, `.tx-jump` in globals.css): positive tone (`--pos`) for breakout and results jump, cautious (`--warn`) for bounce, faded and big drop, neutral (dashed border) for low-volume pop; the tooltip has the session, the numbers, the evidence. Information only: it is not part of the setup score.
+- **The "Breakout on volume" screen** (`pos-breakout-volume`, 15–30 days group, basis `eod`) is `breakoutRule` as named rules; `jumpCheck.test.ts` checks that the screen matches exactly when the rule does. It gets a receipt (#29) and evidence like every screen.
+
 ## Signal Lab (`src/core/lab`)
 
 The **Lab** tab in the bottom dock (and `npm run lab`) is a test bench for any signal: one number per stock per day. Every idea has to show an edge on Tradex's own data, net of costs and after counting how many variants were tried, before it reaches the score.
@@ -476,6 +493,8 @@ npm run lab -- --signal overnight-return --forward close-open --horizons 1 --fro
 ```
 
 Results so far: [lottery-max-volatility.md](docs/research/lottery-max-volatility.md) (#26) and [overnight-intraday.md](docs/research/overnight-intraday.md) (#28).
+
+**Jump signals** (`src/core/lab/jumpSignals.ts`, issue #121) are the jump check's two rules as binary signals: `jump-breakout` (a liquid stock up 4–10% within 5% of its 52-week closing high, above its 200-day average, on ≥ 3× its 20-session median volume, closing in the top 20% of its range) and `jump-bounce` (up 4–10% below the 200-day on < 1.5× volume; run reversed). On the F&O list, 2010–26, both kept the cash-market study's sign net of futures costs but failed the deflated-Sharpe guard: [jump-check.md](docs/research/jump-check.md).
 
 ## The Value panel (`src/terminal/Value*.tsx`, issue #105)
 
