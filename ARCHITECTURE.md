@@ -77,6 +77,7 @@ Tradex fetches no market data itself. Everything — candles, quotes, live price
    /v1/fo/members?from&to ────────────────────▶ providers/foData.ts ─▶ point-in-time F&O list for backtests and evidence
    /v1/fo/contracts ──────────────────────────▶ providers/futures.ts ─▶ order ticket, Day High/Low futures segment
    /v1/options/summary, /v1/options/day ──────▶ providers/options.ts ─▶ /api/options(/day): Options panel; the screener's IV chip
+   /v1/options/summary + /v1/calendar + /v1/results-calendar?symbol ─▶ services/optionCone.ts ─▶ /api/options/cone: the chart's expected-move cones
    /v1/lots, /v1/fo/ban, /v1/results-calendar ▶ providers/reference.ts ─┐
    /v1/lots/history, /v1/fo/ban/history,                                ├▶ providers/asOf.ts ─▶ screener, plan, backtests
    /v1/adjustments/batch, /v1/symbols/changes ▶ providers/referenceHistory.ts ┘   (the only door to reference data for them)
@@ -147,6 +148,24 @@ The hub reads every option row of NSE's F&O bhavcopy (back to 4 Jun 2001) and st
 - Cached in memory: 30 minutes for a range ending today, 6 hours for one ending on a past day; a failure for a minute. The hub's answers: `404` from a hub before #30 → "update the hub"; `503 not_ready` (nothing stored yet; not retried) → "run `hub data nse-history --only options`"; `404` from `/v1/options/day` with "No option summaries stored on or before…" → nothing that early.
 - Prices in a summary (spot, forward, strikes, straddle, levels) are as traded that day; a later split or bonus isn't applied, and the panel says so.
 
+### Expected-move cones and the results move (`src/core/options/expectedMove.ts`, `resultsMove.ts`, `services/optionCone.ts`, issue #37)
+
+The chart toolbar's **Expected move** toggle (first button; `uiPrefs.showCones`, off by default) draws, from the chart's last bar, a cone to each expiry the newest option summary lists (the hub's near and next; for indices the weeklies): ±1σ = S · IV · √(T/365) (solid edges, darker fill) and ±2σ (dashed, lighter), with a label per expiry (date, ±%, ₹ at the last close, 2σ) and a legend row. T is in **calendar days, ACT/365, close to close**, as the hub's Black-76 IVs: a weekend or holiday adds its variance although it has no bar, so a cone steps wider across one. The IV is the expiry's ATM IV, else the one its ATM straddle implies (σ = straddle / (F·√(2/π)·√(T/365))). Bands are linear in S.
+
+```
+ GET /api/options/cone?symbol[&asOf] ── services/optionCone.ts
+   /v1/options/summary (3 weeks up to the day) → expiryVols(newest day)            core/options/expectedMove.ts
+   /v1/calendar (option day → last expiry)     → sessions (weekdays when it can't)  providers/referenceHistory.calendarBetween
+   /v1/results-calendar?symbol (3 y → last expiry) + daily closes (LongBars)
+                                               → resultsMoveView                    core/options/resultsMove.ts
+ browser: optionsFeed.useOptionCone → terminal/coneOverlay.ts coneChart(answer, last bar)
+          → coneGeometry (bar offsets) → ChartEngine.setExpectedMove → drawExpectedMoveFills / drawExpectedMove
+```
+
+- **Time axis.** `coneGeometry` turns sessions into bar offsets after the last bar: one per trading day on a daily chart; intraday, the last bar's session's remaining bars and ⌈375 / minutes⌉ bars per later session (the hub's candles start at 09:15). An expiry on a non-trading day ends on the session before it. The engine draws at `indexToX(anchor + offset)`, never extrapolating time linearly, and anchors to the last bar's close at paint time (`onLastBar` rebuilds the cones when a new bar begins). Long intraday cones are thinned to 400 points. Only daily and intraday charts; weekly and monthly ones get the toggle disabled with the reason, as do symbols without options, a hub that can't answer, and an option day after the last bar or more than a week before it.
+- **Legible, never over the candles.** Fills sit behind the series and only from the previous expiry on (so cones don't stack); labels go right of the last bar, find the nearest free spot (the legend, toolbar and results card are reserved), and are skipped rather than overlap; an expiry off the right edge gets an "→" label on its 1σ edge. When the view hasn't been scrolled, the right margin grows to show the expiries that fit in 40% of the plot. The 1σ edges count in the price autoscale, the 2σ ones may run off the pane. Colours: the chart theme's `cone` (light and dark).
+- **Results move** (`resultsMove.ts`; a card under the chart toolbar while the cones are on). For a stock with results after the option day and before the last expiry (and not before the chart's last bar): the move options price — results add a jump variance e² to every expiry that settles after them, so with results between the near and next expiry e² = (σ_next² − σ_near²)·T_next, and with both spanning them the two equations are solved for the ordinary rate and e² — falling back, when the term structure prices no jump, to the spanning expiry's straddle (its whole move, an upper bound, said). Next to it, the last 8 results' close-before → close-after moves (last session before the board-meeting day → first after it, so in-session and after-close announcements both count; dates under three weeks apart are one moved meeting, kept on the later date; split-adjusted closes) as bars against the implied ±1σ band, and a sentence: "Options imply ±6.2% for results on 12 Jan; the last 8 results moved 2.1–9.8% (median 4.5%)."
+
 ### Point in time: `asOf` (`providers/asOf.ts`, `src/core/reference/pointInTime.ts`)
 
 The screener, the plan and the backtester read reference data only through one API, so every number can be asked "as it was known on day D":
@@ -187,6 +206,7 @@ The whole terminal as it was at a past day's close, with nothing from after it. 
 | Screener, track record | `runScreener(…, past)`: bars up to D (the store when it covers the 640-day look-back, else read from the hub for that day, `pastBars`), that day's F&O list, ban list and sector indices (`asOf(D)`); no live bar, OI tag, first-seen times or BTST record | index lists and industries are today's snapshots and the notes say so (survivorship); the track record counts only signals whose holding period ended by D |
 | Plan evidence (`/api/plan/evidence`) | the same five years the live plan uses, ending D, on bars up to D adjusted as of D; F&O list and lots of each session, with D's own as the stand-in (never today's); kept in memory per day | a signal needs its whole holding period inside the bars (`replaySignals`), so only trades closed by D count (`evidenceAsOf.test.ts`); market state from NIFTY up to D; no live record |
 | Options (`/api/options`, `/api/options/day`), the screener's IV chip | the hub is asked for summaries up to D (`to`, `date` = D); its iv30 percentile ranks against the year up to each day only | `throughDay` cuts whatever comes back at D, and a cross-section dated after D is refused (`services/options.test.ts`: two hubs differing after D, one ignoring `to`, give the same answer); the hub's newest stored day isn't said |
+| Expected-move cones (`/api/options/cone`) | that day's option summary (asked and cut at D), the bars up to D; past results moves from results dates and bars up to D; no upcoming results | the trading calendar after D is today's (NSE lists holidays a year ahead; an unscheduled closure would show); `services/optionCone.test.ts`: two hubs differing after D, one leaking later days, results and bars, give the same answer |
 | Lots (`/api/lots`), results (`/api/results`) | lots as traded on D (NSE's files have them from 8 Jul 2024; before, ≈ ₹5 lakh at D's close stands in, said); results dated D−7…D | upcoming dates aren't stored with when they were announced, so none are shown |
 | Live-only | Day High/Low, Compare, Backtest and Lab panels, price alerts, the order ticket, the BTST alerts, the journal, the trade coach and Lab receipts are off or labelled; "I took it" becomes "Paper take" (below) | — |
 
