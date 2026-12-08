@@ -125,7 +125,7 @@ const SORT_COLUMNS: Array<{ key: WatchlistSortKey; label: string }> = [
   { key: "ch", label: "Chg" },
   { key: "chp", label: "Chg%" },
 ];
-const PANEL_TITLE = { movers: "Market movers", sectors: "Sectors", results: "Results calendar", alerts: "Price alerts", options: "Options" } as const;
+const PANEL_TITLE = { movers: "Market movers", sectors: "Sectors", results: "Results calendar", alerts: "Alerts", options: "Options" } as const;
 const MIN_SIDEBAR = 260;
 const MAX_SIDEBAR = 620;
 const ROW_HEIGHT_FALLBACK = 32;

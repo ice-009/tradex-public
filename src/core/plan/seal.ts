@@ -25,8 +25,8 @@ import type { EntryKind, ExitRule } from "./instructions";
 // (`checkAnchors`) closes.
 
 export const LEDGER_SCHEMA = 1;
-/** Bump when what is sealed changes. */
-export const SEAL_ENGINE = "seal/1";
+/** Bump when what is sealed changes. seal/2 (#34): the setups demoted by their live record, and their held-back ideas. */
+export const SEAL_ENGINE = "seal/2";
 /** `prevHash` of the first entry. */
 export const GENESIS_HASH = "0".repeat(64);
 
@@ -71,6 +71,13 @@ export interface SealedPlan {
   /** Matches whose plan no longer held at the price the screens saw. */
   invalid: Array<{ symbol: string; screenId: string; status: string; entry: number; stop: number; close: number }>;
   skipped: { banned: string[]; noLot: string[] };
+  /**
+   * Setups the evidence passes but the live record had demoted (#34; src/core/plan/drift.ts),
+   * with why, and the ideas the plan would have picked for them: not in the plan, graded all
+   * the same so a setup can earn its way back. Absent in seal/1 records.
+   */
+  demoted?: Array<{ screenId: string; reason: string }>;
+  heldBack?: SealedIdea[];
   /** What the default sizing would take with no trades open: a fixed book for grading, not anyone's plan. */
   reference: { settings: PlanSettings; take: Array<{ symbol: string; lots: number; qty: number; risk: number; notional: number }>; tooBig: string[] };
 }
@@ -116,6 +123,8 @@ export function sealablePlan(input: SealInput): SealedPlan {
     ideas: ranked.candidates.map((idea, i) => sealedIdea(idea, i + 1)),
     invalid: ranked.invalid.map((idea) => ({ symbol: idea.symbol, screenId: idea.screenId, status: idea.status.kind, entry: idea.entry.price, stop: idea.stop, close: idea.row.close })),
     skipped: { banned: ranked.skipped.banned, noLot: ranked.skipped.noLot },
+    demoted: ranked.demoted,
+    heldBack: ranked.heldBack.map((idea, i) => sealedIdea(idea, i + 1)),
     reference: {
       settings: DEFAULT_PLAN_SETTINGS,
       take: book.ideas.map((idea) => ({ symbol: idea.symbol, lots: idea.size.lots, qty: idea.size.qty, risk: idea.size.risk, notional: idea.size.notional })),
@@ -287,12 +296,13 @@ export function compareToSeal(sealed: SealedPlan, live: RankedCandidates & { sta
   const then = new Map(sealed.ideas.map((idea) => [idea.symbol, idea]));
   const invalid = new Map(live.invalid.map((idea) => [idea.symbol, idea]));
   const banned = new Set(live.skipped.banned);
+  const heldBack = new Set(live.heldBack.map((idea) => idea.symbol));
   const added = live.candidates.filter((idea) => !then.has(idea.symbol)).map((idea) => ({ symbol: idea.symbol, screenId: idea.screenId }));
   const dropped = sealed.ideas
     .filter((idea) => !now.has(idea.symbol))
     .map((idea) => {
       const stale = invalid.get(idea.symbol);
-      const why = stale && stale.status.kind !== "ok" ? stale.status.label : banned.has(idea.symbol) ? "now in the F&O ban" : "no longer matches";
+      const why = stale && stale.status.kind !== "ok" ? stale.status.label : banned.has(idea.symbol) ? "now in the F&O ban" : heldBack.has(idea.symbol) ? "its setup was demoted by its live record" : "no longer matches";
       return { symbol: idea.symbol, screenId: idea.screenId, why };
     });
   const changed: SealDrift["changed"] = [];

@@ -40,11 +40,18 @@ const env = {
   DATA_SOURCES: "",
   // The sealing job (#33) would seal the stub's plan at whatever time CI runs: off, so runs don't depend on the clock.
   PLAN_LEDGER: "off",
+  // Server alerts (#35): check every second, whatever the clock says (the stub's quotes are
+  // stored prices, never live, unless a test sets one), so e2e/alerts.spec.ts can fire one.
+  ALERTS_TICK_MS: "1000",
+  ALERTS_ANY_TIME: "1",
   NEXT_TELEMETRY_DISABLED: "1",
 };
 
 const push = spawnSync(bin("prisma"), ["db", "push"], { cwd: ROOT, env, stdio: "inherit" });
 if (push.status !== 0) process.exit(push.status ?? 1);
+// A few weeks of sealed plans on the stub's bars, for the graded plan (#34) to grade (the job itself is off).
+const seed = spawnSync(process.execPath, [path.join(ROOT, "e2e", "seed-ledger.mjs")], { cwd: ROOT, env, stdio: "inherit" });
+if (seed.status !== 0) process.exit(seed.status ?? 1);
 
 const server = spawn(bin("next"), ["start", ROOT, "--port", PORT, "--hostname", "127.0.0.1"], { cwd: RUN, env, stdio: "inherit" });
 for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => server.kill(signal));

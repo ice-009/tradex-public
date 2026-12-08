@@ -113,11 +113,30 @@ test("open the plan", async ({ page }) => {
   await expect(plan.locator(".tx-plan-ideas li").first()).toBeVisible({ timeout: 60_000 });
   await expect(plan).not.toContainText("couldn't be computed");
   await expect(page.getByText("Show the evidence")).toBeVisible();
-  // The sealed plan (#33): its section reads the ledger (the job is off in these runs) and says so.
+  // The sealed plan (#33): its section reads the ledger (the job is off in these runs and says so; serve-app seeds
+  // nine seals on the stub's bars, e2e/seed-ledger.ts), and the chain verifies.
   const sealed = page.locator(".tx-ledger");
   await expect(sealed).toContainText("SEALED PLAN");
   await expect(sealed).toContainText("Sealing is switched off");
-  await expect(sealed.getByRole("button", { name: "Verify the chain" })).toBeDisabled();
+  await sealed.getByRole("button", { name: "Verify the chain" }).click();
+  await expect(sealed.locator(".tx-ledger-verify")).toContainText("All 9 seals verify end to end");
+  // The graded plan (#34): every seeded idea settled on the stub's bars, and each setup judged — too few to say yet.
+  const graded = page.locator(".tx-grades");
+  await expect(graded).toContainText("GRADED");
+  await expect(graded).toContainText(/\d+ of 16 sealed ideas closed since/, { timeout: 60_000 });
+  await expect(graded).toContainText("too few trades to say anything about the plan yet");
+  await expect(graded).toContainText(/Default book: \d+ trades? closed/);
+  await expect(graded).toContainText(/Slippage vs plan: close seals [+−]\d\.\d\dR/);
+  await expect(graded.locator(".tx-grades-setups tr", { hasText: "Pullback to 25 EMA in uptrend" })).toContainText(/Too few|No backtest to compare/);
+  await graded.getByRole("button", { name: /Show the graded ideas/ }).click();
+  await expect(graded.locator(".tx-grades-ideas tbody tr").first()).toBeVisible();
+  await expect(graded.locator(".tx-grades-ideas")).toContainText(/target|stop|time exit/);
+  // The same through the API: the default book and no demotions on so few trades.
+  const grades = await (await page.request.get("/api/plan/grades")).json();
+  expect(grades.status).toBe("ready");
+  expect(grades.seals).toBe(9);
+  expect(grades.summary.ideas).toBe(16);
+  expect(grades.demoted).toEqual({});
   // Every idea carries its receipt (#29): the tested period and expectancy, and a link to its screen's report card.
   const receipt = plan.locator(".tx-plan-ideas li").first().locator(".tx-receipt");
   await expect(receipt).toContainText(/R\/trade/);

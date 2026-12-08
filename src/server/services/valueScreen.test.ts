@@ -158,3 +158,17 @@ describe("value screen service", () => {
     expect(answer).toEqual({ status: "unavailable", reason: expect.stringMatching(/update the hub.*hub data fundamentals import/) });
   });
 });
+
+describe("adjusted bars for the value screen", () => {
+  it("scales prices by later split factors and volume by their inverse, keeping delivery % (the Dip finder reads highs, lows and volume)", async () => {
+    const { adjustedCloses } = await load();
+    const bars = [
+      { t: 1, o: 200, h: 210, l: 190, c: 200, v: 1_000, dp: 40 },
+      { t: 3, o: 100, h: 105, l: 95, c: 102, v: 2_000 },
+    ];
+    expect(adjustedCloses(bars, [{ day: 2, factor: 0.5 }])).toEqual([
+      { t: 1, c: 100, h: 105, l: 95, v: 2_000, dp: 40 },
+      { t: 3, c: 102, h: 105, l: 95, v: 2_000 },
+    ]);
+  });
+});

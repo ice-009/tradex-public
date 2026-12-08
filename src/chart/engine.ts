@@ -1,4 +1,4 @@
-import type { Anchor, ChartType, Drawing, ExpectedMoveOverlay, LegendState, PaneLayout, ScaleMode, Tool, TradePlanOverlay } from "@/chart/types";
+import type { Anchor, ChartType, Drawing, ExpectedMoveOverlay, LegendState, PaneLayout, ScaleMode, SupportLineOverlay, Tool, TradePlanOverlay } from "@/chart/types";
 import type { Bar, IndicatorConfig } from "@/core/types";
 import { DARK_THEME, seriesColor, type ChartTheme } from "./theme";
 import { INDICATORS, outputOffset, resolveParams, type IndicatorDef, type OutputDef, type Series } from "@/core/indicators/indicators";
@@ -18,6 +18,7 @@ import {
   type DrawingHit,
 } from "./drawings";
 import { renderAnnotationBoxes, renderAnnotationMarks, type AnnotationCoords } from "./annotations";
+import { layoutSupportLines } from "./supportLines";
 import type { Annotations } from "@/core/indicators/smc";
 import { formatCompact, formatCrosshairTime, formatPrice, formatTickLabel, formatValue, istClock } from "@/core/format";
 
@@ -156,6 +157,8 @@ export class ChartEngine {
   /** The right offset the cones last set (so a later anchor may move it again while the user hasn't scrolled). */
   private coneRightOffset: number | null = null;
   private lastBarTime: number | null = null;
+  /** Support levels from the Value panel's Dip finder (issue #113): labelled horizontal lines, the nearest bolder. */
+  private supportLines: SupportLineOverlay[] = [];
   /** Armed price alerts for this symbol: dashed lines with a bell label. */
   private alertLines: Array<{ price: number; label: string }> = [];
   /** Split/bonus ex-dates: small tags under the bar where prices before were adjusted. */
@@ -350,6 +353,19 @@ export class ChartEngine {
     if (same) return;
     this.alertLines = lines;
     this.invalidate();
+  }
+
+  /** Show (or clear, with []) a stock's support levels: one labelled line each across the price pane. */
+  setSupportLines(lines: SupportLineOverlay[]) {
+    const same = lines.length === this.supportLines.length && lines.every((line, i) => line.price === this.supportLines[i].price && line.label === this.supportLines[i].label && line.nearest === this.supportLines[i].nearest);
+    if (same) return;
+    this.supportLines = lines;
+    this.invalidate();
+  }
+
+  /** The support levels shown (not to be modified). */
+  getSupportLines(): readonly SupportLineOverlay[] {
+    return this.supportLines;
   }
 
   /** Splits, bonuses and the like to mark (ex-date bar times); [] for none. */
@@ -874,6 +890,12 @@ export class ChartEngine {
           }
         }
       }
+      // Keep the nearest support on screen when it is close to the prices in view (a dip sits just above it).
+      const nearest = this.supportLines.find((line) => line.nearest);
+      if (nearest && Number.isFinite(min) && nearest.price >= min * 0.7 && nearest.price <= max * 1.3) {
+        if (nearest.price < min) min = nearest.price;
+        if (nearest.price > max) max = nearest.price;
+      }
       for (const config of this.indicatorConfigs) {
         const def = INDICATORS[config.type];
         if (config.hidden || def.pane !== "overlay") continue;
@@ -1100,11 +1122,52 @@ export class ChartEngine {
     // The plan's labels claim space first; pattern / S/R labels then skip anything they'd overlap.
     this.drawTradePlan(pane, annotationCoords.placed);
     this.drawExpectedMove(pane, annotationCoords.placed);
+    this.drawSupportLines(pane, annotationCoords.placed);
     this.drawAlertLines(pane, annotationCoords.placed);
     this.drawCorporateActions(pane, from, to);
     for (const ann of visibleAnnotations) renderAnnotationMarks(this.ctx, ann, annotationCoords);
     this.drawLastPriceLine(pane);
     this.drawDrawings();
+  }
+
+  /** Support levels (Dip finder): full-width lines, the nearest solid and bolder, labels on pills at the right edge. */
+  private drawSupportLines(pane: Pane, placedRects: Array<[number, number, number, number]>) {
+    if (!this.supportLines.length || !this.bars.length) return;
+    const ctx = this.ctx;
+    const color = this.theme.support;
+    const laid = layoutSupportLines(this.supportLines, (price) => this.valueToY(pane, price), pane.top, pane.top + pane.height, (price) => formatPrice(price));
+    ctx.save();
+    for (const line of laid) {
+      ctx.strokeStyle = line.nearest ? color : withAlpha(color, 0.7);
+      ctx.lineWidth = line.nearest ? 1.5 : 1;
+      ctx.setLineDash(line.nearest ? [] : [6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, line.y);
+      ctx.lineTo(this.plotWidth, line.y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    const overlaps = (r: [number, number, number, number]) => placedRects.some(([x1, y1, x2, y2]) => r[0] < x2 && r[2] > x1 && r[1] < y2 && r[3] > y1);
+    for (const line of laid) {
+      if (!line.label) continue;
+      ctx.font = line.nearest ? `600 ${this.theme.font}` : this.theme.font;
+      const width = ctx.measureText(line.label).width + 10;
+      const x = Math.max(2, this.plotWidth - width - 6);
+      // Above the line when there is room (candles sit on supports from above), else below it.
+      let rect: [number, number, number, number] = [x, line.y - 18, x + width, line.y - 2];
+      if (rect[1] < pane.top + 2 || overlaps(rect)) rect = [x, line.y + 2, x + width, line.y + 18];
+      if (overlaps(rect)) continue; // the line still shows; its price is on the axis
+      placedRects.push(rect);
+      ctx.fillStyle = withAlpha(this.theme.background, 0.88);
+      ctx.beginPath();
+      ctx.roundRect(rect[0], rect[1], width, 16, 3);
+      ctx.fill();
+      ctx.fillStyle = color;
+      ctx.fillText(line.label, rect[0] + 5, rect[1] + 8.5);
+    }
+    ctx.restore();
   }
 
   private drawAlertLines(pane: Pane, placedRects: Array<[number, number, number, number]>) {
@@ -1866,6 +1929,7 @@ export class ChartEngine {
           }
         }
         for (const alert of this.alertLines) tags.push({ y: this.valueToY(pane, alert.price), text: formatPrice(alert.price), bg: this.theme.alert, fg: this.theme.alertText, priority: 2 });
+        for (const line of this.supportLines) tags.push({ y: this.valueToY(pane, line.price), text: formatPrice(line.price), bg: this.theme.support, fg: this.theme.supportText, priority: line.nearest ? 2 : 3 });
         if (this.drawingsVisible) {
           for (const drawing of this.drawings) {
             const active = drawing.id === this.selectedId || drawing.id === this.hoveredId;

@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
-import type { EvidenceResponse, TradeCloseRequest, TradeCreateRequest, TradesResponse, TradeUpdateRequest } from "@/contracts/api";
+import type { EvidenceResponse, PlanGradesResponse, TradeCloseRequest, TradeCreateRequest, TradesResponse, TradeUpdateRequest } from "@/contracts/api";
 import type { ScreenEvidence } from "@/core/plan/evidence";
 import { api } from "@/client/api";
 import { inTimeMachine, useAsOfKey } from "@/client/timeMachine";
@@ -23,11 +23,13 @@ const ERROR_RETRY_MS = 60_000;
 
 export interface PlanFeed {
   evidence: EvidenceResponse | null;
+  /** The sealed plan graded and each setup's live record (#34): which setups the plan holds back. */
+  grades: PlanGradesResponse | null;
   trades: TradesResponse | null;
   tradesError: string | null;
 }
 
-let feed: PlanFeed = { evidence: null, trades: null, tradesError: null };
+let feed: PlanFeed = { evidence: null, grades: null, trades: null, tradesError: null };
 const listeners = new Set<() => void>();
 
 function setFeed(patch: Partial<PlanFeed>) {
@@ -68,14 +70,37 @@ export async function reloadTrades() {
   }
 }
 
-/** Mount once (in the workspace): loads the evidence (polling while it is computed) and the journal. */
+/** Grades change when a trade closes (the evening's bars) or a seal is made: a quiet re-check. */
+const GRADES_REFRESH_MS = 10 * 60 * 1000;
+
+/** Setups the live record has demoted (screen id → why); empty until the grades are read. */
+const NO_DEMOTIONS: Record<string, string> = {};
+export function useDemotions(): Record<string, string> {
+  return usePlanFeed((current) => (current.grades?.status === "ready" ? current.grades.demoted : NO_DEMOTIONS));
+}
+
+/** Mount once (in the workspace): loads the evidence (polling while it is computed), the grades and the journal. */
 export function usePlanPolling() {
   // A new Time Machine day (or back to live) is a new table.
   const asOf = useAsOfKey();
   useEffect(() => {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
-    setFeed({ evidence: null });
+    setFeed({ evidence: null, grades: null });
+    const loadGrades = async () => {
+      let next = GRADES_REFRESH_MS;
+      try {
+        const json = await api.planGrades();
+        if (cancelled) return;
+        if (json.status !== "error" || feed.grades?.status !== "ready") setFeed({ grades: json });
+        next = json.status === "computing" ? COMPUTING_POLL_MS * 2 : json.status === "error" ? ERROR_RETRY_MS : GRADES_REFRESH_MS;
+      } catch (error) {
+        if (!cancelled && feed.grades?.status !== "ready") setFeed({ grades: { status: "error", error: (error as Error).message } });
+        next = ERROR_RETRY_MS;
+      }
+      if (!cancelled) gradesTimer = setTimeout(loadGrades, next);
+    };
+    let gradesTimer: ReturnType<typeof setTimeout> | null = null;
     const loadEvidence = async () => {
       let next = EVIDENCE_REFRESH_MS;
       try {
@@ -91,11 +116,13 @@ export function usePlanPolling() {
       if (!cancelled) timer = setTimeout(loadEvidence, next);
     };
     void loadEvidence();
+    void loadGrades();
     void reloadTrades();
     const tradesTimer = setInterval(() => void reloadTrades(), TRADES_REFRESH_MS);
     return () => {
       cancelled = true;
       if (timer) clearTimeout(timer);
+      if (gradesTimer) clearTimeout(gradesTimer);
       clearInterval(tradesTimer);
     };
   }, [asOf]);
