@@ -28,7 +28,7 @@ function FlowSession({ historicalDay }: { historicalDay: string }) {
   const request = useCallback(
     (signal: AbortSignal) => {
       void retry;
-      return replayDay ? api.flowReplay(replayDay, at ?? Date.parse(replayDay + "T09:20:00+05:30"), instrument, signal) : api.flowBoard(instrument, signal);
+      return replayDay ? api.flowReplay(replayDay, at ?? Date.parse(replayDay + "T15:30:00+05:30"), instrument, signal) : api.flowBoard(instrument, signal);
     },
     [at, instrument, replayDay, retry],
   );
