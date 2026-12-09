@@ -150,6 +150,7 @@ export function AlertSettingsPanel() {
       )}
 
       <h4>What to send</h4>
+      <Toggle label="Flow setups (requires a passing research gate)" checked={settings.flowAlerts} disabled={busy !== null} onChange={(value) => void save({ flowAlerts: value })} />
       <Toggle label="Plan: today's sealed buy-stop ideas triggering" checked={settings.planAlerts} disabled={busy !== null} onChange={(value) => void save({ planAlerts: value })} />
       <Toggle label="Open trades: stop hit, target reached" checked={settings.tradeAlerts} disabled={busy !== null} onChange={(value) => void save({ tradeAlerts: value })} />
       <Toggle label="The 08:45 IST pre-market brief on trading days" checked={settings.brief} disabled={busy !== null} onChange={(value) => void save({ brief: value })} />

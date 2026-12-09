@@ -112,6 +112,11 @@ export function BottomDock() {
       >
         Value
       </button>
+      <button type="button" className={`tx-dock-tab ${open && view === "flow" ? "is-active" : ""}`}
+        aria-pressed={open && view === "flow"}
+        onClick={() => updateScreener(open && view === "flow" ? { open: false, maximized: false } : { open: true, view: "flow", maximized: true })}>
+        Flow
+      </button>
       <span className="tx-dock-hint">
         <kbd>[</kbd>
         <kbd>]</kbd> previous / next idea
