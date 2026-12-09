@@ -14,11 +14,13 @@ const setup: IntradaySetup = { symbol:"A",asOf:asOf-300000,atr:2,openingRange:nu
 const base: FlowBoardInput = { asOf, instrument:"cash",quotes:[quote],references:{A:reference},setups:{A:setup},freshness:{quotesAt:asOf,stale:false,missingMinutes:0} };
 
 describe("Flow board",()=>{
-  it("gates even the leading eligible row, preserving context",()=>{
+  it("records the rule's picks in watch mode too: the gate changes the label, not the record",()=>{
     const board = buildFlowBoard(base);
-    expect(board.bull[0]).toMatchObject({status:{kind:"watch",reasons:[{code:"gate"}]},distToZAtr:.5,tags:{dailyTrend:{above20:true,above50:null,above200:false},vwapDistAtr:.5}});
-    expect(board.picksToday).toEqual([]);
+    expect(board.mode).toBe("watch");
+    expect(board.bull[0]).toMatchObject({status:{kind:"pick",rank:1},distToZAtr:.5,tags:{dailyTrend:{above20:true,above50:null,above200:false},vwapDistAtr:.5}});
+    expect(board.picksToday.map(p=>p.symbol)).toEqual(["A"]);
     expect(buildFlowBoard({...base,gate:{...gate,engineVersion:999}}).mode).toBe("watch");
+    expect(buildFlowBoard({...base,gate}).mode).toBe("picks");
   });
   it("keeps the first logged pick when a stock leaves the board; suppresses new stale entries",()=>{
     const picked = buildFlowBoard({...base,gate});
@@ -45,7 +47,7 @@ describe("Flow board",()=>{
   it("retains simultaneous row failures in their published order",()=>{
     const time=asOf-35*60000;
     const board=buildFlowBoard({...base,asOf:time,quotes:[{...quote,t:time,prevClose:50}],references:{A:{...reference,sessions:4,events:[{kind:"results_today",note:"results today"}]}}});
-    expect(board.bull[0].status).toMatchObject({reasons:["before_start","thin_history","event","news_gap","no_zone","gate"].map(code=>({code}))});
+    expect(board.bull[0].status).toMatchObject({reasons:["before_start","thin_history","event","news_gap","no_zone"].map(code=>({code}))});
   });
   it("computes relative volume with partial historical bars and OI context",()=>{
     const bar={time:asOf-86400000,open:1,high:1,low:1,close:1,volume:100};

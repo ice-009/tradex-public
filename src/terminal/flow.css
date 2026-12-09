@@ -217,3 +217,9 @@
     padding: 8px;
   }
 }
+
+.flow-note {
+  margin: 0 0 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-muted);
+}
