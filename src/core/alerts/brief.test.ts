@@ -94,3 +94,14 @@ describe("briefTelegramText", () => {
     expect(briefDate(Date.UTC(2026, 0, 1))).toBe("Thu 1 Jan 2026");
   });
 });
+
+describe("the Flow line", () => {
+  it("adds the previous session's Flow setups only when there were any", () => {
+    const flow = { day: PREV, setups: 6, scored: 6, filled: 2, avgR: -0.4, proven: false };
+    const brief = composeBrief(fixture({ flow }));
+    expect(brief.flow).toBe("Flow (unproven): 6 setups, 2 filled, −0.40R avg");
+    expect(briefTelegramText(brief)).toContain("Flow \\(unproven\\): 6 setups, 2 filled, −0\\.40R avg");
+    expect(composeBrief(fixture()).flow).toBeNull();
+    expect(briefTelegramText(composeBrief(fixture()))).not.toContain("Flow");
+  });
+});

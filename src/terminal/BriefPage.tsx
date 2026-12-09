@@ -201,6 +201,13 @@ function BriefBody({ brief }: { brief: Brief }) {
         )}
       </section>
 
+      {brief.flow && (
+        <section className="tx-brief-card" aria-label="Flow">
+          <h2>Flow, previous session</h2>
+          <p>{brief.flow}</p>
+        </section>
+      )}
+
       <section className="tx-brief-card" aria-label="Data health">
         <h2>Data health</h2>
         {!brief.health ? (
