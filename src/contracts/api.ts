@@ -5,7 +5,9 @@
 //
 // Types only: this module has no runtime code and imports only from src/core.
 
+import type { ScenarioPaths } from "@/core/risk/stress";
 import type { ValueCompany, ValueScreen } from "@/core/value/types";
+import type { FlowBoard, FlowGateVerdict, FlowInstrument, FlowPickRecord, FlowStats, IntradaySetup } from "@/core/flow/types";
 import type { CostModel, CostPresetId } from "@/core/backtest/costs";
 import type { BacktestResult, EntryMode } from "@/core/backtest/portfolio";
 import type { ChartInterval, ChartRange } from "@/core/market/intervals";
@@ -537,6 +539,19 @@ export type RiskReturnsResponse =
       industries: Record<string, string>;
       /** Stocks with no daily bars in the window. */
       missing: string[];
+      notes: string[];
+    }
+  | { status: "syncing"; progress: { done: number; total: number } }
+  | { status: "error"; error: string };
+
+/** GET /api/plan/stress: the crash windows' daily paths for the stress test (src/core/risk/stress.ts). */
+export type StressPathsResponse =
+  | {
+      status: "ready";
+      /** Per scenario (CRASHES' ids): NIFTY's, the stocks' and their sectors' paths relative to the base close. */
+      scenarios: ScenarioPaths[];
+      /** Each stock's industry (today's classification). */
+      industries: Record<string, string>;
       notes: string[];
     }
   | { status: "syncing"; progress: { done: number; total: number } }
@@ -1208,6 +1223,7 @@ export interface AlertSettingsDto {
     devices: number;
   };
   /** Automatic alerts: today's sealed buy-stop ideas triggering. */
+  flowAlerts: boolean;
   planAlerts: boolean;
   /** Automatic alerts: open trades reaching their stop or target. */
   tradeAlerts: boolean;
@@ -1221,6 +1237,7 @@ export interface AlertSettingsUpdate {
   telegramToken?: string;
   telegramChatId?: string;
   pushEnabled?: boolean;
+  flowAlerts?: boolean;
   planAlerts?: boolean;
   tradeAlerts?: boolean;
   brief?: boolean;
@@ -1244,4 +1261,39 @@ export interface AlertTestResponse {
 /** GET /api/brief: today's pre-market brief, built now. */
 export interface BriefResponse {
   brief: Brief;
+}
+
+// ── Flow board (docs/flow-board.md) ─────────────────────────────────────────
+
+/** GET /api/flow/board[?instrument] — the live board, rebuilt by the server each minute. */
+export type FlowBoardResponse =
+  | { status: "ready"; board: FlowBoard }
+  /** Outside the session: the last board of the most recent trading day (null if none stored). */
+  | { status: "closed"; board: FlowBoard | null; nextOpen: number | null }
+  /** The hub has no universe quotes yet (older hub, no broker, or the poller hasn't run). */
+  | { status: "unavailable"; reason: string }
+  | { status: "error"; error: string };
+
+/** GET /api/flow/setup?symbol[&at] — one stock's 5-minute bars and structure, for the setup sheet chart. */
+export type FlowSetupResponse =
+  | { status: "ready"; symbol: string; bars: Array<{ time: number; open: number; high: number; low: number; close: number; volume: number }>; setup: IntradaySetup }
+  | { status: "unavailable"; reason: string }
+  | { status: "error"; error: string };
+
+/** GET /api/flow/picks?from&to — the forward record and its stats. */
+export type FlowPicksResponse =
+  | { status: "ready"; picks: FlowPickRecord[]; stats: FlowStats; gate: FlowGateVerdict | null }
+  | { status: "error"; error: string };
+
+/** GET /api/flow/replay?day&at[&instrument] — the board as it was at that minute, rebuilt from stored bars (no look-ahead). */
+export type FlowReplayResponse =
+  | { status: "ready"; board: FlowBoard; minutes: number[] }
+  | { status: "unavailable"; reason: string }
+  | { status: "error"; error: string };
+
+export interface FlowSettings {
+  instrument: FlowInstrument;
+  /** Alerts are off by default unless the research gate passed. */
+  alerts: boolean;
+  maxAlertsPerDay: number;
 }

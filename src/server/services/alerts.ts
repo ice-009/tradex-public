@@ -178,6 +178,7 @@ async function settingsDto(row: SettingsRow): Promise<AlertSettingsDto> {
       tokenUnreadable: Boolean(row.telegramToken && !token),
     },
     push: { available: Boolean(keys), publicKey: keys?.publicKey ?? null, enabled: row.pushEnabled, devices },
+    flowAlerts: row.flowAlerts,
     planAlerts: row.planAlerts,
     tradeAlerts: row.tradeAlerts,
     brief: row.brief,
@@ -206,7 +207,7 @@ export async function updateAlertSettings(email: string, body: unknown): Promise
     if (chat && !TELEGRAM_CHAT.test(chat)) throw new RequestError("That doesn't look like a chat id (digits, negative for a group, or @channelname).");
     data.telegramChatId = chat || null;
   }
-  for (const key of ["telegramEnabled", "pushEnabled", "planAlerts", "tradeAlerts", "brief"] as const) {
+  for (const key of ["telegramEnabled", "pushEnabled", "flowAlerts", "planAlerts", "tradeAlerts", "brief"] as const) {
     const value = bool(input[key]);
     if (value !== undefined) data[key] = value;
   }

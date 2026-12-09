@@ -276,6 +276,7 @@ model AlertSettings {
   telegramChatId   String?
   pushEnabled      Boolean  @default(false)
   // Automatic plan alerts: today's sealed buy-stop ideas, open trades' stops and targets.
+  flowAlerts       Boolean  @default(false)
   planAlerts       Boolean  @default(true)
   tradeAlerts      Boolean  @default(true)
   // Send the 08:45 IST pre-market brief to the channels above.
@@ -299,4 +300,25 @@ model PushSubscription {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+model FlowPick {
+  id         String @id
+  day        DateTime
+  instrument String
+  version    Int
+  record     String
+  scored     Boolean @default(false)
+
+  @@index([day, instrument, version])
+}
+
+model FlowMinute {
+  instrument String
+  day        DateTime
+  at         DateTime
+  board      Bytes
+
+  @@id([instrument, at])
+  @@index([instrument, day])
 }

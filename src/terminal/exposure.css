@@ -36,3 +36,17 @@
 .tx-exposure-clusters li.is-over { color: var(--warn); }
 
 .tx-plan-corr { flex-basis: 100%; padding-left: 22px; color: var(--warn); font-size: var(--fs-xs); }
+
+/* The crash test (issue #41): StressTest.tsx. */
+.tx-stress { margin-top: var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--border); }
+.tx-stress-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); font-size: var(--fs-sm); }
+.tx-stress-head .tx-dim { font-size: var(--fs-xs); }
+.tx-stress-worst { margin: var(--sp-2) 0; font-size: var(--fs-sm); color: var(--text-muted); }
+.tx-stress-worst b, .tx-stress-table .is-neg { color: var(--neg); }
+.tx-stress-table .is-pos { color: var(--pos); }
+.tx-stress-table td { font-variant-numeric: tabular-nums; }
+.tx-stress-row { cursor: pointer; }
+.tx-stress-row:hover td { background: var(--surface-2); }
+.tx-stress-caret { display: inline-block; width: 10px; color: var(--text-subtle); }
+.tx-stress-detail td { color: var(--text-muted); font-size: var(--fs-xs); }
+.tx-stress-detail td:first-child { padding-left: 18px; }
