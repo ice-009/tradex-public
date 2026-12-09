@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { openSidePanel, updateScreener, useTerminal, type SidePanel } from "./store";
 import { useScreenerFeed } from "@/client/screenerFeed";
 import { stepIdea } from "./ideaActions";
@@ -16,6 +16,9 @@ import { useAlerts } from "@/client/alertsFeed";
 /**
  * Bottom panel strip, always visible under the charts (like a trading
  * platform's bottom panel): opens, collapses and maximizes the screener.
+ * The tabs scroll sideways inside their own strip when they don't fit
+ * (phones, iPad portrait), so the collapse button stays in reach and the
+ * strip never widens the page (#139).
  */
 export function BottomDock() {
   const open = useTerminal((state) => state.screener.open);
@@ -31,92 +34,116 @@ export function BottomDock() {
   const pastDay = useTimeMachine((state) => state.asOf !== null);
   const paperOpen = usePaperFeed((feed) => (feed.data ? feed.data.summary.open + feed.data.summary.pending : 0));
   const urgent = usePlanFeed((feed) => Object.values(feed.trades?.tracks ?? {}).filter((track) => track.urgent).length);
+  const tabsRef = useRef<HTMLDivElement>(null);
+
+  // Keep the open tab in view in the scrolling strip: when it opens (also from elsewhere), when
+  // the strip narrows (the idea arrows appear, the phone turns) and when a tab before it widens
+  // (a count arrives).
+  useEffect(() => {
+    const strip = tabsRef.current;
+    if (!strip) return;
+    const reveal = () => {
+      const tab = strip.querySelector<HTMLElement>(".tx-dock-tab.is-active");
+      if (!tab) return;
+      const box = strip.getBoundingClientRect();
+      const at = tab.getBoundingClientRect();
+      // Only this strip scrolls: scrollIntoView would also scroll the page (#139).
+      if (at.left < box.left || at.right > box.right) strip.scrollBy({ left: at.left - box.left - (box.width - at.width) / 2 });
+    };
+    reveal();
+    const observer = new ResizeObserver(reveal);
+    observer.observe(strip);
+    for (const tab of strip.children) observer.observe(tab);
+    return () => observer.disconnect();
+  }, [open, view]);
 
   return (
     <div className="tx-dock">
-      <button
-        type="button"
-        className={`tx-dock-tab ${open && view === "plan" ? "is-active" : ""}`}
-        onClick={() => updateScreener(open && view === "plan" ? { open: false, maximized: false } : { open: true, view: "plan" })}
-        title="Today's trade plan: which setups to take, how many lots, and what to do with your open trades"
-      >
-        Plan
-        {planned > 0 && <span className="tx-dock-count">{planned}</span>}
-        {urgent > 0 && <span className="tx-dock-dot is-error" title={`${urgent} open trade${urgent === 1 ? " needs" : "s need"} action today`} />}
-      </button>
-      {(pastDay || view === "paper") && (
+      <div className="tx-dock-tabs" ref={tabsRef}>
         <button
           type="button"
-          className={`tx-dock-tab ${open && view === "paper" ? "is-active" : ""}`}
-          onClick={() => updateScreener(open && view === "paper" ? { open: false, maximized: false } : { open: true, view: "paper" })}
-          title="Paper trades in this Time Machine replay, graded as of the day shown"
-          data-testid="dock-paper"
+          className={`tx-dock-tab ${open && view === "plan" ? "is-active" : ""}`}
+          onClick={() => updateScreener(open && view === "plan" ? { open: false, maximized: false } : { open: true, view: "plan" })}
+          title="Today's trade plan: which setups to take, how many lots, and what to do with your open trades"
         >
-          Paper
-          {paperOpen > 0 && <span className="tx-dock-count">{paperOpen}</span>}
+          Plan
+          {planned > 0 && <span className="tx-dock-count">{planned}</span>}
+          {urgent > 0 && <span className="tx-dock-dot is-error" title={`${urgent} open trade${urgent === 1 ? " needs" : "s need"} action today`} />}
         </button>
-      )}
-      <button
-        type="button"
-        className={`tx-dock-tab ${open && view === "screener" ? "is-active" : ""}`}
-        onClick={() => updateScreener(open && view === "screener" ? { open: false, maximized: false } : { open: true, view: "screener" })}
-        title="Explore every screen's matches: BTST, swing and 15–30 day setups"
-      >
-        Explore
-        {ideas > 0 && <span className="tx-dock-count">{ideas}</span>}
-        {status === "error" && <span className="tx-dock-dot is-error" title="No data" />}
-      </button>
-      <button
-        type="button"
-        className={`tx-dock-tab ${open && view === "compare" ? "is-active" : ""}`}
-        onClick={() => updateScreener(open && view === "compare" ? { open: false, maximized: false } : { open: true, view: "compare" })}
-        title="Score and rank the stocks in a list to pick the best one"
-      >
-        Compare
-        <span className="tx-dock-count is-muted">{listSize}</span>
-      </button>
-      <button
-        type="button"
-        className={`tx-dock-tab ${open && view === "highlow" ? "is-active" : ""}`}
-        onClick={() => updateScreener(open && view === "highlow" ? { open: false, maximized: false } : { open: true, view: "highlow" })}
-        title="F&O stocks making a new day high or low, in cash or futures. Scans only while this panel is open, to save API calls."
-      >
-        Day High/Low
-        {hlStatus === "live" && open && view === "highlow" && <span className="tx-hl-live" aria-hidden />}
-        <span className="tx-dock-hl">
-          <span className="is-up">▲{hlTotals.highs}</span>
-          <span className="is-down">▼{hlTotals.lows}</span>
-        </span>
-      </button>
-      <button
-        type="button"
-        className={`tx-dock-tab ${open && view === "backtest" ? "is-active" : ""}`}
-        onClick={() => updateScreener(open && view === "backtest" ? { open: false, maximized: false } : { open: true, view: "backtest", maximized: true })}
-        title="Backtest the screens as one account: equity curve, drawdown, costs, in- vs out-of-sample"
-      >
-        Backtest
-      </button>
-      <button
-        type="button"
-        className={`tx-dock-tab ${open && view === "lab" ? "is-active" : ""}`}
-        onClick={() => updateScreener(open && view === "lab" ? { open: false, maximized: false } : { open: true, view: "lab", maximized: true })}
-        title="Signal Lab: test any signal or screen — quintile returns, long–short spread with Newey–West t-stats, regimes, decay and turnover, net of futures costs"
-      >
-        Lab
-      </button>
-      <button
-        type="button"
-        className={`tx-dock-tab ${open && view === "value" ? "is-active" : ""}`}
-        onClick={() => updateScreener(open && view === "value" ? { open: false, maximized: false } : { open: true, view: "value", maximized: true })}
-        title="Value: a full-market long-term shortlist of cheap, good businesses, with a model portfolio and an entry plan"
-      >
-        Value
-      </button>
-      <button type="button" className={`tx-dock-tab ${open && view === "flow" ? "is-active" : ""}`}
-        aria-pressed={open && view === "flow"}
-        onClick={() => updateScreener(open && view === "flow" ? { open: false, maximized: false } : { open: true, view: "flow", maximized: true })}>
-        Flow
-      </button>
+        {(pastDay || view === "paper") && (
+          <button
+            type="button"
+            className={`tx-dock-tab ${open && view === "paper" ? "is-active" : ""}`}
+            onClick={() => updateScreener(open && view === "paper" ? { open: false, maximized: false } : { open: true, view: "paper" })}
+            title="Paper trades in this Time Machine replay, graded as of the day shown"
+            data-testid="dock-paper"
+          >
+            Paper
+            {paperOpen > 0 && <span className="tx-dock-count">{paperOpen}</span>}
+          </button>
+        )}
+        <button
+          type="button"
+          className={`tx-dock-tab ${open && view === "screener" ? "is-active" : ""}`}
+          onClick={() => updateScreener(open && view === "screener" ? { open: false, maximized: false } : { open: true, view: "screener" })}
+          title="Explore every screen's matches: BTST, swing and 15–30 day setups"
+        >
+          Explore
+          {ideas > 0 && <span className="tx-dock-count">{ideas}</span>}
+          {status === "error" && <span className="tx-dock-dot is-error" title="No data" />}
+        </button>
+        <button
+          type="button"
+          className={`tx-dock-tab ${open && view === "compare" ? "is-active" : ""}`}
+          onClick={() => updateScreener(open && view === "compare" ? { open: false, maximized: false } : { open: true, view: "compare" })}
+          title="Score and rank the stocks in a list to pick the best one"
+        >
+          Compare
+          <span className="tx-dock-count is-muted">{listSize}</span>
+        </button>
+        <button
+          type="button"
+          className={`tx-dock-tab ${open && view === "highlow" ? "is-active" : ""}`}
+          onClick={() => updateScreener(open && view === "highlow" ? { open: false, maximized: false } : { open: true, view: "highlow" })}
+          title="F&O stocks making a new day high or low, in cash or futures. Scans only while this panel is open, to save API calls."
+        >
+          Day High/Low
+          {hlStatus === "live" && open && view === "highlow" && <span className="tx-hl-live" aria-hidden />}
+          <span className="tx-dock-hl">
+            <span className="is-up">▲{hlTotals.highs}</span>
+            <span className="is-down">▼{hlTotals.lows}</span>
+          </span>
+        </button>
+        <button
+          type="button"
+          className={`tx-dock-tab ${open && view === "backtest" ? "is-active" : ""}`}
+          onClick={() => updateScreener(open && view === "backtest" ? { open: false, maximized: false } : { open: true, view: "backtest", maximized: true })}
+          title="Backtest the screens as one account: equity curve, drawdown, costs, in- vs out-of-sample"
+        >
+          Backtest
+        </button>
+        <button
+          type="button"
+          className={`tx-dock-tab ${open && view === "lab" ? "is-active" : ""}`}
+          onClick={() => updateScreener(open && view === "lab" ? { open: false, maximized: false } : { open: true, view: "lab", maximized: true })}
+          title="Signal Lab: test any signal or screen — quintile returns, long–short spread with Newey–West t-stats, regimes, decay and turnover, net of futures costs"
+        >
+          Lab
+        </button>
+        <button
+          type="button"
+          className={`tx-dock-tab ${open && view === "value" ? "is-active" : ""}`}
+          onClick={() => updateScreener(open && view === "value" ? { open: false, maximized: false } : { open: true, view: "value", maximized: true })}
+          title="Value: a full-market long-term shortlist of cheap, good businesses, with a model portfolio and an entry plan"
+        >
+          Value
+        </button>
+        <button type="button" className={`tx-dock-tab ${open && view === "flow" ? "is-active" : ""}`}
+          aria-pressed={open && view === "flow"}
+          onClick={() => updateScreener(open && view === "flow" ? { open: false, maximized: false } : { open: true, view: "flow", maximized: true })}>
+          Flow
+        </button>
+      </div>
       <span className="tx-dock-hint">
         <kbd>[</kbd>
         <kbd>]</kbd> previous / next idea
@@ -136,7 +163,7 @@ export function BottomDock() {
       {open && (
         <button
           type="button"
-          className="tx-dock-btn"
+          className="tx-dock-btn tx-dock-max"
           title={maximized ? "Restore panel" : "Maximize panel"}
           onClick={() => updateScreener({ maximized: !maximized })}
         >

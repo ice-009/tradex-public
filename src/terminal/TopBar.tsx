@@ -56,18 +56,21 @@ export function TopBar({ onLayoutDialog }: { onLayoutDialog: (dialog: LayoutDial
       <span className="tx-tb-sep" />
 
       <div className="tx-tb-group">
-        {FAVORITE_INTERVALS.map((value) => (
-          <button
-            type="button"
-            key={value}
-            className={`tx-tb-btn tx-interval ${cell.interval === value ? "is-active" : ""}`}
-            title={off(value) ? `${INTERVAL_META[value].title}: ${END_OF_DAY_INTRADAY_HINT}` : INTERVAL_META[value].title}
-            disabled={off(value)}
-            onClick={() => updateActiveCell({ interval: value })}
-          >
-            {INTERVAL_META[value].label}
-          </button>
-        ))}
+        {/* Scrolls on its own on phones; the menus stay outside it so they aren't clipped. */}
+        <div className="tx-tb-intervals">
+          {FAVORITE_INTERVALS.map((value) => (
+            <button
+              type="button"
+              key={value}
+              className={`tx-tb-btn tx-interval ${cell.interval === value ? "is-active" : ""}`}
+              title={off(value) ? `${INTERVAL_META[value].title}: ${END_OF_DAY_INTRADAY_HINT}` : INTERVAL_META[value].title}
+              disabled={off(value)}
+              onClick={() => updateActiveCell({ interval: value })}
+            >
+              {INTERVAL_META[value].label}
+            </button>
+          ))}
+        </div>
         <Dropdown
           title="More intervals"
           className={intervalIsMore ? "is-active" : ""}
@@ -98,6 +101,8 @@ export function TopBar({ onLayoutDialog }: { onLayoutDialog: (dialog: LayoutDial
         </Dropdown>
       </div>
 
+      {/* Phones: the toolbar wraps here into a second row (globals.css, "Phones"). */}
+      <span className="tx-tb-break" aria-hidden />
       <span className="tx-tb-sep" />
 
       <Dropdown
