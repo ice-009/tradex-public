@@ -26,6 +26,7 @@ import {
   storedBars,
   universeQuotes,
 } from "./flowData";
+import { deliverFlowBoard } from "./flowAlerts";
 import { saveBoard, storedBoard, storedPicks } from "./flowRecord";
 
 const instruments = ["cash", "futures"] as const;
@@ -136,6 +137,7 @@ async function tick(hub: HubClient, now: number) {
       gate: instrument === "cash" ? FLOW_GATE : null,
     });
     await saveBoard(board);
+    await deliverFlowBoard(board);
   }
 }
 

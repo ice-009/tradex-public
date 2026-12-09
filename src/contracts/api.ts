@@ -1202,6 +1202,7 @@ export interface AlertSettingsDto {
     devices: number;
   };
   /** Automatic alerts: today's sealed buy-stop ideas triggering. */
+  flowAlerts: boolean;
   planAlerts: boolean;
   /** Automatic alerts: open trades reaching their stop or target. */
   tradeAlerts: boolean;
@@ -1215,6 +1216,7 @@ export interface AlertSettingsUpdate {
   telegramToken?: string;
   telegramChatId?: string;
   pushEnabled?: boolean;
+  flowAlerts?: boolean;
   planAlerts?: boolean;
   tradeAlerts?: boolean;
   brief?: boolean;
