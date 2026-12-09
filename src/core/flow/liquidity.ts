@@ -70,3 +70,13 @@ export function liquidityLevels(bars: readonly Bar[], pivots: readonly Pivot[], 
   if (nearest !== undefined) add("daily_block",nearest,"Daily OB");
   return levels;
 }
+
+/**
+ * Levels that still hold resting orders on the trade's side: for a bull ladder, levels no
+ * bar has traded ABOVE since the level formed (bear: below). A previous-day high that the
+ * break itself closed through is spent liquidity, not a target, so it must not become T1.
+ * The forming bar itself may touch the level (a swing high's own bar, the day high).
+ */
+export function untakenLevels(levels: readonly LiquidityLevel[], bars: readonly Bar[], side: "bull" | "bear"): LiquidityLevel[] {
+  return levels.filter((level) => !bars.some((b) => b.time >= level.since && (side === "bull" ? b.high > level.price : b.low < level.price)));
+}

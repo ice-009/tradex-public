@@ -1,5 +1,5 @@
 import "server-only";
-import { avgMoveFromDaily } from "@/core/flow/strength";
+import { avgMoveFromDaily, flowStrength } from "@/core/flow/strength";
 import type { FlowQuote, FlowReference, FlowEvent } from "@/core/flow/types";
 import { DAY_MS, IST_OFFSET_MS, istParts } from "@/core/market/session";
 import { median } from "@/core/value/stats";
@@ -58,26 +58,19 @@ export async function universeQuotes(hub: HubClient, now: number) {
   };
 }
 
+// References are fixed for the day, so they are cached per day and built only for symbols
+// not seen yet (the universe snapshot drops and re-adds stale quotes minute to minute; keying
+// the cache on the exact symbol set used to re-download ~210 stocks' daily history each minute).
+type DayShared = Awaited<ReturnType<typeof dayShared>>;
 let referenceCache: {
   day: number;
-  symbols: string;
-  until: number;
   data: Record<string, FlowReference>;
+  tried: Set<string>;
+  shared: Promise<DayShared>;
 } | null = null;
-export async function referencesFor(
-  hub: HubClient,
-  symbols: string[],
-  day: number,
-) {
-  const key = [...symbols].sort().join(",");
-  if (
-    referenceCache?.day === day &&
-    referenceCache.symbols === key &&
-    referenceCache.until > Date.now()
-  )
-    return referenceCache.data;
-  const [series, universe, ban, calendar, actions, lots] = await Promise.all([
-    hub.candlesBatch(symbols, "1d", day - 380 * DAY_MS, day - 1),
+
+async function dayShared(hub: HubClient, day: number) {
+  const [universe, ban, calendar, actions, lots] = await Promise.all([
     getUniverse("fno"),
     hub.foBan().catch(() => null),
     hub.calendar(iso(day), iso(day + 12 * DAY_MS)).catch(() => null),
@@ -88,9 +81,32 @@ export async function referencesFor(
   const results = next
     ? await hub.resultsCalendar(iso(day), next).catch(() => null)
     : null;
+  return { universe, ban, actions, lots, results };
+}
+
+export async function referencesFor(
+  hub: HubClient,
+  symbols: string[],
+  day: number,
+) {
+  if (referenceCache?.day !== day)
+    referenceCache = { day, data: {}, tried: new Set(), shared: dayShared(hub, day) };
+  const cache = referenceCache;
+  const need = [...new Set(symbols)].filter((symbol) => !cache.tried.has(symbol));
+  if (!need.length) return cache.data;
+  let shared: DayShared;
+  try {
+    shared = await cache.shared;
+  } catch (error) {
+    // Don't cache a failed day-level read: try again next minute.
+    referenceCache = null;
+    throw error;
+  }
+  const { universe, ban, actions, lots, results } = shared;
+  const series = await hub.candlesBatch(need, "1d", day - 380 * DAY_MS, day - 1);
   const industries = new Map(universe.map((row) => [row.symbol, row.industry]));
-  const data: Record<string, FlowReference> = {};
-  for (const symbol of symbols) {
+  for (const symbol of need) {
+    cache.tried.add(symbol);
     const bars = (series.series[symbol]?.candles ?? [])
       .filter((b) => b.t < day)
       .map((b) => ({ ...b, dp: b.dp ?? undefined }));
@@ -112,7 +128,7 @@ export async function referencesFor(
           kind: event.date === iso(day) ? "results_today" : "results_next",
           note: "Results " + event.date,
         });
-    data[symbol] = {
+    cache.data[symbol] = {
       symbol,
       sector: industries.get(symbol) || "Unknown",
       avgMove: avg.avgMove ?? 0,
@@ -131,8 +147,30 @@ export async function referencesFor(
       events,
     };
   }
-  referenceCache = { day, symbols: key, until: Date.now() + 15 * 60_000, data };
-  return data;
+  return cache.data;
+}
+
+/** NIFTY and BANKNIFTY strength on the same scale as the stocks, plus India VIX, for the market strip and "NIFTY agrees". */
+let indexMoves: { day: number; avg: Record<string, number | null> } | null = null;
+export async function marketContext(hub: HubClient, day: number, now: number) {
+  if (indexMoves?.day !== day) {
+    const series = await hub.candlesBatch(["NIFTY", "BANKNIFTY"], "1d", day - 120 * DAY_MS, day - 1);
+    const avg: Record<string, number | null> = {};
+    for (const symbol of ["NIFTY", "BANKNIFTY"]) {
+      const bars = (series.series[symbol]?.candles ?? []).filter((b) => b.t < day).map((b) => ({ ...b, dp: b.dp ?? undefined }));
+      avg[symbol] = avgMoveFromDaily(bars).avgMove;
+    }
+    indexMoves = { day, avg };
+  }
+  const { quotes } = await hub.quotes(["NIFTY", "BANKNIFTY", "INDIAVIX"]);
+  const fresh = (symbol: string) => quotes.find((q) => q.symbol === symbol && !q.stale && istParts(q.ts).day === day && q.ts <= now + 60_000);
+  const strength = (symbol: string) => {
+    const q = fresh(symbol);
+    if (!q || !(q.open > 0)) return null;
+    const quote = { symbol, t: q.ts, open: q.open, high: q.high, low: q.low, last: q.ltp, prevClose: q.prevClose, volume: q.volume };
+    return flowStrength(quote, indexMoves?.avg[symbol] ?? null);
+  };
+  return { nifty: strength("NIFTY"), bank: strength("BANKNIFTY"), vix: fresh("INDIAVIX")?.ltp ?? null };
 }
 
 export async function storedBars(

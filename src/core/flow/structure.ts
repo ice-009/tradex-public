@@ -1,7 +1,7 @@
 import { istParts } from "../market/session";
 import type { Bar } from "../types";
 import { flowLadder } from "./ladder";
-import { confirmPivots, FIVE_MIN, liquidityLevels, openingRange, type Pivot, type PriorLevels } from "./liquidity";
+import { confirmPivots, FIVE_MIN, liquidityLevels, openingRange, untakenLevels, type Pivot, type PriorLevels } from "./liquidity";
 import { FLOW_DEFAULTS as rules, type FlowBars, type FlowInstrument, type FlowSide, type IntradaySetup, type LiquidityLevel, type OrderBlockZone, type SweepEvent } from "./types";
 import { flowVwap } from "./vwap";
 
@@ -131,5 +131,5 @@ export function buildFlowSetup(input: FlowBars, side: FlowSide, prior: PriorLeve
   const last = bars[bars.length-1], lastAtr = values[values.length-1];
   const active = nearestBlock(blocks,side,last.close);
   return {symbol:input.symbol, asOf:last.time, atr:lastAtr, vwap:flowVwap(bars),openingRange:openingRange(bars,start),
-    blocks,active,liquidity:levels,sweeps,ladder:active?flowLadder(active,lastAtr,levels,instrument):null};
+    blocks,active,liquidity:levels,sweeps,ladder:active?flowLadder(active,lastAtr,untakenLevels(levels,bars,active.side),instrument):null};
 }

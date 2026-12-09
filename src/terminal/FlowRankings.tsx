@@ -175,22 +175,21 @@ export function FlowRankings({ board, onSelect }: { board: FlowBoard; onSelect: 
           </section>
         );
       })}
-      {board.mode === "picks" && (
-        <section className="flow-card">
-          <h3>Today’s picks</h3>
-          {board.picksToday.length ? (
-            <ol>
-              {board.picksToday.map((p) => (
-                <li key={p.id}>
-                  {istTime(p.pickedAt)} · {p.symbol} · {SIDE_LABEL[p.side]} · {p.outcome?.result ?? "Awaiting score"}
-                </li>
-              ))}
-            </ol>
-          ) : (
-            <p>No picks recorded.</p>
-          )}
-        </section>
-      )}
+      <section className="flow-card">
+        <h3>{board.mode === "picks" ? "Today’s picks" : "Today’s top setups (unproven)"}</h3>
+        {board.mode === "watch" && <p className="flow-note">Logged by the same rules as picks so the forward record builds up. Not buy signals until the research gate passes.</p>}
+        {board.picksToday.length ? (
+          <ol>
+            {board.picksToday.map((p) => (
+              <li key={p.id}>
+                {istTime(p.pickedAt)} · {p.symbol} · {SIDE_LABEL[p.side]} · entry {p.z.toFixed(2)} · stop {p.s1.toFixed(2)} · {p.outcome?.result ?? "awaiting the 15:35 score"}
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p>None yet today.</p>
+        )}
+      </section>
     </>
   );
 }

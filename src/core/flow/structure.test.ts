@@ -23,6 +23,9 @@ describe("5-minute structure",()=>{
     expect(fresh.blocks).toHaveLength(1);
     expect(fresh.active).toMatchObject({side:"bull",formedAt:bars[2].time,state:"fresh",top:102,bottom:99,displacement:"fvg",legVolumeRatio:null});
     expect(fresh.openingRange).toEqual({high:108,low:99});
+    // The break closed through PDH (105) and the OR high: spent liquidity, never a target.
+    expect(fresh.ladder!.targets.map(t=>t.price).every(p=>p>=108)).toBe(true);
+    expect(fresh.ladder!.targets.some(t=>t.kind==="prev_high")).toBe(false);
     expect(setup(4)?.active?.state).toBe("tested");
     expect(setup(5)?.blocks[0]).toMatchObject({state:"broken",testedAt:bars[3].time,brokenAt:bars[4].time});
     expect(setup(5)?.active).toBeNull();
@@ -54,5 +57,10 @@ describe("5-minute structure",()=>{
     expect(flowVwap([])).toBeNull();
     expect(liquidityLevels(bars.slice(0,3),[],start,prior,2,[110,130]).filter(l=>l.kind==="fvg").map(l=>l.price)).toEqual([103,102]);
     expect(liquidityLevels(bars,[],start,prior,2,[]).filter(l=>l.kind==="fvg")).toEqual([]);
+  });
+  it("counts a fair value gap once in the ladder (its near edge)",()=>{
+    const block={id:"b",side:"bull" as const,top:100,bottom:99,candleTime:0,formedAt:0,broke:{kind:"swing_high" as const,price:99.5},displacement:"fvg" as const,legVolumeRatio:null,state:"fresh" as const,testedAt:null,brokenAt:null};
+    const levels=[{kind:"fvg" as const,price:104,label:"FVG",since:7,touches:1},{kind:"fvg" as const,price:105,label:"FVG",since:7,touches:1},{kind:"swing_high" as const,price:106,label:"SH",since:3,touches:1}];
+    expect(flowLadder(block,1,levels,"cash")!.targets.map(t=>t.price)).toEqual([104,106]);
   });
 });

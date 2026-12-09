@@ -69,3 +69,8 @@ export async function storedPicks(
     .map((row) => JSON.parse(row.record) as FlowPickRecord)
     .sort((a, b) => a.pickedAt - b.pickedAt);
 }
+
+/** A minute board is ~30 KB gzipped; ×375 minutes × 2 instruments ≈ 22 MB a day, so keep 15 days (~340 MB). Older days replay from stored bars. */
+export async function pruneBoards(before: number) {
+  await prisma.flowMinute.deleteMany({ where: { day: { lt: new Date(before) } } });
+}

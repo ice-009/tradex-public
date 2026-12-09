@@ -49,6 +49,9 @@ export function buildFlowBoard(input: FlowBoardInput): FlowBoard {
   const { day, minutes } = istParts(input.asOf);
   const { instrument, freshness, asOf } = input;
   const gate = input.gate === undefined ? FLOW_GATE : input.gate;
+  // The gate decides what the board CALLS the top setups ("picks" vs a watch list) and whether
+  // alerts go out — not whether they are recorded. Rule picks are logged in both modes: that log
+  // is the forward record the gate's re-test and the evidence card are built from.
   const mode = gate?.verdict === "pass" && gate.engineVersion === FLOW_ENGINE_VERSION ? "picks" : "watch";
   const previous = (input.previous ?? []).filter(p => p.day === day && p.pickedAt <= asOf && p.instrument === instrument && p.engineVersion === FLOW_ENGINE_VERSION);
   const quotes = sessionQuotes(input, day);
@@ -85,7 +88,6 @@ export function buildFlowBoard(input: FlowBoardInput): FlowBoard {
       const { symbol, last } = c.quote;
       const decision = decisions.get(symbol);
       const reasons = decision?.reasons.slice() ?? [];
-      if (mode === "watch") reasons.push({ code: "gate", text: "Research gate pending or failed" });
       if (freshness.stale || !timely(c)) reasons.push({ code: "stale", text: "Stale quotes" });
       if (minutes >= FLOW_SESSION.lastEntry) reasons.push({ code: "session_ended", text: "Entry window closed" });
       const tags = flowTags({ ...c, side, sectors, nifty: market.nifty, oi: input.oi?.[symbol] ?? null, sameTimeVolume: input.volumeBaselines?.[symbol] ?? null });
