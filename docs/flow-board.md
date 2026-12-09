@@ -114,9 +114,9 @@ Sharpe ≥ 0.95 over all variants tried; still positive at 0.15% costs.
 ## Delivery status
 
 The server stores compressed minute boards and replay returns the exact saved board at or before
-the selected time. Historical reconstruction before recording began requires the research runner.
+the selected time. Days before recording began can be rebuilt with the pure replay (`src/core/flow/replay.ts`: boards at completed 5-minute boundaries from stored bars, the live job's steps, first pick record sticks).
 Futures ladders use underlying cash prices and stay in watch mode pending contract-price validation.
-The research gate remains pending while the full-universe historical dataset is incomplete.
+The research gate for engine v1 is **inconclusive** (9 Dec 2026, [report](research/flow-gate-report.md)): only 11 sessions have every F&O stock's 5-minute bars, and on the 245 sessions with the available universe the picks lost 0.30R per trade after costs and did no better than a random entry. The board stays in watch mode.
 NIFTY, VIX, OI and same-time volume tags remain unknown when their inputs have not been loaded.
 ASM/GSM eligibility is unavailable from the current reference endpoint. Cash execution has a fixed
 cost assumption, and the forward record models conservative ambiguous-bar fills.

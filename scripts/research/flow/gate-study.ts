@@ -124,11 +124,13 @@ async function replay() {
   const db = openHub();
   const sessions = (db.prepare("select distinct day from fo_futures where day between ? and ? order by day").all(from, to) as Row[])
     .map((r) => Number(r.day))
-    .filter((d) => { const w = new Date(d).getUTCDay(); return w !== 0 && w !== 6; }); // the Muhurat session falls on a weekend
+    // Regular sessions open at 09:15 (the Sunday budget session of 1 Feb 2026 did; the evening
+    // Muhurat session of 8 Nov 2026 did not and is excluded).
+    .filter((d) => db.prepare("select 1 from candles where symbol = 'RELIANCE' and tf = '5m' and t = ?").get(replaySessionStart(d)) !== undefined);
   if (!process.env.FLOW_STUDY_WORKER) {
     // The data revision read: when, and how many stored 5-minute bars the database held.
     const bars5m = Number((db.prepare("select sum(count) as n from series where tf = '5m'").get() as Row).n);
-    writeFileSync(path.join(out, "meta.json"), JSON.stringify({ runAt: new Date().toISOString(), db: DB_PATH, bars5m, sessions: sessions.length }) + "\n");
+    writeFileSync(path.join(out, "meta.json"), JSON.stringify({ runAt: new Date().toISOString(), bars5m, sessions: sessions.length }) + "\n");
   }
   db.close();
   if (workers > 1 && !process.env.FLOW_STUDY_WORKER) {
@@ -384,7 +386,7 @@ function analyze() {
   const result = {
     engineVersion: FLOW_ENGINE_VERSION,
     protocol: "docs/research/flow-gate.md (Addendum A)",
-    data: meta,
+    data: meta && { runAt: meta.runAt, bars5m: meta.bars5m, sessions: meta.sessions },
     window: { from: sessions[0]?.date, to: sessions.at(-1)?.date, sessions: sessions.length },
     trials: TRIALS,
     variants: Object.fromEntries(Object.entries(VARIANTS).map(([k, v]) => [k, v.rule])),

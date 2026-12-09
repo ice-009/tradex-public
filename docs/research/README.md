@@ -20,6 +20,7 @@ results only, because the site was unreachable from the development environment.
 | [residual-momentum.md](residual-momentum.md) | Signal Lab study (#27): residual momentum and volatility-managed momentum vs the score's RS factor, 2002–2026, with the multiple-testing guard; no score change (`src/core/lab/residual.ts`, `momentumSignals.ts`, `overlay.ts`) |
 | [value-screen.md](value-screen.md) | Point-in-time check of the value screen (#105), May 2023 – Nov 2026: composite quintiles, its parts, the round-2 variants, flags, model portfolio vs NIFTY 500; no edge shown yet, weights unchanged (`src/core/value`) |
 | [iima-factor-check.md](iima-factor-check.md) | Our momentum and market factors, rebuilt from the hub's NSE archive, vs IIM Ahmedabad's: correlations, the months that differ, data bugs found (`npm run research -- iima-check`) |
+| [flow-gate-report.md](flow-gate-report.md) | Flow board research gate (#128): pre-registered replay of engine v1 over Dec 2025 – Dec 2026 ([protocol](flow-gate.md)); inconclusive (registered sample 11 sessions), available universe −0.30R per trade, no better than a random entry; watch list stays (`src/core/flow/replay.ts`, `scripts/research/flow/gate-study.ts`) |
 
 Primary sources used throughout: Zerodha Varsity (Indian-market usage: CPR, pivots,
 Supertrend, VWAP, EMA pairs), StockCharts ChartSchool (formulas and worked examples —

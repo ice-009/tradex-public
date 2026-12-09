@@ -1,0 +1,3386 @@
+{
+ "engineVersion": 1,
+ "protocol": "docs/research/flow-gate.md (Addendum A)",
+ "data": {
+  "runAt": "2026-12-09T15:10:44.110Z",
+  "bars5m": 4012216,
+  "sessions": 245
+ },
+ "window": {
+  "from": "2025-12-11",
+  "to": "2026-12-09",
+  "sessions": 245
+ },
+ "trials": 8,
+ "variants": {
+  "V0": "Engine v1 as is",
+  "V1": "V0 + block height ≤ 1.5 × ATR",
+  "V2": "V0 + NIFTY agrees",
+  "V3": "V0 + relative volume ≥ 1.5"
+ },
+ "samples": {
+  "primary": {
+   "rule": "every F&O member covered, ban and results known",
+   "sessions": 11
+  },
+  "secondary": {
+   "rule": "available universe, ban and results known",
+   "sessions": 245
+  }
+ },
+ "verdict": "inconclusive",
+ "sufficient": false,
+ "primaryHypotheses": {
+  "H1": false,
+  "H2": false,
+  "H3": false,
+  "H4": false
+ },
+ "table": [
+  {
+   "sample": "primary",
+   "variant": "V0",
+   "sessions": 11,
+   "picks": 330,
+   "unscorable": 0,
+   "filled": 90,
+   "fillRate": 0.273,
+   "noFill": 240,
+   "hitT1": 12,
+   "stopped": 58,
+   "timeExit": 20,
+   "net10": {
+    "n": 90,
+    "days": 11,
+    "mean": -0.3932,
+    "t": -4.14
+   },
+   "net15": {
+    "n": 90,
+    "days": 11,
+    "mean": -0.4556,
+    "t": -5.38
+   },
+   "twin": {
+    "paired": 90,
+    "unpaired": 0,
+    "meanTwinR": -0.5068,
+    "advantage": {
+     "n": 90,
+     "days": 11,
+     "mean": 0.1136,
+     "t": 1.7
+    }
+   },
+   "halves": {
+    "first": {
+     "through": "2026-12-02",
+     "n": 46,
+     "days": 6,
+     "mean": -0.2635,
+     "t": -2.14
+    },
+    "second": {
+     "n": 44,
+     "days": 5,
+     "mean": -0.5288,
+     "t": -4.14
+    }
+   },
+   "longs": {
+    "n": 45,
+    "days": 11,
+    "mean": -0.4475,
+    "t": -3.06
+   },
+   "shorts": {
+    "n": 45,
+    "days": 11,
+    "mean": -0.3389,
+    "t": -2.37
+   },
+   "outrankable": 0,
+   "dailySharpe": {
+    "sr": -1.2196,
+    "sr0": 0.501,
+    "skew": -0.675,
+    "kurt": 2.492,
+    "days": 11,
+    "dsr": 0
+   }
+  },
+  {
+   "sample": "primary",
+   "variant": "V1",
+   "sessions": 11,
+   "picks": 222,
+   "unscorable": 0,
+   "filled": 72,
+   "fillRate": 0.324,
+   "noFill": 150,
+   "hitT1": 10,
+   "stopped": 52,
+   "timeExit": 10,
+   "net10": {
+    "n": 72,
+    "days": 11,
+    "mean": -0.4576,
+    "t": -3.78
+   },
+   "net15": {
+    "n": 72,
+    "days": 11,
+    "mean": -0.5245,
+    "t": -4.98
+   },
+   "twin": {
+    "paired": 72,
+    "unpaired": 0,
+    "meanTwinR": -0.5457,
+    "advantage": {
+     "n": 72,
+     "days": 11,
+     "mean": 0.0881,
+     "t": 1
+    }
+   },
+   "halves": {
+    "first": {
+     "through": "2026-12-02",
+     "n": 37,
+     "days": 6,
+     "mean": -0.2884,
+     "t": -1.68
+    },
+    "second": {
+     "n": 35,
+     "days": 5,
+     "mean": -0.6364,
+     "t": -5.11
+    }
+   },
+   "longs": {
+    "n": 35,
+    "days": 11,
+    "mean": -0.5808,
+    "t": -4.12
+   },
+   "shorts": {
+    "n": 37,
+    "days": 10,
+    "mean": -0.3411,
+    "t": -2
+   },
+   "outrankable": 0,
+   "dailySharpe": {
+    "sr": -1.1037,
+    "sr0": 0.501,
+    "skew": -0.279,
+    "kurt": 2.524,
+    "days": 11,
+    "dsr": 0
+   }
+  },
+  {
+   "sample": "primary",
+   "variant": "V2",
+   "sessions": 11,
+   "picks": 12,
+   "unscorable": 0,
+   "filled": 4,
+   "fillRate": 0.333,
+   "noFill": 8,
+   "hitT1": 0,
+   "stopped": 4,
+   "timeExit": 0,
+   "net10": {
+    "n": 4,
+    "days": 1,
+    "mean": -1,
+    "t": null
+   },
+   "net15": {
+    "n": 4,
+    "days": 1,
+    "mean": -1,
+    "t": null
+   },
+   "twin": {
+    "paired": 4,
+    "unpaired": 0,
+    "meanTwinR": -1,
+    "advantage": {
+     "n": 4,
+     "days": 1,
+     "mean": 0,
+     "t": null
+    }
+   },
+   "halves": {
+    "first": {
+     "through": "2026-12-02",
+     "n": 4,
+     "days": 1,
+     "mean": -1,
+     "t": null
+    },
+    "second": {
+     "n": 0,
+     "days": 0,
+     "mean": null,
+     "t": null
+    }
+   },
+   "longs": {
+    "n": 4,
+    "days": 1,
+    "mean": -1,
+    "t": null
+   },
+   "shorts": {
+    "n": 0,
+    "days": 0,
+    "mean": null,
+    "t": null
+   },
+   "outrankable": 0,
+   "dailySharpe": {
+    "sr": -0.3015,
+    "sr0": 0.501,
+    "skew": -2.846,
+    "kurt": 9.1,
+    "days": 11,
+    "dsr": 0
+   }
+  },
+  {
+   "sample": "primary",
+   "variant": "V3",
+   "sessions": 11,
+   "picks": 177,
+   "unscorable": 0,
+   "filled": 46,
+   "fillRate": 0.26,
+   "noFill": 131,
+   "hitT1": 8,
+   "stopped": 27,
+   "timeExit": 11,
+   "net10": {
+    "n": 46,
+    "days": 11,
+    "mean": -0.2827,
+    "t": -1.88
+   },
+   "net15": {
+    "n": 46,
+    "days": 11,
+    "mean": -0.3569,
+    "t": -2.6
+   },
+   "twin": {
+    "paired": 46,
+    "unpaired": 0,
+    "meanTwinR": -0.4787,
+    "advantage": {
+     "n": 46,
+     "days": 11,
+     "mean": 0.196,
+     "t": 1.37
+    }
+   },
+   "halves": {
+    "first": {
+     "through": "2026-12-02",
+     "n": 27,
+     "days": 6,
+     "mean": -0.2903,
+     "t": -1.29
+    },
+    "second": {
+     "n": 19,
+     "days": 5,
+     "mean": -0.2719,
+     "t": -1.28
+    }
+   },
+   "longs": {
+    "n": 30,
+    "days": 11,
+    "mean": -0.435,
+    "t": -2.88
+   },
+   "shorts": {
+    "n": 16,
+    "days": 9,
+    "mean": 0.003,
+    "t": 0.01
+   },
+   "outrankable": 0,
+   "dailySharpe": {
+    "sr": -0.6067,
+    "sr0": 0.501,
+    "skew": 0.392,
+    "kurt": 2.357,
+    "days": 11,
+    "dsr": 0.0013
+   }
+  },
+  {
+   "sample": "secondary",
+   "variant": "V0",
+   "sessions": 245,
+   "picks": 6891,
+   "unscorable": 0,
+   "filled": 1978,
+   "fillRate": 0.287,
+   "noFill": 4913,
+   "hitT1": 243,
+   "stopped": 1180,
+   "timeExit": 555,
+   "net10": {
+    "n": 1978,
+    "days": 245,
+    "mean": -0.2984,
+    "t": -10.93
+   },
+   "net15": {
+    "n": 1978,
+    "days": 245,
+    "mean": -0.3703,
+    "t": -15.23
+   },
+   "twin": {
+    "paired": 1978,
+    "unpaired": 0,
+    "meanTwinR": -0.2854,
+    "advantage": {
+     "n": 1978,
+     "days": 245,
+     "mean": -0.013,
+     "t": -0.37
+    }
+   },
+   "halves": {
+    "first": {
+     "through": "2026-06-12",
+     "n": 1081,
+     "days": 123,
+     "mean": -0.3056,
+     "t": -7.8
+    },
+    "second": {
+     "n": 897,
+     "days": 122,
+     "mean": -0.2897,
+     "t": -7.72
+    }
+   },
+   "longs": {
+    "n": 922,
+    "days": 229,
+    "mean": -0.2962,
+    "t": -7.12
+   },
+   "shorts": {
+    "n": 1056,
+    "days": 231,
+    "mean": -0.3002,
+    "t": -8.26
+   },
+   "outrankable": 5393,
+   "dailySharpe": {
+    "sr": -0.6336,
+    "sr0": 0.501,
+    "skew": -0.245,
+    "kurt": 3.296,
+    "days": 245,
+    "dsr": 0
+   }
+  },
+  {
+   "sample": "secondary",
+   "variant": "V1",
+   "sessions": 245,
+   "picks": 4924,
+   "unscorable": 0,
+   "filled": 1613,
+   "fillRate": 0.328,
+   "noFill": 3311,
+   "hitT1": 216,
+   "stopped": 1057,
+   "timeExit": 340,
+   "net10": {
+    "n": 1613,
+    "days": 244,
+    "mean": -0.3293,
+    "t": -10.55
+   },
+   "net15": {
+    "n": 1613,
+    "days": 244,
+    "mean": -0.4072,
+    "t": -14.8
+   },
+   "twin": {
+    "paired": 1613,
+    "unpaired": 0,
+    "meanTwinR": -0.2617,
+    "advantage": {
+     "n": 1613,
+     "days": 244,
+     "mean": -0.0676,
+     "t": -1.63
+    }
+   },
+   "halves": {
+    "first": {
+     "through": "2026-06-12",
+     "n": 895,
+     "days": 123,
+     "mean": -0.3298,
+     "t": -7.64
+    },
+    "second": {
+     "n": 718,
+     "days": 121,
+     "mean": -0.3287,
+     "t": -7.27
+    }
+   },
+   "longs": {
+    "n": 723,
+    "days": 217,
+    "mean": -0.3298,
+    "t": -7.05
+   },
+   "shorts": {
+    "n": 890,
+    "days": 226,
+    "mean": -0.3289,
+    "t": -7.98
+   },
+   "outrankable": 3886,
+   "dailySharpe": {
+    "sr": -0.6026,
+    "sr0": 0.501,
+    "skew": -0.197,
+    "kurt": 3.183,
+    "days": 245,
+    "dsr": 0
+   }
+  },
+  {
+   "sample": "secondary",
+   "variant": "V2",
+   "sessions": 245,
+   "picks": 2214,
+   "unscorable": 0,
+   "filled": 582,
+   "fillRate": 0.263,
+   "noFill": 1632,
+   "hitT1": 70,
+   "stopped": 335,
+   "timeExit": 177,
+   "net10": {
+    "n": 582,
+    "days": 174,
+    "mean": -0.2772,
+    "t": -6.1
+   },
+   "net15": {
+    "n": 582,
+    "days": 174,
+    "mean": -0.3474,
+    "t": -8.51
+   },
+   "twin": {
+    "paired": 582,
+    "unpaired": 0,
+    "meanTwinR": -0.2739,
+    "advantage": {
+     "n": 582,
+     "days": 174,
+     "mean": -0.0033,
+     "t": -0.05
+    }
+   },
+   "halves": {
+    "first": {
+     "through": "2026-06-12",
+     "n": 339,
+     "days": 95,
+     "mean": -0.3196,
+     "t": -5.48
+    },
+    "second": {
+     "n": 243,
+     "days": 79,
+     "mean": -0.218,
+     "t": -3.01
+    }
+   },
+   "longs": {
+    "n": 253,
+    "days": 84,
+    "mean": -0.2303,
+    "t": -3.16
+   },
+   "shorts": {
+    "n": 329,
+    "days": 90,
+    "mean": -0.3132,
+    "t": -5.47
+   },
+   "outrankable": 1692,
+   "dailySharpe": {
+    "sr": -0.3405,
+    "sr0": 0.501,
+    "skew": -0.938,
+    "kurt": 6.353,
+    "days": 245,
+    "dsr": 0
+   }
+  },
+  {
+   "sample": "secondary",
+   "variant": "V3",
+   "sessions": 245,
+   "picks": 3544,
+   "unscorable": 0,
+   "filled": 980,
+   "fillRate": 0.277,
+   "noFill": 2564,
+   "hitT1": 128,
+   "stopped": 553,
+   "timeExit": 299,
+   "net10": {
+    "n": 980,
+    "days": 237,
+    "mean": -0.244,
+    "t": -6.28
+   },
+   "net15": {
+    "n": 980,
+    "days": 237,
+    "mean": -0.3145,
+    "t": -9
+   },
+   "twin": {
+    "paired": 980,
+    "unpaired": 0,
+    "meanTwinR": -0.2627,
+    "advantage": {
+     "n": 980,
+     "days": 237,
+     "mean": 0.0187,
+     "t": 0.4
+    }
+   },
+   "halves": {
+    "first": {
+     "through": "2026-06-12",
+     "n": 523,
+     "days": 120,
+     "mean": -0.2643,
+     "t": -4.8
+    },
+    "second": {
+     "n": 457,
+     "days": 117,
+     "mean": -0.2208,
+     "t": -4.04
+    }
+   },
+   "longs": {
+    "n": 546,
+    "days": 204,
+    "mean": -0.266,
+    "t": -4.88
+   },
+   "shorts": {
+    "n": 434,
+    "days": 194,
+    "mean": -0.2163,
+    "t": -3.88
+   },
+   "outrankable": 2527,
+   "dailySharpe": {
+    "sr": -0.3789,
+    "sr0": 0.501,
+    "skew": -0.228,
+    "kurt": 4.568,
+    "days": 245,
+    "dsr": 0
+   }
+  }
+ ],
+ "hypotheses": {
+  "primary/V0": {
+   "H1": false,
+   "H2": false,
+   "H3": false,
+   "H4": false
+  },
+  "primary/V1": {
+   "H1": false,
+   "H2": false,
+   "H3": false,
+   "H4": false
+  },
+  "primary/V2": {
+   "H1": false,
+   "H2": false,
+   "H3": false,
+   "H4": false
+  },
+  "primary/V3": {
+   "H1": false,
+   "H2": false,
+   "H3": false,
+   "H4": false
+  },
+  "secondary/V0": {
+   "H1": false,
+   "H2": false,
+   "H3": false,
+   "H4": false
+  },
+  "secondary/V1": {
+   "H1": false,
+   "H2": false,
+   "H3": false,
+   "H4": false
+  },
+  "secondary/V2": {
+   "H1": false,
+   "H2": false,
+   "H3": false,
+   "H4": false
+  },
+  "secondary/V3": {
+   "H1": false,
+   "H2": false,
+   "H3": false,
+   "H4": false
+  }
+ },
+ "missingMembers": {
+  "IEX": 234,
+  "IREDA": 234,
+  "BAJAJHLDNG": 203,
+  "ICICILIFE": 190,
+  "DALBHARAT": 174,
+  "EXIDEIND": 154,
+  "NUVAMA": 154,
+  "SAMMAANCAP": 134,
+  "HUDCO": 92,
+  "PPLPHARMA": 92,
+  "TATATECH": 92,
+  "TORNTPOWER": 92,
+  "SYNGENE": 74,
+  "IRCTC": 52,
+  "IIFL": 31,
+  "CYIENT": 13,
+  "HFCL": 13,
+  "NCC": 13,
+  "TITAGARH": 13,
+  "VEDL": 1
+ },
+ "coverage": [
+  {
+   "date": "2025-12-11",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2025-12-12",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2025-12-15",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 20
+  },
+  {
+   "date": "2025-12-16",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2025-12-17",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2025-12-18",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2025-12-19",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2025-12-22",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2025-12-23",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2025-12-24",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2025-12-26",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 19
+  },
+  {
+   "date": "2025-12-29",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2025-12-30",
+   "members": 208,
+   "covered": 190,
+   "missing": 18,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2025-12-31",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-01-01",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-01-02",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-01-05",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-01-06",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-01-07",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-01-08",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-01-09",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-01-12",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-01-13",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-01-14",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-01-16",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-01-19",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 34
+  },
+  {
+   "date": "2026-01-20",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-01-21",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-01-22",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 40
+  },
+  {
+   "date": "2026-01-23",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-01-27",
+   "members": 208,
+   "covered": 193,
+   "missing": 15,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-01-28",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-01-29",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-01-30",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-02-01",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 36
+  },
+  {
+   "date": "2026-02-02",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-02-03",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 22
+  },
+  {
+   "date": "2026-02-04",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 35
+  },
+  {
+   "date": "2026-02-05",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-02-06",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-02-09",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-02-10",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-02-11",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-02-12",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 22
+  },
+  {
+   "date": "2026-02-13",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-02-16",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-02-17",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-02-18",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-02-19",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 35
+  },
+  {
+   "date": "2026-02-20",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-02-23",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-02-24",
+   "members": 207,
+   "covered": 193,
+   "missing": 14,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-02-25",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-02-26",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-02-27",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 37
+  },
+  {
+   "date": "2026-03-02",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 22
+  },
+  {
+   "date": "2026-03-04",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-03-05",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-03-06",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-03-09",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-03-10",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-03-11",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-03-12",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-03-13",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 33
+  },
+  {
+   "date": "2026-03-16",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-03-17",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-03-18",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-03-19",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-03-20",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-03-23",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-03-24",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-03-25",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 18
+  },
+  {
+   "date": "2026-03-27",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-03-30",
+   "members": 206,
+   "covered": 193,
+   "missing": 13,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-04-01",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 17
+  },
+  {
+   "date": "2026-04-02",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-04-06",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 17
+  },
+  {
+   "date": "2026-04-07",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-04-08",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-04-09",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-04-10",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-04-13",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 20
+  },
+  {
+   "date": "2026-04-15",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-04-16",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-04-17",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-04-20",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-04-21",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-04-22",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 20
+  },
+  {
+   "date": "2026-04-23",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-04-24",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 33
+  },
+  {
+   "date": "2026-04-27",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-04-28",
+   "members": 213,
+   "covered": 201,
+   "missing": 12,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-04-29",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-04-30",
+   "members": 209,
+   "covered": 200,
+   "missing": 9,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-05-04",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-05-05",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-05-06",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-05-07",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-05-08",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-05-11",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-05-12",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-05-13",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 35
+  },
+  {
+   "date": "2026-05-14",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 33
+  },
+  {
+   "date": "2026-05-15",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-05-18",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-05-19",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-05-20",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-05-21",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-05-22",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-05-25",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-05-26",
+   "members": 209,
+   "covered": 201,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 22
+  },
+  {
+   "date": "2026-05-27",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-05-29",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-06-01",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-06-02",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-06-03",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-06-04",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-06-05",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 38
+  },
+  {
+   "date": "2026-06-08",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-06-09",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-06-10",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 36
+  },
+  {
+   "date": "2026-06-11",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-06-12",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 35
+  },
+  {
+   "date": "2026-06-15",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-06-16",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 37
+  },
+  {
+   "date": "2026-06-17",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 22
+  },
+  {
+   "date": "2026-06-18",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-06-19",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 34
+  },
+  {
+   "date": "2026-06-22",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-06-23",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-06-24",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 40
+  },
+  {
+   "date": "2026-06-25",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-06-29",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-06-30",
+   "members": 211,
+   "covered": 203,
+   "missing": 8,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-07-01",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 34
+  },
+  {
+   "date": "2026-07-02",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-07-03",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-07-06",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-07-07",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 34
+  },
+  {
+   "date": "2026-07-08",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-07-09",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-07-10",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-07-13",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 33
+  },
+  {
+   "date": "2026-07-14",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-07-15",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-07-16",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-07-17",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-07-20",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 22
+  },
+  {
+   "date": "2026-07-21",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 34
+  },
+  {
+   "date": "2026-07-22",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-07-23",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-07-24",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-07-27",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-07-28",
+   "members": 210,
+   "covered": 203,
+   "missing": 7,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-07-29",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-07-30",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 33
+  },
+  {
+   "date": "2026-07-31",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-08-03",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-08-04",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-08-05",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-08-06",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-08-07",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 35
+  },
+  {
+   "date": "2026-08-10",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-08-11",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 33
+  },
+  {
+   "date": "2026-08-12",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-08-13",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 35
+  },
+  {
+   "date": "2026-08-14",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-08-17",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-08-18",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-08-19",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-08-20",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-08-21",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-08-24",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-08-25",
+   "members": 208,
+   "covered": 203,
+   "missing": 5,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-08-26",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-08-27",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-08-28",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-08-31",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-09-01",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-09-02",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-09-03",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-09-04",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-09-07",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-09-08",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 33
+  },
+  {
+   "date": "2026-09-09",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 34
+  },
+  {
+   "date": "2026-09-10",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-09-11",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-09-15",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-09-16",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 29
+  },
+  {
+   "date": "2026-09-17",
+   "members": 210,
+   "covered": 206,
+   "missing": 4,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-09-18",
+   "members": 210,
+   "covered": 207,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-09-21",
+   "members": 210,
+   "covered": 207,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 35
+  },
+  {
+   "date": "2026-09-22",
+   "members": 210,
+   "covered": 207,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-09-23",
+   "members": 210,
+   "covered": 207,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-09-24",
+   "members": 210,
+   "covered": 207,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 22
+  },
+  {
+   "date": "2026-09-25",
+   "members": 210,
+   "covered": 207,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-09-28",
+   "members": 210,
+   "covered": 207,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-09-29",
+   "members": 210,
+   "covered": 207,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-09-30",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-10-01",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 40
+  },
+  {
+   "date": "2026-10-05",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 22
+  },
+  {
+   "date": "2026-10-06",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-10-07",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 34
+  },
+  {
+   "date": "2026-10-08",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-10-09",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-10-12",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-10-13",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-10-14",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-10-15",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-10-16",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-10-19",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-10-21",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-10-22",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-10-23",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 18
+  },
+  {
+   "date": "2026-10-26",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-10-27",
+   "members": 213,
+   "covered": 210,
+   "missing": 3,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 37
+  },
+  {
+   "date": "2026-10-28",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-10-29",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-10-30",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 21
+  },
+  {
+   "date": "2026-11-02",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-11-03",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 32
+  },
+  {
+   "date": "2026-11-04",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-11-05",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-11-06",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-11-09",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 27
+  },
+  {
+   "date": "2026-11-11",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 31
+  },
+  {
+   "date": "2026-11-12",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 30
+  },
+  {
+   "date": "2026-11-13",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 25
+  },
+  {
+   "date": "2026-11-16",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 23
+  },
+  {
+   "date": "2026-11-17",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-11-18",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-11-19",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 28
+  },
+  {
+   "date": "2026-11-20",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 26
+  },
+  {
+   "date": "2026-11-23",
+   "members": 218,
+   "covered": 216,
+   "missing": 2,
+   "banKnown": true,
+   "prOk": true,
+   "strict": false,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-11-25",
+   "members": 218,
+   "covered": 218,
+   "missing": 0,
+   "banKnown": true,
+   "prOk": true,
+   "strict": true,
+   "niftyBars": 25,
+   "picks": 24
+  },
+  {
+   "date": "2026-11-26",
+   "members": 218,
+   "covered": 218,
+   "missing": 0,
+   "banKnown": true,
+   "prOk": true,
+   "strict": true,
+   "niftyBars": 25,
+   "picks": 33
+  },
+  {
+   "date": "2026-11-27",
+   "members": 218,
+   "covered": 218,
+   "missing": 0,
+   "banKnown": true,
+   "prOk": true,
+   "strict": true,
+   "niftyBars": 7,
+   "picks": 23
+  },
+  {
+   "date": "2026-11-30",
+   "members": 218,
+   "covered": 218,
+   "missing": 0,
+   "banKnown": true,
+   "prOk": true,
+   "strict": true,
+   "niftyBars": 0,
+   "picks": 31
+  },
+  {
+   "date": "2026-12-01",
+   "members": 218,
+   "covered": 218,
+   "missing": 0,
+   "banKnown": true,
+   "prOk": true,
+   "strict": true,
+   "niftyBars": 0,
+   "picks": 27
+  },
+  {
+   "date": "2026-12-02",
+   "members": 218,
+   "covered": 218,
+   "missing": 0,
+   "banKnown": true,
+   "prOk": true,
+   "strict": true,
+   "niftyBars": 0,
+   "picks": 34
+  },
+  {
+   "date": "2026-12-03",
+   "members": 218,
+   "covered": 218,
+   "missing": 0,
+   "banKnown": true,
+   "prOk": true,
+   "strict": true,
+   "niftyBars": 0,
+   "picks": 29
+  },
+  {
+   "date": "2026-12-04",
+   "members": 218,
+   "covered": 218,
+   "missing": 0,
+   "banKnown": true,
+   "prOk": true,
+   "strict": true,
+   "niftyBars": 0,
+   "picks": 34
+  },
+  {
+   "date": "2026-12-07",
+   "members": 218,
+   "covered": 218,
+   "missing": 0,
+   "banKnown": true,
+   "prOk": true,
+   "strict": true,
+   "niftyBars": 0,
+   "picks": 30
+  },
+  {
+   "date": "2026-12-08",
+   "members": 218,
+   "covered": 218,
+   "missing": 0,
+   "banKnown": true,
+   "prOk": true,
+   "strict": true,
+   "niftyBars": 0,
+   "picks": 33
+  },
+  {
+   "date": "2026-12-09",
+   "members": 218,
+   "covered": 218,
+   "missing": 0,
+   "banKnown": true,
+   "prOk": true,
+   "strict": true,
+   "niftyBars": 0,
+   "picks": 32
+  }
+ ]
+}
