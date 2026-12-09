@@ -6,6 +6,7 @@
 // call these; components should not call fetch() for /api themselves.
 
 import type {
+  FlowBoardResponse, FlowReplayResponse, FlowSetupResponse, FlowPicksResponse,
   AlertBatchRequest,
   AlertCreateRequest,
   AlertRuleDto,
@@ -50,6 +51,7 @@ import type {
   ReplayRequest,
   ResultsResponse,
   RiskReturnsResponse,
+  StressPathsResponse,
   ScreenerResponse,
   SymbolsResponse,
   TimeMachineResponse,
@@ -137,6 +139,10 @@ const withAsOf = (params: Record<string, string>): Record<string, string> => {
 };
 
 export const api = {
+  flowBoard: (instrument: string, signal: AbortSignal) => getJson<FlowBoardResponse>("/api/flow/board", { instrument }, signal),
+  flowReplay: (day: string, at: number, instrument: string, signal: AbortSignal) => getJson<FlowReplayResponse>("/api/flow/replay", { day, at, instrument }, signal),
+  flowSetup: (symbol: string, at: number, instrument: string, signal: AbortSignal) => getJson<FlowSetupResponse>("/api/flow/setup", { symbol, at, instrument }, signal),
+  flowPicks: (from: string, to: string, instrument: string, signal: AbortSignal) => getJson<FlowPicksResponse>("/api/flow/picks", { from, to, instrument }, signal),
   /** Candles for a chart; `older` asks daily-based intervals for the bars from `from` up to (not including) `to`, epoch ms. */
   chart: (symbol: string, interval: string, range: string, signal?: AbortSignal, older?: { from: number; to: number }) =>
     getJson<ChartResponse>("/api/chart", { symbol, interval, range, from: older?.from, to: older?.to, asOf: asOf(), replay: replay() }, signal),
@@ -174,6 +180,7 @@ export const api = {
 
   /** Daily returns of open trades and plan ideas for the risk model (issue #40); "syncing" while a past day's bars are read. */
   riskReturns: (symbols: string[]) => getStatusJson<RiskReturnsResponse>("/api/plan/returns", withAsOf({ symbols: csv(symbols) })),
+  stressPaths: (symbols: string[]) => getStatusJson<StressPathsResponse>("/api/plan/stress", { symbols: csv(symbols) }),
 
   /** The value screen (#105): the full-market value + quality shortlist, as of the Time Machine's day when set; "syncing" while the day's first build runs. */
   value: (signal?: AbortSignal) => getStatusJson<ValueScreenResponse>("/api/value", withAsOf({}), signal),

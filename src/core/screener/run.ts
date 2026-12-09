@@ -5,6 +5,7 @@
 import type { DailyBar } from "@/core/types";
 import { computeFeatures, rankRelativeStrength, volAdjustedMomentum, type Features } from "./features";
 import { factsFrom } from "./score";
+import { classifyJump, jumpInputsFrom, onResultsDay, type JumpCheck } from "./jumpCheck";
 import { SCREENS, type MarketOverview, type MarketRow, type ScreenContext, type ScreenerRow, type SectorStat } from "./screens";
 import { warningsFor } from "./warnings";
 
@@ -69,7 +70,7 @@ export function runScreens(sets: FeatureSets, ctx: ScreenContext, members: Map<s
         live: f.live,
         close: f.close,
         changePct: f.changePct,
-        volRatio: screen.id === "pos-base-breakout" ? f.volRatio50 : f.volRatio20,
+        volRatio: screen.id === "pos-base-breakout" ? f.volRatio50 : screen.id === "pos-breakout-volume" ? jumpInputsFrom(f).volRatio : f.volRatio20,
         deliveryPct: finite(f.deliveryPct),
         rsi14: f.rsi14,
         rsRank: f.rsRank,
@@ -82,6 +83,21 @@ export function runScreens(sets: FeatureSets, ctx: ScreenContext, members: Map<s
       .sort((a, b) => b.score - a.score);
   }
   return results;
+}
+
+/**
+ * The jump check (jumpCheck.ts, issue #121) of each stock's latest completed
+ * session, from its end-of-day features: symbol → check, for the stocks with a
+ * label (most have none). `resultsDays` gives a stock's results board-meeting dates.
+ */
+export function jumpChecks(eod: readonly Features[], resultsDays: (symbol: string) => readonly number[] | undefined): Record<string, JumpCheck> {
+  const out: Record<string, JumpCheck> = {};
+  for (const f of eod) {
+    if (!Number.isFinite(f.changePct)) continue;
+    const check = classifyJump(jumpInputsFrom(f, onResultsDay(f.date, resultsDays(f.symbol))));
+    if (check.label !== "none") out[f.symbol] = check;
+  }
+  return out;
 }
 
 /** Top movers and sector stats for the whole universe (every stock, not only screen matches). */

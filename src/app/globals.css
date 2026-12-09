@@ -400,6 +400,31 @@ select.tx-input option { background: var(--surface-2); color: var(--text); }
 /* Options (#36): neutral like the OI tag — information, not a signal. */
 .tx-tag-iv { background: transparent; border: 1px dashed var(--border-strong); color: var(--text-muted, var(--text-subtle)); cursor: help; }
 .tx-eod-tag { margin-right: 2px; background: transparent; color: var(--warn); box-shadow: inset 0 0 0 1px var(--warn-border); }
+/* Jump check (#121): what kind of move the latest session was. Subtle; tokens only, so both themes work. */
+.tx-jump {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  margin-left: var(--sp-1);
+  padding: 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  vertical-align: middle;
+  cursor: help;
+}
+.tx-jump.is-positive { border-color: var(--pos-border); background: var(--pos-soft); color: var(--pos); }
+.tx-jump.is-caution { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
+.tx-jump.is-neutral { border-style: dashed; }
+.tx-jump.is-compact { height: 14px; padding: 0 4px; }
+.tx-wl-symbol .tx-jump, .tx-legend-head .tx-jump { margin-left: 0; flex: none; }
+.tx-legend-head .tx-jump { align-self: center; }
 
 /* Count pill used in tabs, menus and the dock */
 .tx-scr-count, .tx-dock-count, .tx-tb-count, .tx-setup-n, .tx-lguide-count {

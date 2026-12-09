@@ -737,6 +737,15 @@ export class HubClient {
     return body;
   }
 
+  async flowLease(symbols: string[]): Promise<{ granted: string[]; denied: string[] }> {
+    const response = await this.#fetch(this.href("/v1/live/lease"), {
+      method: "POST", headers: this.headers({"Content-Type":"application/json"}), cache: "no-store",
+      body: JSON.stringify({owner:"tradex-flow", symbols, ttlSec:600}), signal:AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!response.ok) throw new HubError("Flow lease request failed", response.status, "lease_failed");
+    return response.json();
+  }
+
   /** Quotes for any number of symbols (asked for in batches of 100). */
   async quotes(symbols: string[]): Promise<HubQuotes> {
     const unique = [...new Set(symbols)];

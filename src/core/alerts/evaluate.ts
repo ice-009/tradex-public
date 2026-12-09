@@ -22,7 +22,7 @@ import { istParts } from "@/core/market/session";
 // second tick, a restart or a second server can't send one trigger twice.
 // Delayed quotes (the hub's stored last price, not a live one) never fire.
 
-export type AlertKind = "price" | "move" | "plan-entry" | "trade-stop" | "trade-target";
+export type AlertKind = "flow" | "price" | "move" | "plan-entry" | "trade-stop" | "trade-target";
 export type PriceDirection = "above" | "below";
 export type MoveDirection = "up" | "down" | "either";
 

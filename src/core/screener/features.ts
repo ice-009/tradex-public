@@ -1,6 +1,7 @@
 import type { Bar } from "@/core/types";
 import { INDICATORS, ema, sma, type Series } from "@/core/indicators/indicators";
 import { detectPatterns, nearestLevels, type PatternKind } from "@/core/indicators/patterns";
+import { HIGH_WINDOW, VALUE_WINDOW, VOLUME_WINDOW, priorMax, priorMedian } from "./jumpCheck";
 
 /** The best bullish chart pattern on the daily chart (see src/chart/patterns.ts). */
 export interface PatternSummary {
@@ -54,6 +55,12 @@ export interface Features {
   volRatio50: number;
   /** Average daily traded value over 20 sessions, ₹ crore. */
   turnoverCr20: number;
+  /** The jump check's baselines (jumpCheck.ts, issue #121): median volume of the 20 sessions before today (≥ 15 of them)... */
+  volMedian20: number;
+  /** ...median traded value of the 60 sessions before, ₹ crore (≥ 40 of them)... */
+  valueMedian60Cr: number;
+  /** ...and the highest close of the 252 sessions before (≥ 200 of them). */
+  closeHigh252Prev: number;
 
   sma5: number;
   sma20: number;
@@ -278,6 +285,9 @@ export function computeFeatures(symbol: string, input: DailyInput[], live: boole
     volRatio20: avgVol20 > 0 ? today.v / avgVol20 : NaN,
     volRatio50: avgVol50 > 0 ? today.v / avgVol50 : NaN,
     turnoverCr20,
+    volMedian20: priorMedian((j) => volumes[j], 0, n - 1, VOLUME_WINDOW.length, VOLUME_WINDOW.min),
+    valueMedian60Cr: priorMedian((j) => (closes[j] * volumes[j]) / 1e7, 0, n - 1, VALUE_WINDOW.length, VALUE_WINDOW.min),
+    closeHigh252Prev: priorMax((j) => closes[j], 0, n - 1, HIGH_WINDOW.length, HIGH_WINDOW.min),
     sma5: at(sma(closeSeries, 5)),
     sma20: at(sma20),
     sma20Prev: at(sma20, 1),
