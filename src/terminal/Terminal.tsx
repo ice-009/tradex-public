@@ -30,12 +30,13 @@ import { useHighLowPolling } from "@/client/highLowFeed";
 import { SmcGuide } from "./SmcGuide";
 import { LayoutGuide } from "./LayoutGuide";
 import { Watchlist } from "./Watchlist";
-import { LAYOUTS, addToWatchlist, engines, getState, setTool, toggleWatchlist, updateActiveCell, useTerminal } from "./store";
+import { LAYOUTS, addToWatchlist, engines, getState, setTool, toggleWatchlist, updateActiveCell, updateScreener, useTerminal } from "./store";
 import { TerminalUIContext, type TerminalUI } from "./ui";
 import { useScreenerPolling } from "@/client/screenerFeed";
 import { stepIdea } from "./ideaActions";
 import { BottomDock, WidgetBar } from "./Dock";
 import { Splitter } from "./Splitter";
+import { NARROW_MAX_WIDTH, isPhoneWidth } from "./breakpoints";
 import { api } from "@/client/api";
 import { DEFAULT_SIZES, addPresetList, setSizes, setState, type LayoutId } from "./store";
 
@@ -50,8 +51,6 @@ const PAST_OFF: Partial<Record<string, string>> = {
   lab: "The Signal Lab (its periods run up to today)",
 };
 
-/** Matches the CSS breakpoint where the sidebar turns into a drawer. */
-const NARROW_MAX_WIDTH = 1100;
 
 const TOOL_SHORTCUTS: Record<string, Tool> = { KeyT: "trendline", KeyH: "hline", KeyF: "fib", KeyR: "rect" };
 
@@ -118,6 +117,8 @@ function Workspace() {
   // Where the sidebar is a drawer over the chart (iPad portrait), start with the chart visible.
   useEffect(() => {
     if (window.innerWidth <= NARROW_MAX_WIDTH && getState().watchlistOpen) toggleWatchlist();
+    // On a phone an open panel covers the chart: start on the chart there too (the dock reopens the panel).
+    if (isPhoneWidth() && getState().screener.open) updateScreener({ open: false, maximized: false });
   }, []);
 
   const cellCount = LAYOUTS.find((entry) => entry.id === layout)?.cells ?? 1;
@@ -184,7 +185,8 @@ function Workspace() {
         <HubBanner />
         <TimeMachineBanner />
         <ReplayBar />
-        <div className="tx-body">
+        {/* has-panel: on phones the open bottom panel takes the whole body (globals.css, "Phones"). */}
+        <div className={`tx-body ${screenerOpen ? "has-panel" : ""}`}>
           <DrawingToolbar />
           <div className={`tx-center ${screenerOpen && screenerMax ? "is-max" : ""}`}>
             <ChartGrid layout={layout} cellCount={cellCount} activeCell={activeCell} />
