@@ -87,6 +87,70 @@ async function dayShared(hub: HubClient, day: number) {
   return { universe, ban, actions, lots, results };
 }
 
+/** The day's facts a stock's reference is built from, besides its daily bars. */
+export interface ReferenceFacts {
+  sector: string;
+  /** The day's F&O ban list; null = not known. */
+  banned: readonly string[] | null;
+  /** Stocks with an ex-date (any corporate action) on the day. */
+  exDates: readonly string[];
+  /** Results dates (YYYY-MM-DD) from the day up to the next session. */
+  results: ReadonlyArray<{ symbol: string; date: string }>;
+  lotSize: number | null;
+}
+
+/**
+ * One stock's pre-open reference for `day` from its daily bars (any span; only bars before the
+ * day are used) and the day's facts. Null without a previous session. Shared by the live job
+ * and the replay rebuild, so both rank on the same numbers.
+ */
+export function referenceFrom(
+  symbol: string,
+  candles: ReadonlyArray<{ t: number; o: number; h: number; l: number; c: number; v: number; dp?: number | null }>,
+  day: number,
+  facts: ReferenceFacts,
+): FlowReference | null {
+  const bars = candles
+    .filter((b) => b.t < day)
+    .map((b) => ({ ...b, dp: b.dp ?? undefined }));
+  const prev = bars.at(-1);
+  if (!prev) return null;
+  const avg = avgMoveFromDaily(bars);
+  const ma = (n: number) =>
+    bars.length >= n
+      ? bars.slice(-n).reduce((sum, b) => sum + b.c, 0) / n
+      : null;
+  const events: FlowEvent[] = [];
+  if (facts.banned?.includes(symbol))
+    events.push({ kind: "fo_ban", note: "F&O ban" });
+  if (facts.exDates.includes(symbol))
+    events.push({ kind: "ex_date", note: "Corporate action today" });
+  for (const event of facts.results)
+    if (event.symbol === symbol)
+      events.push({
+        kind: event.date === iso(day) ? "results_today" : "results_next",
+        note: "Results " + event.date,
+      });
+  return {
+    symbol,
+    sector: facts.sector,
+    avgMove: avg.avgMove ?? 0,
+    sessions: avg.sessions,
+    prevHigh: prev.h,
+    prevLow: prev.l,
+    prevClose: prev.c,
+    ma20: ma(20),
+    ma50: ma(50),
+    ma200: ma(200),
+    lotSize: facts.lotSize,
+    turnoverCr:
+      bars.length >= 20
+        ? median(bars.slice(-20).map((b) => (b.v * b.c) / 1e7))
+        : null,
+    events,
+  };
+}
+
 export async function referencesFor(
   hub: HubClient,
   symbols: string[],
@@ -110,45 +174,14 @@ export async function referencesFor(
   const industries = new Map(universe.map((row) => [row.symbol, row.industry]));
   for (const symbol of need) {
     cache.tried.add(symbol);
-    const bars = (series.series[symbol]?.candles ?? [])
-      .filter((b) => b.t < day)
-      .map((b) => ({ ...b, dp: b.dp ?? undefined }));
-    const prev = bars.at(-1);
-    if (!prev) continue;
-    const avg = avgMoveFromDaily(bars);
-    const ma = (n: number) =>
-      bars.length >= n
-        ? bars.slice(-n).reduce((sum, b) => sum + b.c, 0) / n
-        : null;
-    const events: FlowEvent[] = [];
-    if (ban?.tradeDate === iso(day) && ban.symbols.includes(symbol))
-      events.push({ kind: "fo_ban", note: "F&O ban" });
-    if (actions?.actions.some((a) => a.symbol === symbol && a.exDay === day))
-      events.push({ kind: "ex_date", note: "Corporate action today" });
-    for (const event of results?.events ?? [])
-      if (event.symbol === symbol)
-        events.push({
-          kind: event.date === iso(day) ? "results_today" : "results_next",
-          note: "Results " + event.date,
-        });
-    cache.data[symbol] = {
-      symbol,
+    const reference = referenceFrom(symbol, series.series[symbol]?.candles ?? [], day, {
       sector: industries.get(symbol) || "Unknown",
-      avgMove: avg.avgMove ?? 0,
-      sessions: avg.sessions,
-      prevHigh: prev.h,
-      prevLow: prev.l,
-      prevClose: prev.c,
-      ma20: ma(20),
-      ma50: ma(50),
-      ma200: ma(200),
+      banned: ban?.tradeDate === iso(day) ? ban.symbols : null,
+      exDates: actions?.actions.filter((a) => a.exDay === day).map((a) => a.symbol) ?? [],
+      results: (results?.events ?? []).map((event) => ({ symbol: event.symbol, date: event.date })),
       lotSize: lots?.lots[symbol] ?? null,
-      turnoverCr:
-        bars.length >= 20
-          ? median(bars.slice(-20).map((b) => (b.v * b.c) / 1e7))
-          : null,
-      events,
-    };
+    });
+    if (reference) cache.data[symbol] = reference;
   }
   return cache.data;
 }

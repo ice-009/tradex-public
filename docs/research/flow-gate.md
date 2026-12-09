@@ -120,3 +120,35 @@ change the v1 verdict; adopting it would need a new engine version and its own f
 - H4: mean net R > 0 at 15 bp, and DSR ≥ 0.95.
 - **pass** only if the sample is sufficient and H1–H4 all hold; **fail** if it is sufficient and any
   fails; **inconclusive** if it is not sufficient. The verdict is written to `src/core/flow/gate.ts`.
+
+## Quarterly re-test (added 10 Dec 2026, before any re-test was run)
+
+The protocol above says to re-test on subsequent non-overlapping quarters and never to pool a
+failing quarter into earlier results. This section fixes how; it does not change the protocol or
+Addendum A.
+
+- **Window.** A calendar quarter (or the remainder of one) of completed sessions that starts
+  **after** the last day of every window already used: the v1 study (11 Dec 2025 – 9 Dec 2026)
+  and every committed re-test (`docs/research/flow-gate-retest-<from>_<to>.json`). The first is
+  10 Dec 2026 – 31 Mar 2027, run in the first week of April 2027; then each calendar quarter.
+- **Run.** `npm run flow:retest -- --from YYYY-MM-DD --to YYYY-MM-DD` (optionally `--ban <dir>`
+  of NSE `fo_secban_DDMMYYYY.csv` files and `--universe <fno.json>` as in the report; without
+  `--ban` the hub's stored ban lists are used). It refuses an overlapping or unfinished window,
+  replays the window with `scripts/research/flow/gate-study.ts` exactly as the v1 study did (same
+  engine version, inputs, variants V0–V3, samples and statistics, N = 8 trials for the deflated
+  Sharpe), analyzes the window **on its own**, and prints the verdict. It reads the hub database
+  through an immutable URI, never calls the broker and never edits `FLOW_GATE`.
+- **Decision.** The registered H1–H4 on V0 in the registered sample (every F&O member covered,
+  ban and results known). Because a quarter has about 62 sessions, the sufficiency floor for a
+  re-test is **≥ 40 sessions**, ≥ 100 filled V0 trades, ≥ 30 per side and ≥ 20 per chronological
+  half; below it the quarter is **inconclusive**. (Code: `src/core/flow/retest.ts`.)
+- **What it changes.**
+  - Gate in force is **pass**: a passing quarter keeps it. A failing **or inconclusive** quarter
+    drops the board to watch mode: `FLOW_GATE.verdict` becomes `fail`, with that quarter's report.
+    Getting back to picks needs a new pre-registered study and forward validation.
+  - Gate in force is not a pass (engine v1 today: inconclusive): the quarter is evidence only and
+    cannot turn picks on, whatever it shows. A rule change still needs a new engine version and its
+    own registered study.
+- **Record.** Commit the printed `results.json` as `docs/research/flow-gate-retest-<from>_<to>.json`
+  with a short report next to it, whatever the verdict, so the next window starts after it. Failed
+  or inconclusive quarters are reported, not dropped.
