@@ -1,6 +1,8 @@
 import "server-only";
 
 import { composeBrief, type Brief, type BriefPlanInput, type BriefTradeInput } from "@/core/alerts/brief";
+import { flowDaySummary } from "@/core/flow/evidence";
+import { FLOW_GATE } from "@/core/flow/gate";
 import type { WatchedIdea } from "@/core/alerts/evaluate";
 import { DAY_MS, istDayKey, istParts } from "@/core/market/session";
 import type { LedgerRecord } from "@/core/plan/seal";
@@ -14,6 +16,7 @@ import { readLedger } from "@/server/providers/planLedger";
 import { getFnoBan, getResultsCalendar } from "@/server/providers/reference";
 import { banHistory } from "@/server/providers/referenceHistory";
 import { userIdFor } from "./alerts";
+import { storedPicks } from "./flowRecord";
 import { healthReport } from "./health";
 
 // The pre-market brief (issue #35): gathers today's pieces for one user and
@@ -109,12 +112,13 @@ export async function buildBrief(userId: string, now = Date.now()): Promise<Brie
   const day = istParts(now).day;
   const calendar = await calendarSet();
   const previous = previousTradingDay(day, calendar);
-  const [settings, trades, ban, results, health] = await Promise.all([
+  const [settings, trades, ban, results, health, flowPicks] = await Promise.all([
     prisma.alertSettings.findUnique({ where: { userId } }),
     openTrades(userId, now),
     getFnoBan().catch(() => null),
     getResultsCalendar().catch(() => null),
     healthReport(now).catch(() => null),
+    previous === null ? null : storedPicks("cash", previous, previous).catch(() => null),
   ]);
   const banToday = ban?.available ? ban.symbols : null;
   // The previous session's list, from the hub's history (the one before today's list's trade date).
@@ -134,6 +138,7 @@ export async function buildBrief(userId: string, now = Date.now()): Promise<Brie
     watchlist: watchlistOf(settings?.watchlist),
     ban: { today: banToday, previous: banPrevious },
     health: health ? { verdict: health.verdict, issues: health.issues } : null,
+    flow: previous !== null && flowPicks ? flowDaySummary(previous, flowPicks, FLOW_GATE) : null,
   });
 }
 

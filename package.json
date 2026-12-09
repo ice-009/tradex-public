@@ -19,7 +19,8 @@
     "postinstall": "prisma generate",
     "lab": "node scripts/lab.mjs",
     "ledger": "node scripts/ledger.mjs",
-    "research": "node scripts/research.mjs"
+    "research": "node scripts/research.mjs",
+    "flow:retest": "jiti scripts/research/flow/retest.ts"
   },
   "dependencies": {
     "@prisma/adapter-better-sqlite3": "^7.10.1",

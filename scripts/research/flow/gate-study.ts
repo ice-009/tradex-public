@@ -22,6 +22,7 @@ import { replayFlowDay, replaySessionStart } from "../../../src/core/flow/replay
 import { scoreFlowPick } from "../../../src/core/flow/score";
 import { avgMoveFromDaily } from "../../../src/core/flow/strength";
 import { clusteredMean, deflatedSharpes, type ClusteredMean } from "../../../src/core/flow/gateStats";
+import { gateVerdict, hypotheses, isSufficient, V1_SUFFICIENCY, type GateSufficiency } from "../../../src/core/flow/retest";
 import { FLOW_ENGINE_VERSION, type FlowEvent, type FlowReference, type FlowPickRecord } from "../../../src/core/flow/types";
 import { median } from "../../../src/core/value/stats";
 import type { Bar, DailyBar } from "../../../src/core/types";
@@ -127,6 +128,11 @@ async function replay() {
     // Regular sessions open at 09:15 (the Sunday budget session of 1 Feb 2026 did; the evening
     // Muhurat session of 8 Nov 2026 did not and is excluded).
     .filter((d) => db.prepare("select 1 from candles where symbol = 'RELIANCE' and tf = '5m' and t = ?").get(replaySessionStart(d)) !== undefined);
+  if (!sessions.length) {
+    console.error("No regular sessions in this window.");
+    db.close();
+    return;
+  }
   if (!process.env.FLOW_STUDY_WORKER) {
     // The data revision read: when, and how many stored 5-minute bars the database held.
     const bars5m = Number((db.prepare("select sum(count) as n from series where tf = '5m'").get() as Row).n);
@@ -155,6 +161,10 @@ async function replay() {
 function replayRange(sessions: number[], banDir: string | undefined, universeFile: string | undefined): StudySession[] {
   const db = openHub();
   const ban = loadBan(banDir);
+  // Days without a ban file: the hub's own stored lists (fo_ban, kept since Nov 2026). Files win.
+  for (const r of db.prepare("select trade_date, symbols from fo_ban where trade_date between ? and ?").all(sessions[0], sessions.at(-1)!) as Row[]) {
+    if (!ban.has(Number(r.trade_date))) ban.set(Number(r.trade_date), new Set(JSON.parse(String(r.symbols)) as string[]));
+  }
   const sectors = loadSectors(universeFile);
   const allDays = (db.prepare("select distinct day from fo_futures where day >= ? order by day").all(sessions[0] - 10 * DAY) as Row[]).map((r) => Number(r.day));
   const holidays = new Set((db.prepare("select day from calendar_days where kind = 'holiday'").all() as Row[]).map((r) => Number(r.day)));
@@ -350,13 +360,17 @@ function summarize(sessions: StudySession[], keep: (p: StudyPick) => boolean) {
   return { stats, dailyReturns: days.map((d) => daily.get(d)!) };
 }
 
-function analyze() {
-  const dir = arg("in")!;
-  const outFile = arg("out")!;
-  const meta = existsSync(path.join(dir, "meta.json")) ? JSON.parse(readFileSync(path.join(dir, "meta.json"), "utf8")) : null;
-  const sessions: StudySession[] = readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort()
+export function readSessions(dir: string): StudySession[] {
+  return readdirSync(dir).filter((f) => f.endsWith(".jsonl")).sort()
     .flatMap((f) => readFileSync(path.join(dir, f), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as StudySession))
     .sort((a, b) => a.day - b.day);
+}
+
+/**
+ * The registered statistics for every variant and sample, and the verdict under `rule` (V1 for
+ * the v1 study; the quarterly floor for a re-test). Exported for scripts/research/flow/retest.ts.
+ */
+export function analyzeSessions(sessions: StudySession[], meta: { runAt: string; bars5m: number; sessions: number } | null, rule: GateSufficiency = V1_SUFFICIENCY) {
   const results: Record<string, Record<string, ReturnType<typeof summarize>>> = {};
   for (const [sample, s] of Object.entries(SAMPLES)) {
     results[sample] = {};
@@ -370,20 +384,14 @@ function analyze() {
     return { sample, variant, ...rest, dailySharpe: d && { sr: round(d.sr), sr0: round(d.sr0), skew: round(d.skew, 3), kurt: round(d.kurt, 3), days: d.observations, dsr: round(d.dsr, 4) } };
   });
   const primary = table.find((r) => r.sample === "primary" && r.variant === "V0")!;
-  const sufficient = primary.sessions >= 120 && primary.filled >= 100 && primary.longs.n >= 30 && primary.shorts.n >= 30 && primary.halves.first.n >= 20 && primary.halves.second.n >= 20;
-  const h = (row: typeof primary) => ({
-    H1: row.net10.mean !== null && row.net10.mean >= 0.1 && row.net10.t !== null && row.net10.t >= 2,
-    H2: row.twin.advantage.mean !== null && row.twin.advantage.mean >= 0.1 && row.twin.advantage.t !== null && row.twin.advantage.t >= 2,
-    H3: [row.halves.first.mean, row.halves.second.mean, row.longs.mean, row.shorts.mean].every((m) => m !== null && m > 0),
-    H4: row.net15.mean !== null && row.net15.mean > 0 && (row.dailySharpe?.dsr ?? 0) >= 0.95,
-  });
-  const hypotheses = Object.fromEntries(table.map((row) => [`${row.sample}/${row.variant}`, h(row)]));
-  const primaryH = h(primary);
-  const verdict = !sufficient ? "inconclusive" : Object.values(primaryH).every(Boolean) ? "pass" : "fail";
+  const sufficient = isSufficient(primary, rule);
+  const hypothesesBy = Object.fromEntries(table.map((row) => [`${row.sample}/${row.variant}`, hypotheses(row)]));
+  const primaryH = hypotheses(primary);
+  const verdict = gateVerdict(primary, rule);
   const coverage = sessions.map((s) => ({ date: s.date, members: s.members, covered: s.covered, missing: s.missing.length, banKnown: s.banKnown, prOk: s.prOk, strict: s.strict, niftyBars: s.niftyBars, picks: s.picks.length }));
   const missingDays = new Map<string, number>();
   for (const s of sessions) for (const m of s.missing) missingDays.set(m, (missingDays.get(m) ?? 0) + 1);
-  const result = {
+  return {
     engineVersion: FLOW_ENGINE_VERSION,
     protocol: "docs/research/flow-gate.md (Addendum A)",
     data: meta && { runAt: meta.runAt, bars5m: meta.bars5m, sessions: meta.sessions },
@@ -393,12 +401,19 @@ function analyze() {
     samples: Object.fromEntries(Object.entries(SAMPLES).map(([k, v]) => [k, { rule: v.rule, sessions: sessions.filter(v.keep).length }])),
     verdict, sufficient, primaryHypotheses: primaryH,
     table,
-    hypotheses,
+    hypotheses: hypothesesBy,
     missingMembers: Object.fromEntries([...missingDays].sort((a, b) => b[1] - a[1])),
     coverage,
   };
+}
+
+function analyze() {
+  const dir = arg("in")!;
+  const outFile = arg("out")!;
+  const meta = existsSync(path.join(dir, "meta.json")) ? JSON.parse(readFileSync(path.join(dir, "meta.json"), "utf8")) : null;
+  const result = analyzeSessions(readSessions(dir), meta);
   writeFileSync(outFile, JSON.stringify(result, null, 1) + "\n");
-  console.log(JSON.stringify({ verdict, sufficient, primaryH, window: result.window, samples: result.samples }, null, 1));
+  console.log(JSON.stringify({ verdict: result.verdict, sufficient: result.sufficient, primaryH: result.primaryHypotheses, window: result.window, samples: result.samples }, null, 1));
 }
 
 const command = SCRIPT ? process.argv[process.argv.indexOf(SCRIPT) + 1] : undefined;

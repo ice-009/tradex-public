@@ -223,3 +223,12 @@
   font-size: var(--fs-sm);
   color: var(--text-muted);
 }
+
+/* Evidence view (issue #134) */
+.tx-flow td.flow-wrap {
+  white-space: normal;
+  min-width: 220px;
+}
+.flow-card p.flow-meaning {
+  color: var(--text);
+}
