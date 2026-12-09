@@ -50,6 +50,7 @@ import type {
   ReplayRequest,
   ResultsResponse,
   RiskReturnsResponse,
+  StressPathsResponse,
   ScreenerResponse,
   SymbolsResponse,
   TimeMachineResponse,
@@ -178,6 +179,7 @@ export const api = {
 
   /** Daily returns of open trades and plan ideas for the risk model (issue #40); "syncing" while a past day's bars are read. */
   riskReturns: (symbols: string[]) => getStatusJson<RiskReturnsResponse>("/api/plan/returns", withAsOf({ symbols: csv(symbols) })),
+  stressPaths: (symbols: string[]) => getStatusJson<StressPathsResponse>("/api/plan/stress", { symbols: csv(symbols) }),
 
   /** The value screen (#105): the full-market value + quality shortlist, as of the Time Machine's day when set; "syncing" while the day's first build runs. */
   value: (signal?: AbortSignal) => getStatusJson<ValueScreenResponse>("/api/value", withAsOf({}), signal),

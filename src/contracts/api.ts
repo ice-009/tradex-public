@@ -5,6 +5,7 @@
 //
 // Types only: this module has no runtime code and imports only from src/core.
 
+import type { ScenarioPaths } from "@/core/risk/stress";
 import type { ValueCompany, ValueScreen } from "@/core/value/types";
 import type { FlowBoard, FlowGateVerdict, FlowInstrument, FlowPickRecord, FlowStats, IntradaySetup } from "@/core/flow/types";
 import type { CostModel, CostPresetId } from "@/core/backtest/costs";
@@ -531,6 +532,19 @@ export type RiskReturnsResponse =
       industries: Record<string, string>;
       /** Stocks with no daily bars in the window. */
       missing: string[];
+      notes: string[];
+    }
+  | { status: "syncing"; progress: { done: number; total: number } }
+  | { status: "error"; error: string };
+
+/** GET /api/plan/stress: the crash windows' daily paths for the stress test (src/core/risk/stress.ts). */
+export type StressPathsResponse =
+  | {
+      status: "ready";
+      /** Per scenario (CRASHES' ids): NIFTY's, the stocks' and their sectors' paths relative to the base close. */
+      scenarios: ScenarioPaths[];
+      /** Each stock's industry (today's classification). */
+      industries: Record<string, string>;
       notes: string[];
     }
   | { status: "syncing"; progress: { done: number; total: number } }
