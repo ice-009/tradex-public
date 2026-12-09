@@ -34,6 +34,14 @@
 //    approximation (straddle ≈ 0.8·σ√T·F), put skew, max pain and OI walls near
 //    the money, and ivPercentile over the 365 days up to each day, as the hub
 //    computes it. TCS answers 503 not_ready, so the panel's message can be seen.
+//  - Results dates (/v1/results-calendar) for INFY only, and only when asked
+//    for that one stock (`symbol=`), as the chart's results move (#37) asks:
+//    twelve quarters to 15 Oct 2026 (one meeting listed twice, as the hub
+//    does when a meeting moves) and one coming on 4 Dec 2026, between the
+//    stub's near (26 Nov) and next (31 Dec) stock expiries. INFY's expiries
+//    that span a results date carry a 5.5% results move in their ATM IV, so
+//    the term structure prices it. The market-wide calendar stays empty, so
+//    the screener's results screens (and the chart baselines) don't change.
 //
 //  - The value screen's data (market-data-hub#65/#66 shapes): statements for a
 //    dozen large companies (/v1/fundamentals/latest, /v1/fundamentals),
@@ -354,6 +362,16 @@ const OPTION_UNDERLYINGS = [...OPTION_INDICES, ...FNO];
 /** A symbol the stub has no summaries for at all: the hub's "nothing stored yet" answer, for the panel's message. */
 const OPTIONS_NOT_READY = "TCS";
 const optionCache = new Map();
+/** Results dates per stock (see the header), and the move options price for each. */
+const RESULTS = {
+  INFY: ["2023-10-12", "2024-01-11", "2024-04-18", "2024-07-18", "2024-10-17", "2025-01-16", "2025-04-17", "2025-07-17", "2025-10-16", "2026-01-15", "2026-04-16", "2026-07-16", "2026-10-13", "2026-10-15", "2026-12-04"],
+};
+const RESULTS_MOVE = 0.055;
+/** An expiry's ATM IV with the results it spans priced in: σ² + e² / T. */
+function withResults(symbol, t, expiry, iv) {
+  const event = (RESULTS[symbol] ?? []).map((date) => Date.parse(`${date}T00:00:00Z`)).find((day) => day > t && day < expiry);
+  return event === undefined ? iv : Math.sqrt(iv * iv + (RESULTS_MOVE * RESULTS_MOVE * 365) / ((expiry - t) / DAY));
+}
 const r4 = (value) => (value === null || !Number.isFinite(value) ? null : Math.round(value * 10_000) / 10_000);
 const r2 = (value) => (value === null || !Number.isFinite(value) ? null : Math.round(value * 100) / 100);
 
@@ -444,8 +462,8 @@ function optionSeries(symbol) {
     // Near-term IV moves more than the 30-day point; usually a little below it when calm.
     const nearIv = Math.max(0.05, iv30 * (1 + (iv30 / base - 1) * 0.3 - 0.02 + (rand() - 0.5) * 0.04) * (nearDays < 5 ? 1.05 : 1));
     const nextIv = Math.max(0.05, iv30 * (1 + (rand() - 0.5) * 0.03));
-    const near = optionLeg(bar.t, nearExpiry, bar.c, nearIv, index, rand, 0.065);
-    const next = optionLeg(bar.t, nextExpiry, bar.c, nextIv, index, rand, 0.065);
+    const near = optionLeg(bar.t, nearExpiry, bar.c, withResults(symbol, bar.t, nearExpiry, nearIv), index, rand, 0.065);
+    const next = optionLeg(bar.t, nextExpiry, bar.c, withResults(symbol, bar.t, nextExpiry, nextIv), index, rand, 0.065);
     const callVolume = Math.round((index ? 4e6 : 4e4) * (0.4 + rand()));
     const putVolume = Math.round(callVolume * (0.6 + rand() * 0.7));
     const callOi = Math.round((near.callOi + next.callOi) * 1.15);
@@ -703,7 +721,11 @@ const routes = {
   "/v1/results-calendar": (url, res) => {
     const from = url.searchParams.get("from") ?? iso(LAST_SESSION);
     const to = url.searchParams.get("to") ?? iso(LAST_SESSION + 60 * DAY);
-    send(res, 200, { from, to, fetchedAt: LAST_SESSION, events: [] });
+    const symbol = (url.searchParams.get("symbol") ?? "").toUpperCase();
+    const events = (symbol ? RESULTS[symbol] ?? [] : [])
+      .filter((date) => date >= from && date <= to)
+      .map((date) => ({ symbol, date, day: Date.parse(`${date}T00:00:00Z`), company: `${symbol} Limited`, purpose: "Financial Results" }));
+    send(res, 200, { from, to, asOf: iso(LAST_SESSION), fetchedAt: LAST_SESSION, events });
   },
 
   "/v1/fo/oi/day": (url, res) => send(res, 200, oiDay()),

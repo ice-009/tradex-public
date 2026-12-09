@@ -38,6 +38,7 @@ import type {
   LiveRecordResponse,
   LotsResponse,
   OptionRange,
+  OptionConeResponse,
   OptionsDayResponse,
   OptionsResponse,
   PlanGradesResponse,
@@ -253,6 +254,9 @@ export const api = {
 
   /** An underlying's daily option summaries (IV term, skew, PCR, max pain, straddle) and IV history, as of the Time Machine's day when set. */
   options: (symbol: string, range: OptionRange, signal?: AbortSignal) => getStatusJson<OptionsResponse>("/api/options", withAsOf({ symbol, range }), signal),
+
+  /** The chart's expected-move cones and results move for an underlying, as of the Time Machine's day when set. */
+  optionCone: (symbol: string, signal?: AbortSignal) => getStatusJson<OptionConeResponse>("/api/options/cone", withAsOf({ symbol }), signal),
 
   /** Every underlying's option summary on the newest stored day (on or before the Time Machine's day). */
   optionsDay: (signal?: AbortSignal) => getStatusJson<OptionsDayResponse>("/api/options/day", withAsOf({}), signal),

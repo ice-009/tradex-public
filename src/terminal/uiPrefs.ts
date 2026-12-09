@@ -19,6 +19,8 @@ export interface UIPrefs {
   showSupports: boolean;
   /** Draw automatic chart patterns + S/R zones on every chart. */
   autoPatterns: boolean;
+  /** Draw options-implied expected-move cones (and the results move) on charts of underlyings with options (issue #37). */
+  showCones: boolean;
   /** Position sizing (setup card): trading capital in ₹ and the most one trade may lose, % of capital. */
   capital: number;
   riskPct: number;
@@ -37,7 +39,7 @@ export interface UIPrefs {
 }
 
 const STORAGE_KEY = UI_PREFS_KEY;
-const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, showPlans: true, showSupports: true, autoPatterns: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold, valueCapital: 500_000, valueProfile: "balanced", theme: DEFAULT_THEME_CHOICE };
+const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, showPlans: true, showSupports: true, showCones: false, autoPatterns: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold, valueCapital: 500_000, valueProfile: "balanced", theme: DEFAULT_THEME_CHOICE };
 
 let prefs: UIPrefs | null = null;
 const listeners = new Set<() => void>();
@@ -114,6 +116,10 @@ export function setSizing(patch: Partial<Pick<UIPrefs, "capital" | "riskPct" | "
 
 export function toggleAutoPatterns() {
   setPrefs((current) => ({ ...current, autoPatterns: !current.autoPatterns }));
+}
+
+export function toggleShowCones() {
+  setPrefs((current) => ({ ...current, showCones: !current.showCones }));
 }
 
 export function setCorrelationSizing(patch: Partial<Pick<UIPrefs, "corrSizing" | "maxCorrRisk" | "corrThreshold">>) {

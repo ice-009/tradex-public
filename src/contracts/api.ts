@@ -37,6 +37,8 @@ import type { MarketOverview, ScreenerRow, TradePlan } from "@/core/screener/scr
 import type { JumpCheck } from "@/core/screener/jumpCheck";
 import type { MarketRegime } from "@/core/screener/regime";
 import type { IvRank, OptionDay, OptionPoint, OptionView } from "@/core/options/summary";
+import type { ExpiryVol } from "@/core/options/expectedMove";
+import type { ResultsMoveView } from "@/core/options/resultsMove";
 import type { AlertKind, AlertTag, AlertTone, MoveDirection, PriceDirection } from "@/core/alerts/evaluate";
 import type { Brief } from "@/core/alerts/brief";
 
@@ -883,6 +885,38 @@ export interface OptionsDayRow {
 export type OptionsDayResponse =
   | { status: "ready"; day: number; date: string; rows: OptionsDayRow[]; notes: string[]; asOf?: AsOfInfo }
   | { status: "unavailable"; reason: OptionsUnavailableReason; message: string; asOf?: AsOfInfo };
+
+// ------------------------------------------------------------------ GET /api/options/cone?symbol (issue #37)
+
+/**
+ * What the chart's expected-move cones need for one underlying, as of today or
+ * the Time Machine's day: the newest option day's IV per listed expiry, the
+ * trading days from that day to the last expiry (for bar positions), and the
+ * results move when the stock reports before the last expiry.
+ */
+export type OptionConeResponse =
+  | {
+      status: "ready";
+      /** The hub ticker (a future's underlying). */
+      symbol: string;
+      kind: "stock" | "index";
+      /** The option day the IVs are from (day key) and its ISO date. */
+      day: number;
+      date: string;
+      spot: number | null;
+      /** IV per expiry, nearest first (the hub's near and next). */
+      expiries: ExpiryVol[];
+      /** Trading days (day keys) from a week before the option day to the last expiry. */
+      sessions: number[];
+      /** False when the hub's calendar couldn't be read: weekdays stand in, holidays aren't skipped. */
+      calendar: boolean;
+      /** Results before the last expiry, what options price for them and what the last results did; null when none are due (or in the Time Machine). */
+      results: ResultsMoveView | null;
+      notes: string[];
+      asOf?: AsOfInfo;
+    }
+  | { status: "empty"; symbol: string; message: string; asOf?: AsOfInfo }
+  | { status: "unavailable"; symbol: string; reason: OptionsUnavailableReason; message: string; asOf?: AsOfInfo };
 
 // ------------------------------------------------------------------ the Market Data Hub's health
 

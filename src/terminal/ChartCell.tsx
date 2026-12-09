@@ -19,7 +19,7 @@ import {
 } from "./store";
 import { commitDrawings, redoDrawings, undoDrawings } from "./drawingHistory";
 import { publishCrosshair, subscribeCrosshair } from "./crosshairSync";
-import { toggleAutoPatterns, toggleShowPlans, toggleShowSupports, toggleSyncCrosshair, usePrefs } from "./uiPrefs";
+import { toggleAutoPatterns, toggleShowCones, toggleShowPlans, toggleShowSupports, toggleSyncCrosshair, usePrefs } from "./uiPrefs";
 import { clearChartSupports, getChartSupports, useChartSupports } from "./chartSupports";
 import { readTheme, useResolvedTheme } from "./ThemeController";
 import { CHART_THEMES } from "@/chart/theme";
@@ -36,6 +36,9 @@ import { revealLimit, revealed } from "@/core/reference/replay";
 import { Icons } from "./icons";
 import { useTerminalUI } from "./ui";
 import { IndicatorSettings } from "./IndicatorSettings";
+import { useOptionCone } from "@/client/optionsFeed";
+import { coneChart } from "./coneOverlay";
+import { ResultsMoveCard } from "./ResultsMoveCard";
 
 interface Selection {
   id: string;
@@ -69,6 +72,7 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
   const hideDrawings = usePrefs((prefs) => prefs.hideDrawings);
   const syncCrosshair = usePrefs((prefs) => prefs.syncCrosshair);
   const showPlans = usePrefs((prefs) => prefs.showPlans);
+  const showCones = usePrefs((prefs) => prefs.showCones);
   const linkSymbols = useTerminal((state) => state.linkSymbols);
   const idea = useIdea(cell.symbol);
   const focus = useScreenerFeed((feed) => feed.focus);
@@ -84,6 +88,8 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
   const [editing, setEditing] = useState<string | null>(null);
   const [selection, setSelection] = useState<Selection | null>(null);
   const [focusRequest, setFocusRequest] = useState<{ id: string; n: number } | null>(null);
+  /** The newest bar's time: the expected-move cones start there. */
+  const [lastBarTime, setLastBarTime] = useState<number | null>(null);
   const hoveredRef = useRef(false);
   const syncRef = useRef(syncCrosshair);
   /** Loads older bars when the chart is scrolled to its left edge (set by the history effect). */
@@ -150,6 +156,7 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
         if (syncRef.current) publishCrosshair(index, time);
       },
       onNeedOlder: () => needOlderRef.current?.(),
+      onLastBar: setLastBarTime,
     });
     engine.setTheme(CHART_THEMES[readTheme()]);
     engineRef.current = engine;
@@ -203,19 +210,40 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  // Same for the top-right toolbar (it mounts once the first legend arrives).
+  // Expected-move cones (#37): the underlying's option summary, built into cones from the last bar.
+  const intervalMeta = INTERVAL_META[cell.interval];
+  const coneable = intervalMeta.intraday || cell.interval === "1d";
+  const coneData = useOptionCone(coneable ? cell.symbol : null);
+  const cone = useMemo(
+    () => coneChart(coneData, { anchorTime: lastBarTime, intraday: intervalMeta.intraday, daily: cell.interval === "1d", barMinutes: intervalMeta.ms / 60_000 }),
+    [coneData, lastBarTime, intervalMeta, cell.interval],
+  );
+  const conesOn = showCones && cone.status === "ready";
+  const resultsView = conesOn && cone.status === "ready" ? cone.results : null;
+  useEffect(() => engineRef.current?.setExpectedMove(conesOn && cone.status === "ready" ? cone.overlay : null), [conesOn, cone]);
+
+  // Same for the top-right toolbar (it mounts once the first legend arrives), and the results card under it.
   const toolbarRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const [cardTop, setCardTop] = useState(42);
   const hasToolbar = Boolean(legend);
+  const hasCard = Boolean(resultsView);
   useEffect(() => {
     const element = toolbarRef.current;
     const engine = engineRef.current;
     if (!element || !engine) return;
-    const report = () => engine.setToolbarBox(element.offsetWidth, element.offsetHeight);
+    const report = () => {
+      const card = cardRef.current;
+      const below = element.offsetTop + element.offsetHeight + 6;
+      setCardTop(below);
+      engine.setToolbarBox(Math.max(element.offsetWidth, card?.offsetWidth ?? 0), card ? below - element.offsetTop + card.offsetHeight : element.offsetHeight);
+    };
     report();
     const observer = new ResizeObserver(report);
     observer.observe(element);
+    if (cardRef.current) observer.observe(cardRef.current);
     return () => observer.disconnect();
-  }, [hasToolbar]);
+  }, [hasToolbar, hasCard]);
 
   // The screener's plan for this stock, as entry/stop/target zones (never saved as a drawing).
   const hit = idea ? focusedHit(idea, focus) : null;
@@ -469,6 +497,20 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
 
       {legend && (
         <div ref={toolbarRef} className="tx-cell-actions" style={{ left: legend.plotWidth - 8 }}>
+          <button
+            type="button"
+            className={`tx-cell-action ${conesOn ? "is-on" : ""} ${cone.status === "off" ? "is-disabled" : ""}`}
+            title={cone.status === "off" ? `Expected move: ${cone.reason}` : conesOn ? "Hide the options-implied expected move" : "Show the options-implied expected move: 1σ and 2σ to each listed expiry"}
+            aria-label="Expected move"
+            aria-pressed={conesOn}
+            aria-disabled={cone.status === "off"}
+            data-testid="cone-toggle"
+            onClick={() => {
+              if (cone.status !== "off") toggleShowCones();
+            }}
+          >
+            <Icons.cone size={15} />
+          </button>
           {idea && hit && (
             <button
               type="button"
@@ -575,7 +617,20 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
           )}
         </div>
         {mainRows.map(renderRow)}
+        {conesOn && cone.status === "ready" && (
+          <div className="tx-legend-row tx-em-legend" data-testid="cone-legend" data-cones={cone.labels.length} title={[`Options-implied 1σ move to each expiry from the ${cone.optionDate} option summary (2σ dashed): S × IV × √(calendar days / 365).`, ...cone.notes].join("\n")}>
+            <span className="tx-legend-name">Expected move</span>
+            {cone.labels.map((label) => (
+              <span key={label.expiry} className="tx-legend-value" style={{ color: CHART_THEMES[scheme].cone }}>
+                {label.text}
+              </span>
+            ))}
+            <span className="tx-legend-dim">· options of {cone.optionDate}</span>
+          </div>
+        )}
       </div>
+
+      {legend && resultsView && <ResultsMoveCard ref={cardRef} view={resultsView} top={cardTop} left={legend.plotWidth - 8} />}
 
       {legend?.panes.slice(1).map((pane) => {
         const indicator = cell.indicators.find((candidate) => candidate.id === pane.id);

@@ -35,6 +35,8 @@ export interface ChartTheme {
   paneLevel: string;
   /** The measuring tools (date range, date & price range) and their handles. */
   measure: string;
+  /** Expected-move cones (edges, labels; fills are this at low alpha). */
+  cone: string;
   font: string;
 }
 
@@ -69,6 +71,7 @@ export const DARK_THEME: ChartTheme = {
   corporateAction: "#b39ddb",
   paneLevel: "rgba(138, 147, 166, 0.35)",
   measure: "#2962ff",
+  cone: "#8c9eff",
   font: '11px Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
 };
 
@@ -102,6 +105,7 @@ export const LIGHT_THEME: ChartTheme = {
   corporateAction: "#7a5cc0",
   paneLevel: "rgba(71, 77, 86, 0.4)",
   measure: "#2962ff",
+  cone: "#4a55c8",
   font: DARK_THEME.font,
 };
 

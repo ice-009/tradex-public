@@ -276,6 +276,13 @@ export const Icons = {
       <path d="M3 6h18" strokeDasharray="2 2.5" />
     </Svg>
   ),
+  cone: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M3 12h3" />
+      <path d="M6 12c6-1 10-3 15-6M6 12c6 1 10 3 15 6" />
+      <path d="M6 12c6-.4 10-1.2 15-2.5M6 12c6 .4 10 1.2 15 2.5" strokeDasharray="2 2" />
+    </Svg>
+  ),
   link: (p: IconProps) => (
     <Svg {...p}>
       <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
