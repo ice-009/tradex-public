@@ -110,3 +110,13 @@ Sharpe ≥ 0.95 over all variants tried; still positive at 0.15% costs.
 | Replay | `/api/flow/replay`, replay controls in the Flow tab |
 | Evidence card + re-test | `src/terminal/FlowEvidence.tsx`, `/api/flow/picks` stats |
 | Research gate | `docs/research/flow-gate.md`, `scripts/research/flow/`, `src/core/flow/gate.ts` |
+
+## Delivery status
+
+The server stores compressed minute boards and replay returns the exact saved board at or before
+the selected time. Historical reconstruction before recording began requires the research runner.
+Futures ladders use underlying cash prices and stay in watch mode pending contract-price validation.
+The research gate remains pending while the full-universe historical dataset is incomplete.
+NIFTY, VIX, OI and same-time volume tags remain unknown when their inputs have not been loaded.
+ASM/GSM eligibility is unavailable from the current reference endpoint. Cash execution has a fixed
+cost assumption, and the forward record models conservative ambiguous-bar fills.
