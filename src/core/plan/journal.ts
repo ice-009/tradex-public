@@ -5,7 +5,8 @@ import { netRMultiple } from "./evidence";
 // and how far your fills were from the plan. Slippage is the honest check on
 // the evidence: the 5-year replay assumes a fill at the signal close (or the
 // buy-stop) and exits at the planned levels; if real fills are consistently
-// worse, the expected R per trade is lower by about that much. Pure.
+// worse, the expected R per trade is lower by about that much. Short trades
+// (Flow board setups, #131) mirror every price difference. Pure.
 
 export type ExitReason = "target" | "stop" | "time" | "open" | "trail" | "manual";
 
@@ -27,12 +28,17 @@ export interface ClosedTrade {
   /** What the plan said the exit price would be (the stop, the target, that session's open or close); null when it had no level. */
   plannedExit: number | null;
   quantity: number;
+  /** "short" for a short trade; anything else (or missing) is long. */
+  side?: string | null;
 }
 
+const dir = (trade: { side?: string | null }) => (trade.side === "short" ? -1 : 1);
+
 /** Gross R: the price move ÷ the planned risk per share. */
-export function realisedR(trade: Pick<ClosedTrade, "plannedEntry" | "stop" | "entryPrice" | "exitPrice">): number {
-  const risk = trade.plannedEntry - trade.stop;
-  return risk > 0 ? (trade.exitPrice - trade.entryPrice) / risk : 0;
+export function realisedR(trade: Pick<ClosedTrade, "plannedEntry" | "stop" | "entryPrice" | "exitPrice" | "side">): number {
+  const d = dir(trade);
+  const risk = d * (trade.plannedEntry - trade.stop);
+  return risk > 0 ? (d * (trade.exitPrice - trade.entryPrice)) / risk : 0;
 }
 
 /**
@@ -40,11 +46,12 @@ export function realisedR(trade: Pick<ClosedTrade, "plannedEntry" | "stop" | "en
  * the planned entry, or getting less than the planned exit.
  */
 export function slippageR(trade: ClosedTrade): { entry: number; exit: number | null } {
-  const risk = trade.plannedEntry - trade.stop;
+  const d = dir(trade);
+  const risk = d * (trade.plannedEntry - trade.stop);
   if (!(risk > 0)) return { entry: 0, exit: null };
   return {
-    entry: (trade.entryPrice - trade.plannedEntry) / risk,
-    exit: trade.plannedExit === null ? null : (trade.plannedExit - trade.exitPrice) / risk,
+    entry: (d * (trade.entryPrice - trade.plannedEntry)) / risk,
+    exit: trade.plannedExit === null ? null : (d * (trade.plannedExit - trade.exitPrice)) / risk,
   };
 }
 
@@ -70,10 +77,12 @@ const mean = (values: number[]) => (values.length ? values.reduce((sum, value) =
 
 /** Net R of a closed trade: fills as given (slippage is already in them), plus the round trip's charges. */
 export function netRealisedR(trade: ClosedTrade, costs: CostModel): number {
-  const risk = trade.plannedEntry - trade.stop;
+  const short = dir(trade) === -1;
+  const risk = (short ? -1 : 1) * (trade.plannedEntry - trade.stop);
   if (!(risk > 0) || !(trade.quantity > 0)) return 0;
   const chargesOnly = { ...costs, slippage: { mode: "pct" as const, value: 0 } };
-  return netRMultiple({ entry: trade.entryPrice, exit: trade.exitPrice, risk, qty: trade.quantity, costs: chargesOnly });
+  // A short is a buy at the exit and a sell at the entry: the same round trip in the other order.
+  return netRMultiple({ entry: short ? trade.exitPrice : trade.entryPrice, exit: short ? trade.entryPrice : trade.exitPrice, risk, qty: trade.quantity, costs: chargesOnly });
 }
 
 export function journalSummary(trades: ClosedTrade[], costs: CostModel): JournalSummary {
@@ -93,7 +102,7 @@ export function journalSummary(trades: ClosedTrade[], costs: CostModel): Journal
     avgR: mean(trades.map(realisedR)),
     avgNetR: mean(net),
     totalNetR: net.reduce((sum, value) => sum + value, 0),
-    pnl: trades.reduce((sum, trade) => sum + (trade.exitPrice - trade.entryPrice) * trade.quantity, 0),
+    pnl: trades.reduce((sum, trade) => sum + dir(trade) * (trade.exitPrice - trade.entryPrice) * trade.quantity, 0),
     entrySlipR: mean(slips.map((slip) => slip.entry)),
     exitSlipR: mean(exitSlips),
     exitCompared: exitSlips.length,

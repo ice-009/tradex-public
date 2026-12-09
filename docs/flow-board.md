@@ -145,6 +145,15 @@ each quarter on new months only (`npm run flow:retest`; see "Quarterly re-test" 
 [research/flow-gate.md](research/flow-gate.md)).
 Futures ladders use underlying cash prices and stay in watch mode pending contract-price validation.
 The research gate for engine v1 is **inconclusive** (9 Dec 2026, [report](research/flow-gate-report.md)): only 11 sessions have every F&O stock's 5-minute bars, and on the 245 sessions with the available universe the picks lost 0.30R per trade after costs and did no better than a random entry. The board stays in watch mode.
+The setup sheet logs a setup in the real trade journal (`Trade` with source "flow", long or short,
+cash shares or futures lots, out by 3:15 PM, one entry per setup) and sets a price alert at Z.
+Notes kept only in the browser before this are shown and carried into the journal entry. The
+Paper ledger takes daily Plan ideas only, so Flow setups aren't paper-traded there.
+Alerts (`src/core/flow/alerts.ts`, pure; delivered by `services/flowAlerts.ts`): first board,
+new pick, at zone, sweep reclaimed, invalidated (block broken or event risk), the 15:15 exit window
+(open picks to close, unfilled entries to cancel) and the 15:35 recap (each pick's scored result and
+the day's total). Only in picks mode behind a passing gate and for users who turned them on; at most
+12 a day per user, the last 2 kept for the exit window and recap, which are the only ones after 15:15.
 NIFTY, VIX, OI and same-time volume tags remain unknown when their inputs have not been loaded.
 ASM/GSM eligibility is unavailable from the current reference endpoint. Cash execution has a fixed
 cost assumption, and the forward record models conservative ambiguous-bar fills.

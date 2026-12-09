@@ -140,6 +140,12 @@ model Trade {
   entryTimed   Boolean?
   // Stop and lot edits are kept in TradeChange since the trade was recorded.
   audited      Boolean   @default(false)
+  // Where the trade came from: null = the daily plan; "flow" = a Flow board setup (#131),
+  // with `setupId` naming the pick (or the board snapshot's setup) it was logged from.
+  source       String?
+  setupId      String?
+  // "cash" (quantity in shares: lots = shares, lotSize = 1) or "futures"; null = futures (older trades).
+  instrument   String?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 

@@ -1,0 +1,32 @@
+/* The setup sheet's journal card (#131). Layout tokens from globals.css; the
+   rest of the sheet is styled by flow.css. */
+.flow-journal .flow-journal-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 8px 0;
+}
+.flow-journal label {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.flow-journal input {
+  width: 120px;
+}
+.flow-journal .flow-journal-note {
+  display: flex;
+}
+.flow-journal-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.flow-legacy blockquote {
+  margin: 4px 0 8px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--border-strong);
+  white-space: pre-wrap;
+}

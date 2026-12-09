@@ -69,6 +69,15 @@ describe("evaluateAlerts", () => {
     expect(evaluateAlerts({ rules: [], trades: [{ ...trade, stop: 99 }], quotes: [quote("LT", 98)], now: NOW, fired: new Set([tradeStopKey(trade)]) })).toHaveLength(1);
   });
 
+  it("mirrors the stop and target for a short trade from a Flow setup", () => {
+    const short: WatchedTrade = { id: "s1", symbol: "LT", entryPrice: 100, stop: 105, target: 90, side: "short" };
+    expect(evaluateAlerts({ rules: [], trades: [short], quotes: [quote("LT", 100)], now: NOW })).toEqual([]);
+    const [stop] = evaluateAlerts({ rules: [], trades: [short], quotes: [quote("LT", 106)], now: NOW });
+    expect(stop).toMatchObject({ kind: "trade-stop", tone: "problem" });
+    expect(stop.detail).toContain("-1.20R");
+    expect(evaluateAlerts({ rules: [], trades: [short], quotes: [quote("LT", 89)], now: NOW })[0]).toMatchObject({ kind: "trade-target", tone: "below" });
+  });
+
   it("lists the symbols it needs quotes for", () => {
     expect(
       watchedSymbols({

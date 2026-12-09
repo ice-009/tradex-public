@@ -28,7 +28,7 @@ import {
   universeQuotes,
 } from "./flowData";
 import { sameTimeVolume } from "@/core/flow/tags";
-import { deliverFlowBoard } from "./flowAlerts";
+import { deliverFlowBoard, deliverFlowRecap } from "./flowAlerts";
 import { pruneBoards, saveBoard, storedBoard, storedPicks } from "./flowRecord";
 import { RebuildCache, RebuildUnavailable, rebuildBlocked, rebuildDay, rebuiltBoardAt, type RebuiltDay } from "./flowRebuild";
 
@@ -135,7 +135,7 @@ async function tick(hub: HubClient, now: number) {
       gate: instrument === "cash" ? FLOW_GATE : null,
     });
     await saveBoard(board);
-    await deliverFlowBoard(board);
+    await deliverFlowBoard(board, Object.fromEntries(bars));
   }
 }
 
@@ -166,7 +166,10 @@ async function scorePending(hub: HubClient, now: number) {
       log.warn("Flow pick not scored yet", { id: row.id, error });
     }
   }
-  if (minutes >= FLOW_SESSION.recap) await pruneBoards(day - 15 * DAY_MS);
+  if (minutes >= FLOW_SESSION.recap) {
+    await deliverFlowRecap(await storedPicks("cash", day, day), now);
+    await pruneBoards(day - 15 * DAY_MS);
+  }
 }
 
 export function startFlowJob() {

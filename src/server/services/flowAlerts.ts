@@ -1,112 +1,62 @@
 import "server-only";
+import { boardAlerts, flowAlertsOn, recapAlert, withinCap, type FlowAlertCandidate } from "@/core/flow/alerts";
 import { FLOW_GATE } from "@/core/flow/gate";
-import {
-  FLOW_DEFAULTS,
-  FLOW_ENGINE_VERSION,
-  FLOW_SESSION,
-  type FlowBoard,
-} from "@/core/flow/types";
+import { FLOW_ENGINE_VERSION, FLOW_SESSION, type FlowBoard, type FlowPickRecord } from "@/core/flow/types";
 import type { FiredAlert } from "@/core/alerts/evaluate";
 import { istParts } from "@/core/market/session";
+import type { Bar } from "@/core/types";
 import { prisma } from "@/server/db/prisma";
+import { log } from "@/server/log";
 import { deliverAlerts } from "./alertDelivery";
 
-/** Opted-in users share the existing delivery channels and durable trigger keys. */
-export async function deliverFlowBoard(board: FlowBoard) {
-  if (
-    board.instrument !== "cash" ||
-    board.mode !== "picks" ||
-    board.freshness.stale ||
-    FLOW_GATE?.verdict !== "pass" ||
-    FLOW_GATE.engineVersion !== FLOW_ENGINE_VERSION
-  )
-    return;
-  const minutes = istParts(board.asOf).minutes;
-  if (
-    minutes < FLOW_SESSION.openingRangeEnd ||
-    minutes >= FLOW_SESSION.lastEntry
-  )
-    return;
-  const alerts: FiredAlert[] = [];
-  for (const row of [...board.bull, ...board.bear]) {
-    if (row.status.kind !== "pick" || !row.setup?.active || !row.setup.ladder)
-      continue;
-    const base = {
-      kind: "flow" as const,
-      ruleId: null,
-      symbol: row.symbol,
-      price: row.setup.ladder.z,
-      tone: "setup" as const,
-    };
-    const key =
-      "flow:" +
-      board.day +
-      ":" +
-      row.symbol +
-      ":" +
-      row.side +
-      ":" +
-      row.setup.active.id;
-    alerts.push({
-      ...base,
-      key: key + ":pick",
-      title: row.symbol + " Flow setup",
-      detail:
-        "Entry " +
-        row.setup.ladder.z +
-        ", stop " +
-        row.setup.ladder.s1 +
-        ", T1 " +
-        (row.setup.ladder.targets[0]?.price ?? "unknown"),
-    });
-    if (
-      row.distToZAtr !== null &&
-      Math.abs(row.distToZAtr) <= FLOW_DEFAULTS.atZoneAtr
-    )
-      alerts.push({
-        ...base,
-        key: key + ":zone",
-        title: row.symbol + " at entry zone",
-        detail:
-          "Price is within " + FLOW_DEFAULTS.atZoneAtr + " ATR of the entry.",
-      });
-    for (const sweep of row.setup.sweeps.filter((s) => s.reclaimed))
-      alerts.push({
-        ...base,
-        key: key + ":reclaim:" + sweep.t,
-        title: row.symbol + " sweep reclaimed",
-        detail: sweep.level.label + " swept and reclaimed.",
-      });
-  }
-  const users = await prisma.alertSettings.findMany({
-    where: { flowAlerts: true },
-    select: { userId: true },
-  });
+// Flow alerts (issue #132) on the server's delivery channels (Telegram, push).
+// The choice of what to send is pure (src/core/flow/alerts.ts); this file stores
+// each alert once per user (unique key), applies the daily cap and delivers.
+// Off unless the board is in picks mode behind a passing research gate AND the
+// user turned "Flow setups" on: engine v1's gate is inconclusive, so nothing is sent.
+
+const IST_OFFSET_MS = 19_800_000;
+
+/** Store new alerts for every opted-in user within the daily cap, then deliver them. */
+async function send(candidates: FlowAlertCandidate[], day: number, now: number) {
+  if (!candidates.length) return;
+  const users = await prisma.alertSettings.findMany({ where: { flowAlerts: true }, select: { userId: true } });
   for (const { userId } of users) {
-    const used = await prisma.alertEvent.count({
-      where: {
-        userId,
-        kind: "flow",
-        firedAt: { gte: new Date(board.day - 19800000) },
-      },
-    });
+    const sent = await prisma.alertEvent.count({ where: { userId, kind: "flow", firedAt: { gte: new Date(day - IST_OFFSET_MS) } } });
     const fresh: FiredAlert[] = [];
-    for (const alert of alerts) {
-      if (used + fresh.length >= 12) break;
+    for (const { kind, alert } of candidates) {
+      if (!withinCap(kind, sent + fresh.length)) continue;
       try {
-        await prisma.alertEvent.create({
-          data: { ...alert, userId, firedAt: new Date(board.asOf) },
-        });
+        await prisma.alertEvent.create({ data: { ...alert, price: alert.symbol ? alert.price : null, userId, firedAt: new Date(now) } });
         fresh.push(alert);
       } catch (error) {
+        // Unique (userId, key): it already went out.
         if ((error as { code?: string }).code !== "P2002") throw error;
       }
     }
-    const statuses = await deliverAlerts(userId, fresh, board.asOf);
-    for (const alert of fresh)
-      await prisma.alertEvent.updateMany({
-        where: { userId, key: alert.key },
-        data: { delivery: JSON.stringify(statuses.get(alert.key) ?? {}) },
-      });
+    if (!fresh.length) continue;
+    const statuses = await deliverAlerts(userId, fresh, now).catch((error) => {
+      log.warn("Flow alerts: delivery failed", { userId, error });
+      return new Map<string, Record<string, string>>();
+    });
+    for (const alert of fresh) await prisma.alertEvent.updateMany({ where: { userId, key: alert.key }, data: { delivery: JSON.stringify(statuses.get(alert.key) ?? {}) } });
   }
+}
+
+/** Each minute's board: first board, picks, zone, reclaim, invalidated, and the 15:15 exit window. */
+export async function deliverFlowBoard(board: FlowBoard, bars: Readonly<Record<string, readonly Bar[]>> = {}) {
+  if (!flowAlertsOn(board, FLOW_GATE)) return;
+  await send(boardAlerts(board, bars), board.day, board.asOf);
+}
+
+/**
+ * The 15:35 recap, after the day's picks are scored. It waits for every pick to be scored
+ * until 16:30 IST, then sends what is scored. Picks are the cash board's forward record.
+ */
+export async function deliverFlowRecap(picks: FlowPickRecord[], now: number) {
+  if (FLOW_GATE?.verdict !== "pass" || FLOW_GATE.engineVersion !== FLOW_ENGINE_VERSION) return;
+  const { day, minutes } = istParts(now);
+  if (minutes < FLOW_SESSION.recap) return;
+  const alert = recapAlert(day, picks.filter((p) => p.instrument === "cash" && p.engineVersion === FLOW_ENGINE_VERSION), minutes >= 16 * 60 + 30);
+  if (alert) await send([{ kind: "recap", alert }], day, now);
 }

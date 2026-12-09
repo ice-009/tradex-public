@@ -829,14 +829,13 @@ function OpenTradeRow({ trade, track: stored }: { trade: TradeDto; track: TradeT
   const tick = useLiveTick(trade.symbol, 2);
   const [mode, setMode] = useState<"close" | "edit" | null>(null);
   const track = stored ? withLivePrice(stored, trade, tick?.ltp) : null;
-  const screen = SCREEN_MAP[trade.screenId];
   const btst = trade.exitRule === "next-open";
   const trail = trailSessions(trade.exitRule);
   return (
     <li className={`tx-plan-trade ${track?.urgent ? "is-urgent" : ""}`}>
-      <button type="button" className="tx-plan-trade-main" onClick={() => openIdea(trade.symbol)} title={`${screen?.name ?? trade.screenId} · ${trade.lots} lot${trade.lots === 1 ? "" : "s"} (${trade.quantity}) bought at ${formatPrice(trade.entryPrice)} on ${day(trade.entryDay)}`}>
+      <button type="button" className="tx-plan-trade-main" onClick={() => openIdea(trade.symbol)} title={`${setupName(trade)} · ${sizeText(trade)} ${trade.side === "short" ? "sold short" : "bought"} at ${formatPrice(trade.entryPrice)} on ${day(trade.entryDay)}`}>
         <b className="tx-plan-symbol">{trade.symbol}</b>
-        <span className="tx-plan-hold">{btst ? "BTST" : track ? `day ${track.session}/${trade.holdSessions}` : ""}</span>
+        <span className="tx-plan-hold">{btst ? "BTST" : trade.source === "flow" ? `Flow · ${trade.side}` : track ? `day ${track.session}/${trade.holdSessions}` : ""}</span>
         {track && <span className={`tx-plan-r ${track.r >= 0 ? "is-up" : "is-down"}`} title={`At ${formatPrice(track.price)}${track.live ? " (live)" : " (last close)"}`}>{signedR(track.r, 1)}</span>}
         <span className={`tx-plan-action ${track?.urgent ? "is-urgent" : ""}`}>
           {btst && track?.urgent ? "→ " : ""}
@@ -864,7 +863,7 @@ function CloseForm({ trade, price, reason: initialReason, onDone }: { trade: Tra
   const [date, setDate] = useState(dateValue(istParts().day));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const r = realisedR({ plannedEntry: trade.plannedEntry, stop: trade.stop, entryPrice: trade.entryPrice, exitPrice: Number(exit) });
+  const r = realisedR({ plannedEntry: trade.plannedEntry, stop: trade.stop, entryPrice: trade.entryPrice, exitPrice: Number(exit), side: trade.side });
   return (
     <form
       className="tx-plan-form"
@@ -941,7 +940,7 @@ function EditForm({ trade, onDone }: { trade: TradeDto; onDone: () => void }) {
         <input className="tx-input tx-input-num" type="number" step="0.05" min="0" value={fill} onChange={(event) => setFill(event.target.value)} required />
       </label>
       <label>
-        <span>Lots ({trade.lotSize})</span>
+        <span>{trade.instrument === "cash" ? "Shares" : `Lots (${trade.lotSize})`}</span>
         <input className="tx-input tx-input-num" type="number" step="1" min="1" value={lots} onChange={(event) => setLots(event.target.value)} required />
       </label>
       <label>
@@ -971,6 +970,11 @@ function EditForm({ trade, onDone }: { trade: TradeDto; onDone: () => void }) {
 }
 
 // ------------------------------------------------------------------ journal
+
+/** The setup a trade came from: the plan screen's name, or "Flow setup · short" for one logged from the Flow board (#131). */
+const setupName = (trade: TradeDto) => (trade.source === "flow" ? `Flow setup · ${trade.side}` : (SCREEN_MAP[trade.screenId]?.name ?? trade.screenId));
+/** "3 lots (525)" for futures, "40 shares" for cash. */
+const sizeText = (trade: TradeDto) => (trade.instrument === "cash" ? `${trade.quantity} share${trade.quantity === 1 ? "" : "s"}` : `${trade.lots} lot${trade.lots === 1 ? "" : "s"} (${trade.quantity})`);
 
 function Journal({ trades }: { trades: TradesResponse | null }) {
   const [open, setOpen] = useState(false);
@@ -1034,7 +1038,7 @@ function Journal({ trades }: { trades: TradesResponse | null }) {
                   <tr key={trade.id} title={trade.notes ?? undefined}>
                     <td className="is-left">{trade.exitAt ? day(istParts(trade.exitAt).day) : "—"}</td>
                     <td className="is-left">{trade.symbol}</td>
-                    <td className="is-left">{SCREEN_MAP[trade.screenId]?.name ?? trade.screenId}</td>
+                    <td className="is-left">{setupName(trade)}</td>
                     <td>
                       {formatPrice(trade.entryPrice)} <span className="tx-dim">({formatPrice(trade.plannedEntry)})</span>
                     </td>

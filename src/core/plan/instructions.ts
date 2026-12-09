@@ -19,8 +19,9 @@ export type EntryKind = "close" | "buy-stop" | "btst";
  *   stop-target    stop, target, else the close after the holding period
  *   time           stop, else the close after the holding period (no fixed target)
  *   trail-low:N    stop, a close below the N-session low, else the time exit
+ *   intraday       stop, target, else out by 3:15 PM the same session (Flow board setups, #131)
  */
-export type ExitRule = "next-open" | "stop-target" | "time" | `trail-low:${number}`;
+export type ExitRule = "next-open" | "stop-target" | "time" | "intraday" | `trail-low:${number}`;
 
 /** Screens with a trailing exit of their own (in their plan text). */
 const TRAILS: Record<string, number> = { "pos-turtle-adx": 10 };
@@ -56,6 +57,7 @@ export function trailSessions(rule: string): number | null {
 export function exitText(rule: string, plan: Pick<TradePlan, "stop" | "target">, hold: number): string {
   const stop = `stop ${formatPrice(plan.stop)}`;
   if (rule === "next-open") return `sell at tomorrow's open · ${stop} sizes it (a gap below it is the loss)`;
+  if (rule === "intraday") return `${stop}${plan.target !== null ? ` · target ${formatPrice(plan.target)}` : ""} · else out by 3:15 PM today`;
   const trail = trailSessions(rule);
   const time = `else sell at the close after ${hold} sessions`;
   if (trail) return `${stop} · trail: exit on a close below the ${trail}-day low · ${time}`;
@@ -66,6 +68,7 @@ export function exitText(rule: string, plan: Pick<TradePlan, "stop" | "target">,
 /** Short exit label for compact rows: "trail 10-day low", "target 450", "tomorrow's open". */
 export function exitShort(rule: string, plan: Pick<TradePlan, "target">, hold: number): string {
   if (rule === "next-open") return "sell at tomorrow's open";
+  if (rule === "intraday") return "out by 3:15 PM";
   const trail = trailSessions(rule);
   if (trail) return `trail ${trail}-day low · ${hold} sessions max`;
   if (plan.target !== null && rule === "stop-target") return `target ${formatPrice(plan.target)} · ${hold} sessions max`;

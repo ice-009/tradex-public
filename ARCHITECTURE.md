@@ -289,7 +289,7 @@ The **Plan** tab (the bottom panel's default) turns the screener into a short li
 
 The split is per bucket because NIFTY spent most of 2022–24 above its 200-day average and most of 2025–26 below it; a calendar split would leave one part of each state nearly empty. The evidence covers the 5 years of daily bars the hub serves. Point-in-time F&O membership is used on the sessions the hub has an F&O list for, and each trade's costs use its session's lot where known (both through `asOf`).
 
-The trade journal is the Prisma model `Trade` (per user; `side` is stored so short strategies can be added later), with `TradeChange` keeping every stop and lot edit. Routes: `GET/POST /api/trades`, `PATCH/DELETE /api/trades/:id`, `POST /api/trades/:id/close`, `GET /api/trades/coach`.
+The trade journal is the Prisma model `Trade` (per user), with `TradeChange` keeping every stop and lot edit. Plan trades are long futures. A Flow board setup can be logged from its setup sheet (#131): `source` "flow", screenId "flow", `setupId` naming the pick, `side` long or short, `instrument` cash (lots = shares, lot size 1) or futures, and the "intraday" exit rule (stop, target, else out by 3:15 PM). R, slippage, charges, the tracker and the stop/target alerts mirror every price difference for a short; the trade coach reads plan trades only. Routes: `GET/POST /api/trades`, `PATCH/DELETE /api/trades/:id`, `POST /api/trades/:id/close`, `GET /api/trades/coach`.
 
 ### The trade coach (`coach.ts`, issue #42)
 

@@ -71,13 +71,15 @@ export interface WatchedIdea {
   stop: number;
 }
 
-/** An open trade from the journal (long). */
+/** An open trade from the journal (long, or short when logged from a Flow setup). */
 export interface WatchedTrade {
   id: string;
   symbol: string;
   entryPrice: number;
   stop: number;
   target: number | null;
+  /** "short" mirrors the stop and target checks; anything else is long. */
+  side?: string | null;
 }
 
 export interface AlertQuote {
@@ -210,9 +212,10 @@ export function evaluateAlerts(input: EvaluateInput): FiredAlert[] {
   for (const trade of input.trades ?? []) {
     const quote = quotes.get(trade.symbol);
     if (!quote) continue;
-    const r = trade.entryPrice - trade.stop > 0 ? (quote.ltp - trade.entryPrice) / (trade.entryPrice - trade.stop) : null;
+    const d = trade.side === "short" ? -1 : 1;
+    const r = d * (trade.entryPrice - trade.stop) > 0 ? (d * (quote.ltp - trade.entryPrice)) / (d * (trade.entryPrice - trade.stop)) : null;
     const rText = r === null ? "" : ` · ${r >= 0 ? "+" : ""}${r.toFixed(2)}R from your entry`;
-    if (trade.stop > 0 && quote.ltp <= trade.stop) {
+    if (trade.stop > 0 && d * (quote.ltp - trade.stop) <= 0) {
       add({
         key: tradeStopKey(trade),
         kind: "trade-stop",
@@ -223,7 +226,7 @@ export function evaluateAlerts(input: EvaluateInput): FiredAlert[] {
         detail: `Open trade's stop ${formatPrice(trade.stop)}, entry ${formatPrice(trade.entryPrice)}${rText}`,
         tone: "problem",
       });
-    } else if (trade.target !== null && trade.target > 0 && quote.ltp >= trade.target) {
+    } else if (trade.target !== null && trade.target > 0 && d * (quote.ltp - trade.target) >= 0) {
       add({
         key: tradeTargetKey(trade, trade.target),
         kind: "trade-target",
@@ -232,7 +235,7 @@ export function evaluateAlerts(input: EvaluateInput): FiredAlert[] {
         price: quote.ltp,
         title: `Target reached · ${trade.symbol} at ${formatPrice(quote.ltp)}`,
         detail: `Open trade's target ${formatPrice(trade.target)}, entry ${formatPrice(trade.entryPrice)}${rText}`,
-        tone: "above",
+        tone: d === 1 ? "above" : "below",
       });
     }
   }
