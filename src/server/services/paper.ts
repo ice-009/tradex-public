@@ -9,7 +9,7 @@ import { dayLabel } from "@/core/reference/timeMachine";
 import { SCREEN_MAP } from "@/core/screener/screens";
 import type { DailyBar } from "@/core/types";
 import { prisma } from "@/server/db/prisma";
-import { RequestError } from "@/server/http";
+import { RequestError } from "@/server/requestError";
 import { replayBars, scaleBars, scalesOn, storeBarsThrough, storeCovers, type PastBars, type PastDay } from "./timeMachine";
 
 // Paper trading in a Time Machine replay (issue #32): plan ideas "paper taken"

@@ -9,6 +9,7 @@ import { GROUP_LABEL, focusedHit, refreshScreener, riskReward, scoreHit, setIdea
 import { openIdea } from "./ideaActions";
 import { drawPlanOnChart } from "./SetupCard";
 import { IvChip, OiChip, ScoreChip } from "./ScoreBits";
+import { SymbolJumpChip } from "./JumpChip";
 import { ReceiptLink } from "./Receipt";
 import { useFactorReceipts, useScoreGate, useScreenReceipts } from "./useReceipts";
 import type { Receipt } from "@/core/lab/receipt";
@@ -638,6 +639,7 @@ function ScreenerRowView({
           </span>
         ) : null}
         {idea.live && !isNew && <span className="tx-tag tx-tag-index">live</span>}
+        <SymbolJumpChip symbol={symbol} compact />
       </td>
       <PriceCells tick={tick} close={idea.close} changePct={idea.changePct} priceClassName="col-price" />
       {allView ? (

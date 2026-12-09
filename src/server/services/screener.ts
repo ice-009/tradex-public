@@ -4,10 +4,11 @@ import type { ScreenerResponse, TrackResult } from "@/contracts/api";
 import { ARCHIVE_START } from "@/core/backtest/phases";
 import { spliceBenchmark } from "@/core/market/longHistory";
 import { dayLabel, isoDay } from "@/core/reference/timeMachine";
-import type { UniverseMember } from "@/core/reference/pointInTime";
+import type { Known, UniverseMember } from "@/core/reference/pointInTime";
+import type { ResultsEvent } from "@/core/market/results";
 import { computeFeatures } from "@/core/screener/features";
 import { runTrackRecord } from "@/core/screener/backtest";
-import { buildFeatureSets, marketOverview, runScreens } from "@/core/screener/run";
+import { buildFeatureSets, jumpChecks, marketOverview, runScreens } from "@/core/screener/run";
 import { emptyFresh, freshKey, updateFresh, type FreshState } from "@/core/screener/fresh";
 import { marketRegime } from "@/core/screener/regime";
 import { sectorIndexStat, sectorSources, strengthRanks, type SectorIndexStat, type SectorSource } from "@/core/screener/sectorIndex";
@@ -53,7 +54,7 @@ const SECTOR_HISTORY_SLACK_DAYS = 30;
 /** Below this share of the universe with history, keep showing the sync progress instead of results. */
 const MIN_COVERAGE = 0.95;
 /** Bump when the replay rules change so a running server drops cached results. */
-const TRACK_VERSION = 6;
+const TRACK_VERSION = 7;
 
 export function parseUniverse(value: string | null): UniverseId {
   return value && isUniverseId(value) ? value : "nifty200";
@@ -103,7 +104,7 @@ export async function runScreener(universeId: UniverseId, useLive: boolean, past
   // Futures OI from the hub's newest F&O bhavcopy day (GET /v1/fo/oi/day, cached; never waits).
   // Shown next to the setup, never scored: OI buildup showed no edge on its own in testing.
   const stored = (symbol: string) => screenerStore.getBars(symbol);
-  const { results, market, regime, sets } = screenUniverse({ covered, members, stored, benchmark: stored(BENCHMARK), rrgBenchmark: sectorBenchmark.length ? stored(RS_BENCHMARK) : [], live, sources, ban, oi: latestOiFacts(), options: liveOptionFacts(), firstSeen: (found) => stampFirstSeen(universeId, found) });
+  const { results, jumps, market, regime, sets } = screenUniverse({ covered, members, stored, benchmark: stored(BENCHMARK), rrgBenchmark: sectorBenchmark.length ? stored(RS_BENCHMARK) : [], live, sources, ban, oi: latestOiFacts(), options: liveOptionFacts(), results: known.results.reported, firstSeen: (found) => stampFirstSeen(universeId, found) });
   const now = Date.now();
   // BTST live record: matches seen 3:10–3:25 PM, settled at the next open (no extra API calls).
   if (useLive) updateBtstRecord({ results, live, banned: new Set(ban.symbols), now });
@@ -125,6 +126,7 @@ export async function runScreener(universeId: UniverseId, useLive: boolean, past
       stale: useLive && marketHours && live.size === 0,
     },
     results,
+    jumps,
     market,
     regime,
     ban,
@@ -150,6 +152,8 @@ type PastUniverse =
       barsOf: (symbol: string) => DailyBar[];
       benchmark: DailyBar[];
       ban: ReturnType<typeof banList>;
+      /** Results board meetings reported in the week up to the day (for the jump check). */
+      results: Known<readonly ResultsEvent[]>;
       notes: string[];
       set: PastBars;
     };
@@ -204,7 +208,7 @@ async function pastUniverse(universeId: UniverseId, past: PastDay): Promise<Past
   if (spliced.standInUntil !== null) notes.push(`NIFTY's history up to ${dayLabel(spliced.standInUntil)} isn't in NSE's index file: the market regime and relative strength use the hub's equal-weight NIFTY 50 basket there (built from today's members).`);
   const ban = banList(known.ban);
   if (!known.ban.known) notes.push(known.ban.reason);
-  return { status: "ready", members, symbols, sources, barsOf, benchmark: spliced.bars, ban, notes, set };
+  return { status: "ready", members, symbols, sources, barsOf, benchmark: spliced.bars, ban, results: known.results.reported, notes, set };
 }
 
 /** The screener as of a past day's close (the Time Machine). */
@@ -228,7 +232,7 @@ async function runScreenerAsOf(universeId: UniverseId, past: PastDay): Promise<S
   notes.push("No live bar, no open-interest tag (the hub keeps today's) and no BTST live record in the Time Machine.");
   // Option facts as of D: the hub's newest option day on or before D, its iv30 ranked against the year before (#36).
   const options = await optionFactsWithin(isoDay(past.day), true, OPTION_FACTS_WAIT_MS);
-  const { results, market, regime, sets } = screenUniverse({ covered, members: found.members, stored: found.barsOf, benchmark: found.benchmark, rrgBenchmark: found.sources.size ? found.barsOf(RS_BENCHMARK) : [], live: new Map(), sources: found.sources, ban: found.ban, oi: null, options });
+  const { results, jumps, market, regime, sets } = screenUniverse({ covered, members: found.members, stored: found.barsOf, benchmark: found.benchmark, rrgBenchmark: found.sources.size ? found.barsOf(RS_BENCHMARK) : [], live: new Map(), sources: found.sources, ban: found.ban, oi: null, options, results: found.results });
   return {
     status: "ready",
     syncing: false,
@@ -236,6 +240,7 @@ async function runScreenerAsOf(universeId: UniverseId, past: PastDay): Promise<S
     universe,
     asOf: { eodDate: Math.max(0, ...sets.eod.map((feature) => feature.date)), live: false, computedAt: Date.now(), quotesAt: null, paceMs: null, fromTicks: 0, stale: false },
     results,
+    jumps,
     market,
     regime,
     ban: found.ban,
@@ -260,6 +265,8 @@ interface ScreenInput {
   /** Option facts per symbol (iv30, its rank, the straddle's move): shown, never scored. */
   options?: OptionFacts | null;
   firstSeen?: (results: Record<string, ScreenerRow[]>) => void;
+  /** Results board meetings reported in the week up to the day: the jump check's "on results" (none when unknown). */
+  results?: Known<readonly ResultsEvent[]>;
 }
 
 /** Every screen over the covered stocks, the market overview, the regime and sector strength, with the ban list and OI tags on the rows. */
@@ -275,6 +282,11 @@ function screenUniverse(input: ScreenInput) {
   const byScreen = runScreens(sets, { niftyRet126: nifty.ret126 }, memberBySymbol);
   input.firstSeen?.(byScreen);
   const market = marketOverview(sets.live, memberBySymbol);
+  // The jump check of each stock's latest completed session (#121): end of day, like the study,
+  // because a forming bar's volume is only part of the day's.
+  const resultsBySymbol = new Map<string, number[]>();
+  if (input.results?.known) for (const event of input.results.value) resultsBySymbol.set(event.symbol, [...(resultsBySymbol.get(event.symbol) ?? []), event.date]);
+  const jumps = jumpChecks(sets.eod, (symbol) => resultsBySymbol.get(symbol));
 
   // Market regime: NIFTY's trend and how much of the universe is above its 50-day average.
   const regime = marketRegime({
@@ -312,7 +324,7 @@ function screenUniverse(input: ScreenInput) {
       if (banned.has(row.symbol) && !row.tags.includes("F&O ban")) row.tags = ["F&O ban", ...row.tags];
     }
   }
-  return { results: byScreen, market, regime, sets };
+  return { results: byScreen, jumps, market, regime, sets };
 }
 
 /** How long a Time Machine screener run waits for the day's option facts the first time (then they are cached). */
