@@ -37,8 +37,9 @@ type Row = Awaited<ReturnType<typeof loadRows>>[number];
 
 const cache = new Map<string, { key: string; at: number; answer: CoachResponse }>();
 
+/** Plan trades only: the coach checks the daily plan's rules, which Flow setups (#131, intraday, long or short) don't follow. */
 function loadRows(userId: string) {
-  return prisma.trade.findMany({ where: { userId }, orderBy: { entryAt: "asc" }, include: { changes: { orderBy: { at: "asc" } } } });
+  return prisma.trade.findMany({ where: { userId, source: null }, orderBy: { entryAt: "asc" }, include: { changes: { orderBy: { at: "asc" } } } });
 }
 
 const toCoachTrade = (row: Row): CoachTrade => ({

@@ -1,15 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 import { api } from "@/client/api";
+import { createAlert } from "@/client/alertsFeed";
+import { takeTrade } from "@/client/planFeed";
 import { useFlowRequest } from "@/client/useFlowRequest";
 import { useLotSize } from "@/client/lotsFeed";
-import type { FlowBoard, FlowRow, IntradaySetup } from "@/core/flow/types";
+import type { TradeDto } from "@/contracts/api";
+import type { FlowBoard, FlowLadder, FlowRow, IntradaySetup } from "@/core/flow/types";
 import { FLOW_DEFAULTS } from "@/core/flow/types";
 import type { Bar } from "@/core/types";
 import { istParts } from "@/core/market/session";
 import { usePrefs } from "./uiPrefs";
 import { updateActiveCell, updateScreener } from "./store";
 import { dayText, istTime, num, pct, price, SIDE_LABEL, statusCell } from "./flowModel";
+import { flowSize } from "./flowSize";
+import "./flowSetup.css";
+
+// The setup sheet for one Flow board row (#131): the 5-minute chart with its
+// blocks and ladder, the checks, the size at Plan risk, and the actions —
+// log it in the real trade journal (a Trade with source "flow", long or short,
+// cash shares or futures lots, out by 3:15 PM) and set a price alert at the
+// entry Z. Notes once kept only in this browser (before #131) are shown and
+// carried into the journal entry, then removed once it is saved.
 
 export function FlowSetup({ row, board, historical, onClose }: { row: FlowRow; board: FlowBoard; historical: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -31,16 +43,10 @@ export function FlowSetup({ row, board, historical, onClose }: { row: FlowRow; b
   const leverage = usePrefs((p) => p.maxLeverage);
   const { lot } = useLotSize(row.symbol);
   const loss = ladder ? Math.abs(ladder.z - ladder.s1) + ladder.z * ladder.costPct : 0;
-  const cap = board.instrument === "cash" ? capital : capital * leverage;
-  const units = loss > 0 && ladder?.z && ladder.z > 0 ? Math.floor(Math.min(budget / loss, cap / ladder.z)) : null;
-  const riskSize =
-    units === null
-      ? "—"
-      : board.instrument === "cash"
-        ? units + " shares"
-        : !historical && lot
-          ? Math.floor(units / lot) + " lots of " + lot
-          : "Lot size unavailable for this snapshot";
+  // Today's lot size doesn't apply to an earlier day's snapshot.
+  const sizeLot = historical && board.day !== istParts().day ? null : lot;
+  const size = flowSize({ instrument: board.instrument, ladder: ladder ?? null, budget, capital, leverage, lot: sizeLot });
+  const riskSize = board.instrument === "futures" && !sizeLot && ladder ? "Lot size unavailable for this snapshot" : size.text;
   const reasons = row.status.kind === "watch" ? row.status.reasons : [];
   const status = statusCell(row, board.mode);
   const check = (id: string) => (reasons.some((r) => r.code === id) ? "Held" : "Clear");
@@ -152,9 +158,14 @@ export function FlowSetup({ row, board, historical, onClose }: { row: FlowRow; b
             .map(([key, above]) => key.slice(5) + "d " + (above === null ? "unknown" : above ? "above" : "below"))
             .join(" · ")}
         </p>
-        <FlowNote
+        <FlowJournal
           key={pick?.id ?? setup?.active?.id ?? row.symbol}
           reference={pick?.id ?? [board.day, board.instrument, row.symbol, setup?.active?.id ?? row.side].join("-")}
+          row={row}
+          board={board}
+          ladder={ladder ?? null}
+          quantity={size.quantity}
+          lot={sizeLot}
         />
         <div className="flow-controls">
           {!historical && (
@@ -168,50 +179,176 @@ export function FlowSetup({ row, board, historical, onClose }: { row: FlowRow; b
               Open five-minute chart
             </button>
           )}
-          <small>The Paper ledger supports daily Plan entries. Intraday Flow fills are scored in the forward record.</small>
+          <small>Paper trading: the Paper ledger takes daily Plan ideas in a Time Machine replay, not intraday entries, so a Flow setup can&apos;t be paper-traded there. Every pick&apos;s fill is scored in the Flow forward record instead.</small>
         </div>
       </div>
     </dialog>
   );
 }
 
-function FlowNote({ reference }: { reference: string }) {
-  const { data: session } = useSession();
-  const key = "tradex.flow.note." + session?.user?.email + "." + reference;
-  const [note, setNote] = useState(() => {
-    try {
-      return localStorage.getItem(key) ?? "";
-    } catch {
-      return "";
-    }
-  });
+/** The note key used before #131, when the setup journal lived only in this browser. */
+const legacyKey = (email: string | null, reference: string) => "tradex.flow.note." + email + "." + reference;
+
+function readLegacy(key: string): string {
+  try {
+    return localStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+type JournalProps = {
+  reference: string;
+  row: FlowRow;
+  board: FlowBoard;
+  ladder: FlowLadder | null;
+  quantity: number | null;
+  lot: number | null;
+};
+
+/** Waits for the session: the old browser-only note is stored under the account's email. */
+function FlowJournal(props: JournalProps) {
+  const { data: session, status } = useSession();
+  if (status === "loading") return null;
+  const email = session?.user?.email ?? null;
+  return <FlowJournalForm key={email ?? ""} email={email} {...props} />;
+}
+
+function FlowJournalForm({ reference, row, board, ladder, quantity, lot, email }: JournalProps & { email: string | null }) {
+  const cash = board.instrument === "cash";
+  const [legacy, setLegacy] = useState(() => readLegacy(legacyKey(email, reference)));
+  const [note, setNote] = useState(legacy);
+  const [fill, setFill] = useState(ladder ? String(ladder.z) : "");
+  const [qty, setQty] = useState(String(Math.max(1, quantity ?? 1)));
+  const [logged, setLogged] = useState<TradeDto | null>(null);
+  const [busy, setBusy] = useState<"journal" | "alert" | null>(null);
   const [message, setMessage] = useState("");
-  function save() {
+  // Already logged from this setup? (one journal entry per setup)
+  useEffect(() => {
+    if (!email) return;
+    let cancelled = false;
+    api
+      .trades()
+      .then((answer) => {
+        if (!cancelled) setLogged(answer.trades.find((t) => t.source === "flow" && t.setupId === reference) ?? null);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [email, reference]);
+
+  const today = board.day === istParts().day;
+  const side = row.side === "bull" ? "long" : "short";
+  const target = ladder?.targets[0]?.price ?? null;
+  const blocked = !email ? "Sign in to use the journal." : !ladder ? "No entry ladder for this snapshot." : !today ? "The journal records trades taken today: this is an earlier day's board." : !cash && !lot ? "Lot size unavailable." : null;
+
+  async function log() {
+    if (!ladder) return;
+    setBusy("journal");
+    setMessage("");
     try {
-      localStorage.setItem(key, note);
-      setMessage("Saved on this device.");
-    } catch {
-      setMessage("This browser could not save the note.");
+      await takeTrade({
+        symbol: row.symbol,
+        screenId: "flow",
+        source: "flow",
+        setupId: reference,
+        side,
+        instrument: board.instrument,
+        plannedEntry: ladder.z,
+        stop: ladder.s1,
+        target,
+        exitRule: "intraday",
+        holdSessions: 1,
+        entryPrice: Number(fill),
+        lots: Number(qty),
+        lotSize: cash ? 1 : lot!,
+        planLots: quantity,
+        notes: note.trim() || null,
+      });
+      // The note now lives in the journal: drop the browser-only copy.
+      try {
+        localStorage.removeItem(legacyKey(email, reference));
+      } catch {}
+      setLegacy("");
+      const answer = await api.trades().catch(() => null);
+      setLogged(answer?.trades.find((t) => t.source === "flow" && t.setupId === reference) ?? null);
+      setMessage("Logged in your journal: it is tracked under Open trades in the Plan tab.");
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setBusy(null);
     }
   }
+
+  async function alertAtZ() {
+    if (!ladder) return;
+    setBusy("alert");
+    setMessage("");
+    // Price still on the far side of Z (positive distance) comes back to it: down for a long, up for a short.
+    const away = (row.distToZPct ?? 1) >= 0;
+    try {
+      await createAlert({
+        kind: "price",
+        symbol: row.symbol,
+        level: ladder.z,
+        direction: (row.side === "bull") === away ? "below" : "above",
+        label: "Flow entry Z (" + side + ")",
+        tag: "entry",
+      });
+      setMessage("Alert set at " + price(ladder.z) + ": it fires on the server, also with this tab closed.");
+    } catch (error) {
+      setMessage((error as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
-    <section className="flow-card">
-      <label>
-        Setup journal · this device
-        <textarea
-          value={note}
-          maxLength={4000}
-          onChange={(e) => {
-            setNote(e.target.value);
-            setMessage("");
-          }}
-        />
-      </label>
-      <div>
-        <button disabled={!session?.user?.email} onClick={save}>
-          Save note
-        </button>{" "}
-        <span role="status">{message}</span>
+    <section className="flow-card flow-journal" aria-label="Trade journal">
+      <h3>Trade journal</h3>
+      {legacy && (
+        <div className="flow-legacy">
+          <small>Earlier note saved only in this browser (kept until you log the setup):</small>
+          <blockquote>{legacy}</blockquote>
+        </div>
+      )}
+      {logged ? (
+        <p>
+          In your journal: {logged.side} {cash ? logged.quantity + " shares" : logged.lots + " lot" + (logged.lots === 1 ? "" : "s")} at {price(logged.entryPrice)}, stop {price(logged.stop)}
+          {logged.target !== null ? ", target " + price(logged.target) : ""} · {logged.status}. Track or close it in the Plan tab.
+        </p>
+      ) : (
+        <>
+          <p>
+            {SIDE_LABEL[row.side]} setup · {side} {cash ? "cash shares" : "futures lots"} · stop {ladder ? price(ladder.s1) : "—"} · target T1 {target === null ? "—" : price(target)} · out by 3:15 PM.
+          </p>
+          <div className="flow-journal-fields">
+            <label>
+              Your fill ₹
+              <input type="number" step="0.05" min="0" value={fill} onChange={(e) => setFill(e.target.value)} disabled={!!blocked} />
+            </label>
+            <label>
+              {cash ? "Shares" : "Lots of " + (lot ?? "—")}
+              <input type="number" step="1" min="1" value={qty} onChange={(e) => setQty(e.target.value)} disabled={!!blocked} />
+            </label>
+          </div>
+          <label className="flow-journal-note">
+            Note
+            <textarea value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} disabled={!!blocked} />
+          </label>
+        </>
+      )}
+      <div className="flow-journal-actions">
+        {!logged && (
+          <button disabled={!!blocked || busy !== null || !(Number(fill) > 0) || !(Number(qty) >= 1)} onClick={() => void log()}>
+            {busy === "journal" ? "Logging…" : "Log in journal"}
+          </button>
+        )}
+        <button disabled={!email || !ladder || !today || busy !== null} onClick={() => void alertAtZ()}>
+          {busy === "alert" ? "Setting…" : "Set alert at Z" + (ladder ? " " + price(ladder.z) : "")}
+        </button>
+        <span role="status">{message || (!logged && blocked) || ""}</span>
       </div>
     </section>
   );

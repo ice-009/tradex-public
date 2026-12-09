@@ -47,9 +47,12 @@ const RISK_SPARES = 5;
 function openPositions(trades: TradesResponse | null, industries: Record<string, string>): RiskPosition[] {
   return (trades?.trades ?? [])
     .filter((trade) => trade.status === "open")
-    .map((trade) =>
-      riskPosition({ symbol: trade.symbol, kind: "open", industry: industries[trade.symbol] ?? "", qty: trade.quantity, price: trades?.tracks[trade.id]?.price ?? trade.entryPrice, stop: trade.stop }),
-    );
+    .map((trade) => {
+      const position = riskPosition({ symbol: trade.symbol, kind: "open", industry: industries[trade.symbol] ?? "", qty: trade.quantity, price: trades?.tracks[trade.id]?.price ?? trade.entryPrice, stop: trade.stop });
+      // A short (a Flow setup, #131) loses when the price rises to its stop. The correlation model still
+      // treats it as a long of the same size, which overstates how it adds to correlated longs.
+      return trade.side === "short" ? { ...position, risk: position.qty * Math.max(0, trade.stop - position.price) } : position;
+    });
 }
 
 /** The plan and its risk model; returns are loaded when `withRisk` (the exposure view is shown) or correlation sizing is on. */

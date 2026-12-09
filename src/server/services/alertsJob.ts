@@ -103,7 +103,7 @@ async function checkAlerts(now: number): Promise<FiredAlert[]> {
   const [rules, settings, trades] = await Promise.all([
     prisma.alertRule.findMany(),
     prisma.alertSettings.findMany({ select: { userId: true, planAlerts: true, tradeAlerts: true } }),
-    prisma.trade.findMany({ where: { status: "open" }, select: { id: true, userId: true, symbol: true, entryPrice: true, stop: true, target: true } }),
+    prisma.trade.findMany({ where: { status: "open" }, select: { id: true, userId: true, symbol: true, entryPrice: true, stop: true, target: true, side: true } }),
   ]);
   const prefs = new Map(settings.map((row) => [row.userId, row]));
   // Users with no settings row get the defaults (plan and trade alerts on).

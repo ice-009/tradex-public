@@ -470,12 +470,22 @@ export interface ReplayRequest {
 
 // ------------------------------------------------------------------ /api/trades (the trade journal)
 
-/** One trade you took from the plan. Long only for now. */
+/**
+ * One trade you took: from the daily plan (long only) or logged from a Flow board setup (#131),
+ * which can be short and is closed the same session ("intraday" exit rule).
+ */
 export interface TradeDto {
   id: string;
   symbol: string;
+  /** The plan's screen; "flow" for a Flow setup. */
   screenId: string;
-  side: "long";
+  side: "long" | "short";
+  /** "plan" (the daily plan) or "flow" (a Flow board setup). */
+  source: TradeSource;
+  /** The Flow pick (or board setup) it was logged from; null for plan trades. */
+  setupId: string | null;
+  /** Cash: `lots` is the share count and `lotSize` 1. Older trades are futures. */
+  instrument: "cash" | "futures";
   /** The plan when you took it. */
   plannedEntry: number;
   stop: number;
@@ -504,6 +514,8 @@ export interface TradeDto {
   planLots: number | null;
   entryTimed: boolean | null;
 }
+
+export type TradeSource = "plan" | "flow";
 
 export interface TradesResponse {
   trades: TradeDto[];
@@ -580,6 +592,13 @@ export interface TradeCreateRequest {
   planLots?: number | null;
   /** False when only the date of the entry is known (its time is then 3:25 PM IST); default true. */
   entryTimeKnown?: boolean;
+  /** Default "long"; "short" only for a Flow setup. */
+  side?: "long" | "short";
+  /** Default "plan". A "flow" trade uses screenId "flow", the "intraday" exit rule and a `setupId`. */
+  source?: TradeSource;
+  setupId?: string | null;
+  /** Default "futures". Cash: `lots` = shares, `lotSize` = 1. */
+  instrument?: "cash" | "futures";
 }
 
 /** PATCH /api/trades/:id: fix a fill, the size, the stop or the notes. */

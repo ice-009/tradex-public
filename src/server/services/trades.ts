@@ -13,6 +13,9 @@ import { screenerStore } from "@/server/providers/dailyStore";
 // The trade journal: trades you took from the daily plan, per signed-in user
 // (Prisma model `Trade`). Open trades are tracked against the screener's
 // stored daily bars (no API calls); the browser re-checks them on live prices.
+// Flow board setups (#131) are logged here too: source "flow", screenId
+// "flow", long or short, cash shares or futures lots, the "intraday" exit
+// rule, and the pick they came from in `setupId`.
 
 /** A request the journal can't accept (shown to the user as is). */
 export class TradeInputError extends Error {}
@@ -23,7 +26,10 @@ const toDto = (row: Row): TradeDto => ({
   id: row.id,
   symbol: row.symbol,
   screenId: row.screenId,
-  side: "long",
+  side: row.side === "short" ? "short" : "long",
+  source: row.source === "flow" ? "flow" : "plan",
+  setupId: row.setupId,
+  instrument: row.instrument === "cash" ? "cash" : "futures",
   plannedEntry: row.plannedEntry,
   stop: row.stop,
   target: row.target,
@@ -72,6 +78,8 @@ const time = (value: unknown): Date => {
 };
 const text = (value: unknown, max = 2000): string | null => (typeof value === "string" && value.trim() ? value.trim().slice(0, max) : null);
 const EXIT_RULE = /^(next-open|stop-target|time|trail-low:\d{1,2})$/;
+/** The screen id of a trade logged from a Flow board setup. */
+export const FLOW_SCREEN_ID = "flow";
 const ENTRY_KINDS: EntryKind[] = ["close", "buy-stop", "btst"];
 /** A date given without a time is stored at 3:25 PM IST (the end of the buy window), marked untimed. */
 const UNTIMED_MINUTES = 15 * 60 + 25;
@@ -103,7 +111,7 @@ export async function listTrades(email: string, now = Date.now()): Promise<Trade
   }
   const closed = trades.flatMap((trade) =>
     trade.status === "closed" && trade.exitPrice !== null
-      ? [{ screenId: trade.screenId, plannedEntry: trade.plannedEntry, stop: trade.stop, entryPrice: trade.entryPrice, exitPrice: trade.exitPrice, plannedExit: trade.plannedExit, quantity: trade.quantity }]
+      ? [{ screenId: trade.screenId, side: trade.side, plannedEntry: trade.plannedEntry, stop: trade.stop, entryPrice: trade.entryPrice, exitPrice: trade.exitPrice, plannedExit: trade.plannedExit, quantity: trade.quantity }]
       : [],
   );
   return { trades, tracks, journal: journalSummary(closed, COST_PRESETS["futures-2026"].model) };
@@ -113,46 +121,63 @@ export async function createTrade(email: string, body: unknown): Promise<TradeDt
   const raw = (body ?? {}) as Partial<Record<keyof TradeCreateRequest, unknown>>;
   const symbol = String(raw.symbol ?? "").trim().toUpperCase();
   if (!/^[A-Z0-9&_-]{1,30}$/.test(symbol)) throw new TradeInputError("Pick a stock.");
-  const screenId = String(raw.screenId ?? "");
-  if (!SCREEN_MAP[screenId]) throw new TradeInputError("Unknown setup.");
+  const source = raw.source === undefined || raw.source === null || raw.source === "plan" ? "plan" : raw.source === "flow" ? "flow" : null;
+  if (!source) throw new TradeInputError("Unknown trade source.");
+  const flow = source === "flow";
+  const screenId = String(raw.screenId ?? (flow ? FLOW_SCREEN_ID : ""));
+  if (flow ? screenId !== FLOW_SCREEN_ID : !SCREEN_MAP[screenId]) throw new TradeInputError("Unknown setup.");
+  const side = raw.side === undefined || raw.side === null || raw.side === "long" ? "long" : raw.side === "short" ? "short" : null;
+  if (!side) throw new TradeInputError("Side must be long or short.");
+  if (side === "short" && !flow) throw new TradeInputError("Plan trades are long only.");
+  const instrument = raw.instrument === undefined || raw.instrument === null || raw.instrument === "futures" ? "futures" : raw.instrument === "cash" ? "cash" : null;
+  if (!instrument) throw new TradeInputError("Instrument must be cash or futures.");
   const plannedEntry = price(raw.plannedEntry, "Planned entry");
   const stop = price(raw.stop, "Stop");
-  if (stop >= plannedEntry) throw new TradeInputError("The stop must be below the entry (long trades only for now).");
+  if (side === "long" && stop >= plannedEntry) throw new TradeInputError(flow ? "A long trade's stop must be below the entry." : "The stop must be below the entry (long trades only for now).");
+  if (side === "short" && stop <= plannedEntry) throw new TradeInputError("A short trade's stop must be above the entry.");
   const target = optionalPrice(raw.target, "Target");
-  const exitRule = String(raw.exitRule ?? "");
-  if (!EXIT_RULE.test(exitRule)) throw new TradeInputError("Unknown exit rule.");
-  const lots = whole(raw.lots, "Lots", 1000);
-  const lotSize = whole(raw.lotSize, "Lot size", 1_000_000);
-  const entryKind = entryKindFrom(raw.entryKind, exitRule);
+  const exitRule = String(raw.exitRule ?? (flow ? "intraday" : ""));
+  if (flow ? exitRule !== "intraday" : !EXIT_RULE.test(exitRule)) throw new TradeInputError("Unknown exit rule.");
+  // Cash: lots are shares (lot size 1), so allow far more of them.
+  const lots = whole(raw.lots, instrument === "cash" ? "Shares" : "Lots", instrument === "cash" ? 1_000_000 : 1000);
+  const lotSize = instrument === "cash" ? 1 : whole(raw.lotSize, "Lot size", 1_000_000);
+  const entryKind = flow ? null : entryKindFrom(raw.entryKind, exitRule);
   const planLots = raw.planLots === undefined || raw.planLots === null ? null : Number(raw.planLots);
-  if (planLots !== null && !(Number.isInteger(planLots) && planLots >= 0 && planLots <= 1000)) throw new TradeInputError("The plan's lots must be a whole number from 0 to 1000.");
+  if (planLots !== null && !(Number.isInteger(planLots) && planLots >= 0 && planLots <= (instrument === "cash" ? 1_000_000 : 1000))) throw new TradeInputError("The plan's lots must be a whole number from 0 to 1000.");
+  const setupId = flow ? text(raw.setupId, 200) : null;
+  if (flow && !setupId) throw new TradeInputError("A Flow trade needs the setup it came from.");
   const entryTimed = raw.entryTimeKnown !== false;
   let entryAt = time(raw.entryAt);
   if (!entryTimed) {
     const day = istDayKey(entryAt.getTime());
     entryAt = new Date(day + (UNTIMED_MINUTES - 330) * 60_000);
   }
+  const user = await userId(email);
+  if (flow && (await prisma.trade.findFirst({ where: { userId: user, source: "flow", setupId }, select: { id: true } }))) throw new TradeInputError("This Flow setup is already in your journal.");
   const row = await prisma.trade.create({
     data: {
-      userId: await userId(email),
+      userId: user,
       symbol,
       screenId,
-      side: "long",
+      side,
       plannedEntry,
       stop,
       target,
       exitRule,
-      holdSessions: whole(raw.holdSessions, "Holding period", 250),
+      holdSessions: flow ? 1 : whole(raw.holdSessions, "Holding period", 250),
       entryPrice: price(raw.entryPrice, "Fill price"),
       entryAt,
       lots,
       lotSize,
       quantity: lots * lotSize,
-      notes: text(raw.notes),
+      notes: text(raw.notes, 4000),
       entryKind,
       planLots,
       entryTimed,
       audited: true,
+      source: flow ? "flow" : null,
+      setupId,
+      instrument: flow || instrument === "cash" ? instrument : null,
     },
   });
   return toDto(row);
@@ -171,13 +196,14 @@ export async function updateTrade(email: string, id: string, body: unknown): Pro
   if (raw.entryPrice !== undefined) data.entryPrice = price(raw.entryPrice, "Fill price");
   if (raw.entryAt !== undefined) data.entryAt = time(raw.entryAt);
   if (raw.lots !== undefined) {
-    data.lots = whole(raw.lots, "Lots", 1000);
+    data.lots = row.instrument === "cash" ? whole(raw.lots, "Shares", 1_000_000) : whole(raw.lots, "Lots", 1000);
     data.quantity = (data.lots as number) * row.lotSize;
   }
   if (raw.stop !== undefined) data.stop = price(raw.stop, "Stop");
   if (raw.target !== undefined) data.target = optionalPrice(raw.target, "Target");
   if (raw.notes !== undefined) data.notes = text(raw.notes);
-  if (((data.stop as number | undefined) ?? row.stop) >= row.plannedEntry) throw new TradeInputError("The stop must be below the planned entry.");
+  const newStop = (data.stop as number | undefined) ?? row.stop;
+  if (row.side === "short" ? newStop <= row.plannedEntry : newStop >= row.plannedEntry) throw new TradeInputError(`The stop must be ${row.side === "short" ? "above" : "below"} the planned entry.`);
   // The coach's audit (#42): every stop or lot change, so a moved stop or an added lot can be told from the plan.
   const changes = (["stop", "lots"] as const).flatMap((field) => (data[field] !== undefined && data[field] !== row[field] ? [{ tradeId: row.id, field, from: row[field], to: data[field] as number }] : []));
   const [updated] = await prisma.$transaction([prisma.trade.update({ where: { id: row.id }, data }), ...changes.map((change) => prisma.tradeChange.create({ data: change }))]);

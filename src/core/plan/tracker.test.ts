@@ -63,4 +63,20 @@ describe("open trade tracker", () => {
     expect(withLivePrice(stored, trade(), 102)).toMatchObject({ action: "hold", r: 0.4 });
     expect(withLivePrice(stored, trade(), null)).toBe(stored);
   });
+
+  it("tracks an intraday short from the Flow board (#131)", () => {
+    const flow = trade({ side: "short", plannedEntry: 100, entryPrice: 100, stop: 103, target: 94, exitRule: "intraday", holdSessions: 1 });
+    expect(rAt(flow, 97)).toBeCloseTo(1, 6);
+    const holding = trackTrade(flow, [], at(MON, 11, 0), 99);
+    expect(holding).toMatchObject({ action: "hold", urgent: false });
+    expect(holding.text).toMatch(/out by 3:15 PM/);
+    expect(trackTrade(flow, [], at(MON, 11, 0), 103.5)).toMatchObject({ action: "stop", urgent: true });
+    expect(trackTrade(flow, [], at(MON, 11, 0), 93)).toMatchObject({ action: "target", urgent: true });
+    expect(trackTrade(flow, [], at(MON, 15, 16), 99)).toMatchObject({ action: "time", urgent: true });
+    expect(trackTrade(flow, [bar(MON, 99)], at(MON + DAY, 9, 0)).text).toMatch(/due out at 3:15 PM/);
+    // A stored track re-checked on a live price: above a short's stop is the stop.
+    const stored = trackTrade(flow, [], at(MON, 10, 0));
+    expect(withLivePrice(stored, flow, 103.2).action).toBe("stop");
+    expect(withLivePrice(stored, flow, 101).action).toBe("hold");
+  });
 });

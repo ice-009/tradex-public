@@ -29,6 +29,20 @@ describe("trade journal", () => {
     expect(summary.pnl).toBeCloseTo(500 * 9.5 - 500 * 5.5, 6);
   });
 
+  it("mirrors R, slippage, charges and P&L for a short Flow trade", () => {
+    // Sold at 100.5 against a planned 100 (better for a short), stop 105, bought back at 90 (plan 90).
+    const short = trade({ side: "short", plannedEntry: 100, stop: 105, entryPrice: 100.5, exitPrice: 90, plannedExit: 90, screenId: "flow" });
+    expect(realisedR(short)).toBeCloseTo(2.1, 6);
+    expect(slippageR(short).entry).toBeCloseTo(-0.1, 6);
+    expect(slippageR(short).exit).toBeCloseTo(0, 6);
+    const net = netRealisedR(short, COST_PRESETS["futures-2026"].model);
+    expect(net).toBeLessThan(2.1);
+    expect(net).toBeGreaterThan(2);
+    const summary = journalSummary([short], COST_PRESETS.none.model);
+    expect(summary.pnl).toBeCloseTo(500 * 10.5, 6);
+    expect(summary.byScreen.flow).toMatchObject({ trades: 1, wins: 1 });
+  });
+
   it("knows the plan's exit price for each reason", () => {
     const plan = { stop: 95, target: 110 };
     expect(plannedExitPrice("stop", plan, null)).toBe(95);
