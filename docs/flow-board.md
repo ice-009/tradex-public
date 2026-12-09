@@ -113,8 +113,36 @@ Sharpe ≥ 0.95 over all variants tried; still positive at 0.15% costs.
 
 ## Delivery status
 
-The server stores compressed minute boards and replay returns the exact saved board at or before
-the selected time. Days before recording began can be rebuilt with the pure replay (`src/core/flow/replay.ts`: boards at completed 5-minute boundaries from stored bars, the live job's steps, first pick record sticks).
+The server stores compressed minute boards (15 days). Replay (`GET /api/flow/replay?day&at`) returns
+the board at or before the selected time, and says where it came from in `source`:
+
+- `"recorded"`: a day the server ran: the exact board it saved that minute.
+- `"rebuilt"`: any other completed session of the last year
+  (`src/server/services/flowRebuild.ts`): the pure replay (`src/core/flow/replay.ts`) runs the
+  live job's steps at every completed 5-minute boundary (09:20 … 15:15) on the hub's stored
+  5-minute bars (`storedOnly`, never the broker), so no board sees a later bar. Inputs are point in
+  time where the hub's API has them: that day's F&O list (`/v1/fo/members`), daily references
+  from bars before the day, the stored ban list (`/v1/fo/ban/history`, kept since Nov 2026),
+  results and ex-dates for the day joined across ticker changes, lot sizes on the day. Gaps,
+  listed in the response's `note`: boards every 5 minutes not every minute, every stock assumed
+  on the socket lease, today's sectors, no BANKNIFTY/VIX, NIFTY only where its 5-minute bars are
+  stored, ASM/GSM unknown (as live). A rebuild is ~200 hub reads and a few seconds of CPU (the
+  replay yields between boards), so the last 4 rebuilt (instrument, day) pairs are kept in memory,
+  gzipped (~2 MB each); nothing is written to disk and rebuilt picks never enter the forward
+  record. The setup sheet reads the same rebuilt board.
+
+The Flow tab's replay controls pick any day of the last year and step board to board (Previous,
+Next, the slider, Play at 10×, 60× or 300× real time); a rebuilt day shows "Rebuilt from
+5-minute bars" and the note.
+
+The Evidence view shows the research gate's verdict (`FLOW_GATE`: summary, every hypothesis, the
+report) and the forward record over the last year from `/api/flow/picks`: picks logged, fill rate,
+mean R against the random twin, the day-clustered t, by side, month and tag, and one sentence on
+what it means (`src/core/flow/evidence.ts`; under about 300 fills it says the record can't
+conclude anything). The 08:45 brief adds one line on the previous session's logged setups, e.g.
+"Flow (unproven): 6 setups, 2 filled, −0.40R avg", when there were any. The gate is re-tested
+each quarter on new months only (`npm run flow:retest`; see "Quarterly re-test" in
+[research/flow-gate.md](research/flow-gate.md)).
 Futures ladders use underlying cash prices and stay in watch mode pending contract-price validation.
 The research gate for engine v1 is **inconclusive** (9 Dec 2026, [report](research/flow-gate-report.md)): only 11 sessions have every F&O stock's 5-minute bars, and on the 245 sessions with the available universe the picks lost 0.30R per trade after costs and did no better than a random entry. The board stays in watch mode.
 The setup sheet logs a setup in the real trade journal (`Trade` with source "flow", long or short,

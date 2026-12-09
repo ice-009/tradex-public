@@ -30,6 +30,7 @@ import {
 import { sameTimeVolume } from "@/core/flow/tags";
 import { deliverFlowBoard, deliverFlowRecap } from "./flowAlerts";
 import { pruneBoards, saveBoard, storedBoard, storedPicks } from "./flowRecord";
+import { RebuildCache, RebuildUnavailable, rebuildBlocked, rebuildDay, rebuiltBoardAt, type RebuiltDay } from "./flowRebuild";
 
 const instruments = ["cash", "futures"] as const;
 const state = globalThis as typeof globalThis & {
@@ -217,24 +218,58 @@ export async function liveBoard(
   return { status: "ready", board };
 }
 
-export async function replayBoard(
-  instrument: FlowInstrument,
-  day: number,
-  at: number,
-): Promise<FlowReplayResponse> {
+const rebuildState = globalThis as typeof globalThis & { flowRebuilds?: RebuildCache };
+function rebuilds(hub: HubClient) {
+  rebuildState.flowRebuilds ??= new RebuildCache((instrument, day) => rebuildDay(hub, instrument, day));
+  return rebuildState.flowRebuilds;
+}
+
+async function recordedMinutes(instrument: FlowInstrument, day: number) {
   const records = await prisma.flowMinute.findMany({
     where: { instrument, day: new Date(day) },
     select: { at: true },
     orderBy: { at: "asc" },
   });
-  const minutes = records.map((r) => r.at.getTime());
-  const board = await storedBoard(instrument, day, at);
+  return records.map((r) => r.at.getTime());
+}
+
+/** A day the server never recorded, rebuilt from 5-minute bars (cached), or why it can't be. */
+async function rebuilt(instrument: FlowInstrument, day: number, now = Date.now()): Promise<RebuiltDay | string> {
+  const hub = hubClient();
+  if (!hub) return "No recorded board for this day, and no Market Data Hub to rebuild it from.";
+  const blocked = rebuildBlocked(day, now);
+  if (blocked) return blocked;
+  try {
+    return await rebuilds(hub).get(instrument, day);
+  } catch (error) {
+    if (error instanceof RebuildUnavailable) return error.message;
+    log.warn("Flow rebuild failed", { day, error });
+    return "Couldn't rebuild this day from the Market Data Hub. Try again shortly.";
+  }
+}
+
+/**
+ * The board at or before `at` on `day`. Recorded days replay their exact saved minute boards;
+ * any other completed session of the last year is rebuilt from 5-minute bars (flowRebuild.ts).
+ */
+export async function replayBoard(
+  instrument: FlowInstrument,
+  day: number,
+  at: number,
+): Promise<FlowReplayResponse> {
+  const minutes = await recordedMinutes(instrument, day);
+  if (minutes.length) {
+    const board = await storedBoard(instrument, day, at);
+    return board
+      ? { status: "ready", board, minutes, source: "recorded" }
+      : { status: "unavailable", reason: "No recorded board at or before this time." };
+  }
+  const found = await rebuilt(instrument, day);
+  if (typeof found === "string") return { status: "unavailable", reason: found };
+  const board = rebuiltBoardAt(found, at);
   return board
-    ? { status: "ready", board, minutes }
-    : {
-        status: "unavailable",
-        reason: "No recorded board at or before this time.",
-      };
+    ? { status: "ready", board, minutes: found.minutes, source: "rebuilt", note: found.note }
+    : { status: "unavailable", reason: "A rebuilt day starts at 09:20: no board before this time." };
 }
 
 export async function setupFor(
@@ -243,11 +278,13 @@ export async function setupFor(
   at?: number,
 ): Promise<FlowSetupResponse> {
   const hub = hubClient();
-  const board = await storedBoard(
-    instrument,
-    at === undefined ? undefined : istParts(at).day,
-    at,
-  );
+  const day = at === undefined ? undefined : istParts(at).day;
+  let board = await storedBoard(instrument, day, at);
+  // A replayed day without recorded boards: the rebuilt board (cached by the replay view).
+  if (!board && at !== undefined && day !== undefined && !(await recordedMinutes(instrument, day)).length) {
+    const found = await rebuilt(instrument, day);
+    board = typeof found === "string" ? null : rebuiltBoardAt(found, at);
+  }
   const row =
     board && [...board.bull, ...board.bear].find((r) => r.symbol === symbol);
   if (!hub || !board || !row?.setup)

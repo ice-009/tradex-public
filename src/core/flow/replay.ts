@@ -101,6 +101,20 @@ export function cumulativeQuote(symbol: string, session: readonly Bar[], session
 
 /** Replays one session; see the header for what each board knows. */
 export function replayFlowDay(input: FlowReplayInput): FlowReplayResult {
+  let picks: FlowPickRecord[] = [];
+  for (const board of replayFlowBoards(input)) {
+    picks = board.picksToday;
+    input.onBoard?.(board);
+  }
+  return { picks, boundaries: replayBoundaries(input.day) };
+}
+
+/**
+ * The same replay, one board at a time in time order, so a server can hand
+ * control back between boards (a whole session is a few seconds of CPU).
+ * `onBoard` is not called here; the caller has each board.
+ */
+export function* replayFlowBoards(input: FlowReplayInput): Generator<FlowBoard, void, void> {
   const { day, instrument, references } = input;
   const start = replaySessionStart(day);
   const end = start + (FLOW_SESSION.close - FLOW_SESSION.open) * 60_000;
@@ -111,8 +125,7 @@ export function replayFlowDay(input: FlowReplayInput): FlowReplayResult {
   }
   const niftySession = input.nifty ? input.nifty.bars.filter((b) => b.time >= start && b.time < end) : [];
   let picks: FlowPickRecord[] = [];
-  const boundaries = replayBoundaries(day);
-  for (const asOf of boundaries) {
+  for (const asOf of replayBoundaries(day)) {
     const minute = istParts(asOf).minutes;
     const quotes: FlowQuote[] = [];
     for (const [symbol, session] of sessions) {
@@ -142,9 +155,8 @@ export function replayFlowDay(input: FlowReplayInput): FlowReplayResult {
       gate: input.gate,
     });
     picks = board.picksToday;
-    input.onBoard?.(board);
+    yield board;
   }
-  return { picks, boundaries };
 }
 
 /** The index's one-sided strength from its completed bars, on the stocks' scale; null when unknown. */

@@ -3,6 +3,7 @@ import { DAY_MS } from "@/core/market/session";
 import type { ResultsEvent } from "@/core/market/results";
 import type { EntryKind } from "@/core/plan/instructions";
 import type { MarketState } from "@/core/plan/evidence";
+import { flowDayLine, type FlowDaySummary } from "@/core/flow/evidence";
 import { escapeMarkdownV2 } from "./delivery";
 
 // The 08:45 IST pre-market brief (issue #35). Pure: the server gathers the
@@ -18,6 +19,9 @@ import { escapeMarkdownV2 } from "./delivery";
 //                 or held.
 //   Ban list      today's F&O ban list against the previous session's: who came
 //                 in, who left, and whether any of your stocks are in it.
+//   Flow          one line: the previous session's logged Flow setups and their
+//                 scored result (only when there were any; "unproven" until the
+//                 research gate passes).
 //   Data health   the /health page's verdict and its worst issues.
 //
 // It never carries secrets: no keys, tokens, account ids or settings — only
@@ -76,6 +80,8 @@ export interface BriefInput {
   /** Today's ban list and the previous session's (null when unknown). */
   ban: { today: readonly string[] | null; previous: readonly string[] | null };
   health: { verdict: "ok" | "degraded" | "down"; issues: ReadonlyArray<{ severity: "problem" | "warning" | "info"; text: string }> } | null;
+  /** The previous session's Flow setups (cash), or null/omitted when none were logged. */
+  flow?: FlowDaySummary | null;
   /** Ideas listed (the rest are counted). Default 5. */
   maxIdeas?: number;
 }
@@ -110,6 +116,8 @@ export interface Brief {
   results: BriefResult[] | null;
   ban: { known: boolean; current: string[]; added: string[]; removed: string[]; /** Your plan's and open trades' stocks in today's list. */ yours: string[] };
   health: { verdict: "ok" | "degraded" | "down"; issues: string[] } | null;
+  /** The previous session's Flow setups and result as one line; null when none were logged. */
+  flow: string | null;
 }
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -179,7 +187,7 @@ export function composeBrief(input: BriefInput): Brief {
     ? { verdict: input.health.verdict, issues: input.health.issues.filter((issue) => issue.severity !== "info").slice(0, 3).map((issue) => issue.text) }
     : null;
 
-  return { day: input.day, generatedAt: input.now, tradingDay: input.tradingDay, calendarKnown: input.calendarKnown, plan, trades, results, ban, health };
+  return { day: input.day, generatedAt: input.now, tradingDay: input.tradingDay, calendarKnown: input.calendarKnown, plan, trades, results, ban, health, flow: input.flow ? flowDayLine(input.flow) : null };
 }
 
 // ------------------------------------------------------------------ Telegram text
@@ -230,6 +238,8 @@ export function briefTelegramText(brief: Brief): string {
     lines.push(e(`${brief.ban.current.length ? brief.ban.current.join(", ") : "Empty"}${changes ? ` (${changes})` : " (no change)"}`));
     if (brief.ban.yours.length) lines.push(`❗ ${e(`Yours in the ban: ${brief.ban.yours.join(", ")}`)}`);
   }
+
+  if (brief.flow) lines.push("", e(brief.flow));
 
   lines.push("", `*${e("Data health")}*`);
   if (!brief.health) lines.push(e("Unknown."));

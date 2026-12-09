@@ -1338,9 +1338,15 @@ export type FlowPicksResponse =
   | { status: "ready"; picks: FlowPickRecord[]; stats: FlowStats; gate: FlowGateVerdict | null }
   | { status: "error"; error: string };
 
-/** GET /api/flow/replay?day&at[&instrument] — the board as it was at that minute, rebuilt from stored bars (no look-ahead). */
+/**
+ * GET /api/flow/replay?day&at[&instrument] — the board as it was at or before `at` (no look-ahead).
+ * `source` says which: "recorded" = the exact board the server saved that minute (days it ran,
+ * kept 15 days); "rebuilt" = rebuilt from the hub's 5-minute bars at completed 5-minute
+ * boundaries (any other completed session of the last year), with `note` listing what the
+ * rebuild could not know. `minutes` are the day's board times either way.
+ */
 export type FlowReplayResponse =
-  | { status: "ready"; board: FlowBoard; minutes: number[] }
+  | { status: "ready"; board: FlowBoard; minutes: number[]; source: "recorded" | "rebuilt"; note?: string }
   | { status: "unavailable"; reason: string }
   | { status: "error"; error: string };
 

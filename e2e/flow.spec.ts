@@ -147,3 +147,76 @@ test("Log in journal records a short Flow setup in the real journal and carries 
   expect(again.status()).toBe(400);
   await clear();
 });
+
+test("Flow replays a day without recorded boards from its rebuilt 5-minute boards", async ({ page }) => {
+  const replayDay = Date.UTC(2026, 5, 12);
+  const boundary = (hhmm: string) => replayDay - 19_800_000 + (Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3))) * 60_000;
+  const minutes = [boundary("09:20"), boundary("09:25"), boundary("09:30")];
+  const requested: string[] = [];
+  await page.route("**/api/flow/board?*", (route) => route.fulfill({ json: { status: "closed", board: null, nextOpen: null } }));
+  await page.route("**/api/flow/replay?*", (route) => {
+    const url = new URL(route.request().url());
+    requested.push(url.searchParams.get("day")!);
+    const at = Number(url.searchParams.get("at"));
+    const asOf = [...minutes].reverse().find((m) => m <= at);
+    if (!asOf) return route.fulfill({ json: { status: "unavailable", reason: "A rebuilt day starts at 09:20: no board before this time." } });
+    return route.fulfill({
+      json: {
+        status: "ready",
+        board: { ...board, day: replayDay, asOf, freshness: { stale: false, quotesAt: asOf, missingMinutes: 0 } },
+        minutes,
+        source: "rebuilt",
+        note: "Rebuilt from 5-minute bars: a board every 5 minutes, not every minute; NIFTY unknown (no stored 5-minute bars).",
+      },
+    });
+  });
+  await openTerminal(page);
+  await page.getByRole("button", { name: "Flow", exact: true }).click();
+  const flow = page.getByRole("region", { name: "Intraday Flow" });
+  await flow.getByRole("button", { name: "Replay", exact: true }).click();
+  await flow.getByLabel("Replay day").fill("2026-06-12");
+  await expect(flow).toContainText("12 Jun 2026 · 09:30 IST");
+  await expect(flow).toContainText("Rebuilt from 5-minute bars");
+  await expect(flow.getByRole("note")).toContainText("a board every 5 minutes");
+  expect(requested).toContain("2026-06-12");
+  await flow.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(flow).toContainText("09:25 IST");
+  await flow.getByRole("button", { name: "Previous", exact: true }).click();
+  await expect(flow).toContainText("09:20 IST");
+  await expect(flow.getByRole("button", { name: "Previous", exact: true })).toBeDisabled();
+  // 300× real time: a 5-minute step every second.
+  await flow.getByLabel("Replay speed").selectOption("300");
+  await flow.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(flow).toContainText("09:25 IST", { timeout: 5000 });
+  await expect(flow).toContainText("09:30 IST", { timeout: 5000 });
+  await expect(flow.getByRole("button", { name: "Next", exact: true })).toBeDisabled();
+});
+
+test("Flow evidence shows the gate verdict and says a small forward record proves nothing", async ({ page }) => {
+  const pickDay = Date.UTC(2026, 11, 8);
+  const pick = (id: string, r: number | null, twinR: number | null) => ({
+    id, day: pickDay, symbol: id, side: "bull", pickedAt: pickDay + 14_400_000, rank: 1, strength: 1, percentile: 100,
+    z: 100, s1: 99, t1: 103, t2: null, t3: null, blockId: "b", tags: row.tags, engineVersion: 1, instrument: "cash",
+    outcome: { filled: r !== null, filledAt: null, result: r === null ? "no_fill" : "stop", exitPrice: null, exitAt: null, r, twinR },
+  });
+  const gate = {
+    engineVersion: 1, verdict: "inconclusive", summary: "No proven edge — the board stays a watch list.", decidedOn: "2026-12-09",
+    report: "docs/research/flow-gate-report.md",
+    hypotheses: [{ id: "H1", question: "≥ +0.10R per filled pick", avgR: -0.393, t: -4.14, twinDiff: 0.114, pass: false }],
+  };
+  await page.route("**/api/flow/board?*", (route) => route.fulfill({ json: { status: "ready", board } }));
+  await page.route("**/api/flow/picks?*", (route) =>
+    route.fulfill({ json: { status: "ready", picks: [pick("AAA", -1, -0.5), pick("BBB", null, null)], stats: {}, gate } }),
+  );
+  await openTerminal(page);
+  await page.getByRole("button", { name: "Flow", exact: true }).click();
+  const flow = page.getByRole("region", { name: "Intraday Flow" });
+  await flow.getByRole("button", { name: "Evidence" }).click();
+  const gateCard = flow.getByRole("region", { name: "Research gate" });
+  await expect(gateCard).toContainText("Inconclusive · engine v1 · 2026-12-09");
+  await expect(gateCard.getByRole("row", { name: /H1/ })).toContainText("−0.39");
+  await expect(gateCard.getByRole("link", { name: "docs/research/flow-gate-report.md" })).toHaveAttribute("href", /tradex-public\/blob\/main\/docs\/research\/flow-gate-report\.md$/);
+  const record = flow.getByRole("region", { name: "Forward record" });
+  await expect(record).toContainText("1 filled (50% of 2 scored)");
+  await expect(record).toContainText("too few to conclude anything");
+});

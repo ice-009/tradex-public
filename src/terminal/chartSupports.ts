@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { ValueRow } from "@/core/value/types";
 import { openIdea } from "./ideaActions";
+import { isPhoneWidth } from "./breakpoints";
 import { getState, updateScreener } from "./store";
 import { chartSupportLines, type ChartSupportLine } from "./valueDipModel";
 
@@ -45,11 +46,13 @@ export function clearChartSupports() {
 /**
  * Put a stock on the active chart (daily), with its support levels when it is
  * in a dip. The Value panel opens maximized over the charts: it steps back to
- * its docked height so the chart (and the levels) can be seen.
+ * its docked height so the chart (and the levels) can be seen. On a phone an
+ * open panel always covers the chart, so there it closes.
  */
 export function openOnChart(row: Pick<ValueRow, "symbol" | "dip">) {
   openIdea(row.symbol);
-  if (getState().screener.maximized) updateScreener({ maximized: false });
+  if (isPhoneWidth()) updateScreener({ open: false, maximized: false });
+  else if (getState().screener.maximized) updateScreener({ maximized: false });
   const lines = chartSupportLines(row.dip?.supports ?? []);
   set(lines.length ? { symbol: row.symbol, lines } : null);
 }

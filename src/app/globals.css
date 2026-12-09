@@ -646,7 +646,10 @@ select.tx-input option { background: var(--surface-2); color: var(--text); }
   inset: 0;
   display: flex;
   flex-direction: column;
-  overflow: hidden;
+  /* clip, not hidden: a hidden box is still a scroll container, and focusing or
+     tapping a half-visible control (a dock tab past the edge of a phone) scrolled
+     the whole terminal sideways, off the screen (#139). A clipped box can't scroll. */
+  overflow: clip;
   background: var(--border);
   font-family: var(--font-ui);
   font-size: var(--fs-md);
@@ -654,7 +657,8 @@ select.tx-input option { background: var(--surface-2); color: var(--text); }
   font-variant-numeric: tabular-nums;
   user-select: none;
 }
-.tx-body { flex: 1; display: flex; min-height: 0; gap: 1px; padding: 0; margin-top: 1px; }
+/* position: relative so the sidebar drawer (max-width 1100px) hangs from the body, under the top bar and banners. */
+.tx-body { position: relative; flex: 1; display: flex; min-height: 0; gap: 1px; padding: 0; margin-top: 1px; }
 .tx-boot { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg-2); }
 
 /* ---------- Top bar ---------- */
@@ -666,7 +670,13 @@ select.tx-input option { background: var(--surface-2); color: var(--text); }
   padding: 0 var(--sp-1);
   flex-shrink: 0;
   background: var(--surface);
+  /* Never wider than the window. Only sideways: the menus hang below the bar. */
+  overflow-x: clip;
 }
+.tx-topbar > * { flex-shrink: 0; }
+.tx-topbar > .tx-tb-spacer { flex-shrink: 1; }
+.tx-tb-break { display: none; }
+.tx-tb-intervals { display: flex; align-items: center; gap: 1px; }
 .tx-brand {
   display: grid;
   place-items: center;
@@ -1851,8 +1861,14 @@ select.tx-input option { background: var(--surface-2); color: var(--text); }
   padding: 0 var(--sp-1) env(safe-area-inset-bottom) 6px;
   background: var(--surface);
 }
+/* The tabs scroll inside their own strip; the buttons after it stay put. */
+.tx-dock-tabs { display: flex; align-items: center; gap: 2px; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+.tx-dock-tabs::-webkit-scrollbar { display: none; }
+.tx-dock > :not(.tx-dock-tabs) { flex-shrink: 0; }
+.tx-dock > .tx-tb-spacer { flex-shrink: 1; }
 .tx-dock-tab {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
   height: 26px;
@@ -2191,14 +2207,20 @@ button, a, [role="button"], input, select { touch-action: manipulation; }
   .tx-dock-hint { display: none; }
   .tx-symbol-btn { min-width: 112px; }
   .tx-api-meter { display: none; }
+  /* The account menu's avatar is a span too: keep it. */
+  .tx-tb-btn span.tx-avatar { display: grid; }
+  /* Room for the theme and account menus at iPad-portrait width: no logo or separators, and
+     the feed status keeps its coloured dot (the words are in its tooltip). */
+  .tx-brand, .tx-topbar > .tx-tb-sep { display: none; }
+  .tx-status { gap: 0; font-size: 0; }
 }
 
 /* Sidebar becomes a drawer over the chart when there isn't room for it (iPad portrait). */
 @media (max-width: 1100px) {
   .tx-side {
     display: flex !important;
-    position: fixed;
-    top: 41px;
+    position: absolute;
+    top: 0;
     right: 47px;
     bottom: 0;
     z-index: 30;
@@ -2209,6 +2231,35 @@ button, a, [role="button"], input, select { touch-action: manipulation; }
   .tx-side-close { display: grid; }
   .tx-side-split { display: none; }
   .tx-widgetbar { display: flex !important; }
+}
+
+/* Phones (#139). The top bar wraps into two compact rows: symbol and intervals (the
+   favourites scroll sideways inside their strip), then the rest. An open bottom panel
+   takes the whole body, full width: the chart, the drawing tools, the side-panel strip
+   and the sidebar drawer step aside until it's closed again (tap its tab, or the
+   chevron at the end of the dock). Wide tables scroll inside their panel. */
+@media (max-width: 640px) {
+  .tx-topbar { flex-wrap: wrap; height: auto; row-gap: 2px; padding: 3px var(--sp-1); }
+  .tx-tb-break { display: block; flex: 0 0 100%; height: 0; }
+  /* Tighter buttons, so the second row holds everything up to the account menu. */
+  .tx-topbar { gap: 0; }
+  .tx-topbar .tx-tb-btn { padding: 0 5px; }
+  .tx-symbol-btn { min-width: 0; max-width: 40vw; }
+  .tx-symbol-btn span { overflow: hidden; text-overflow: ellipsis; }
+  .tx-topbar > .tx-tb-group { flex: 1 1 0; min-width: 0; }
+  .tx-tb-intervals { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .tx-tb-intervals::-webkit-scrollbar { display: none; }
+  .tx-tb-intervals > .tx-interval { flex-shrink: 0; }
+  .tx-tm-picker { margin-right: 0; }
+
+  .tx-body.has-panel > .tx-tools,
+  .tx-body.has-panel > .tx-widgetbar,
+  .tx-body.has-panel > .tx-side { display: none !important; }
+  .tx-body.has-panel .tx-center > .tx-grid,
+  .tx-body.has-panel .tx-center > .tx-lguide { display: none; }
+  /* !important: a restored panel's height is an inline style. */
+  .tx-body.has-panel .tx-center > .tx-scr { flex: 1; height: auto !important; min-height: 0; }
+  .tx-scr-resize, .tx-dock-max { display: none; }
 }
 
 /* Touch screens: bigger targets, no hover-only controls, no keyboard hints. */
