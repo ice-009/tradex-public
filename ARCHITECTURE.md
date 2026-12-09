@@ -53,7 +53,7 @@ layers below it. ESLint enforces this (`no-restricted-imports` in
 
 - **Time:** use `src/core/market/session.ts` for IST days, market hours and day keys (UTC midnight of the IST date). Don't write a new `+ 5.5h` helper.
 - **Futures:** contract names, expiry and lot maths live in `src/core/market/futures.ts`. Prices are rounded with `src/core/market/ticks.ts`.
-- **Auth:** every route goes through `authed()` in `src/server/http.ts`.
+- **Auth:** every route goes through `authed()` in `src/server/http.ts`. Services throw `RequestError` (`src/server/requestError.ts`, kept apart so the Lab CLI can bundle services without next-auth) for a bad parameter.
 - **Colours and themes:** the terminal has a dark and a light theme, plus "System" (follow the OS, the default), picked in the top bar (`ThemeMenu`) and saved in `uiPrefs`. `<html data-theme="dark|light">` carries the resolved theme: an inline script in the root layout (`THEME_BOOT_SCRIPT`, `src/terminal/themeBoot.ts`) sets it before first paint, and `ThemeController` keeps it in step with the pref and the OS. `src/app/globals.css` defines the dark tokens on `:root` and overrides the colour tokens under `:root[data-theme="light"]`; panels use tokens only (no hex in components; mix with `color-mix(in srgb, var(--token) N%, transparent)` for tints). The canvas can't use CSS variables, so `src/chart/theme.ts` holds a `ChartTheme` per theme that mirrors the tokens; `ChartCell` passes the active one to `engine.setTheme()`, which repaints. Colours that identify a series (indicator lines, drawing colours, SMC and pattern annotations) are picked for the dark canvas and stored as is; `seriesColor()` paints a darker step of any that would fall under 3:1 on the light canvas. Tests: `src/app/themeTokens.test.ts` (every dark colour token is defined for light, contrast), `src/chart/theme.test.ts` (chart themes mirror the tokens, series contrast), `e2e/theme.spec.ts`.
 - **Tests:** engine tests sit next to the code as `*.test.ts` (vitest). They need no network or server. End-to-end tests (`e2e/`, Playwright) run the production build against a stub Market Data Hub with fixed data, including screenshots of the chart canvas; see [CONTRIBUTING.md](CONTRIBUTING.md#end-to-end-tests).
 
@@ -77,6 +77,7 @@ Tradex fetches no market data itself. Everything — candles, quotes, live price
    /v1/fo/members?from&to ────────────────────▶ providers/foData.ts ─▶ point-in-time F&O list for backtests and evidence
    /v1/fo/contracts ──────────────────────────▶ providers/futures.ts ─▶ order ticket, Day High/Low futures segment
    /v1/options/summary, /v1/options/day ──────▶ providers/options.ts ─▶ /api/options(/day): Options panel; the screener's IV chip
+   /v1/options/summary + /v1/calendar + /v1/results-calendar?symbol ─▶ services/optionCone.ts ─▶ /api/options/cone: the chart's expected-move cones
    /v1/lots, /v1/fo/ban, /v1/results-calendar ▶ providers/reference.ts ─┐
    /v1/lots/history, /v1/fo/ban/history,                                ├▶ providers/asOf.ts ─▶ screener, plan, backtests
    /v1/adjustments/batch, /v1/symbols/changes ▶ providers/referenceHistory.ts ┘   (the only door to reference data for them)
@@ -147,6 +148,24 @@ The hub reads every option row of NSE's F&O bhavcopy (back to 4 Jun 2001) and st
 - Cached in memory: 30 minutes for a range ending today, 6 hours for one ending on a past day; a failure for a minute. The hub's answers: `404` from a hub before #30 → "update the hub"; `503 not_ready` (nothing stored yet; not retried) → "run `hub data nse-history --only options`"; `404` from `/v1/options/day` with "No option summaries stored on or before…" → nothing that early.
 - Prices in a summary (spot, forward, strikes, straddle, levels) are as traded that day; a later split or bonus isn't applied, and the panel says so.
 
+### Expected-move cones and the results move (`src/core/options/expectedMove.ts`, `resultsMove.ts`, `services/optionCone.ts`, issue #37)
+
+The chart toolbar's **Expected move** toggle (first button; `uiPrefs.showCones`, off by default) draws, from the chart's last bar, a cone to each expiry the newest option summary lists (the hub's near and next; for indices the weeklies): ±1σ = S · IV · √(T/365) (solid edges, darker fill) and ±2σ (dashed, lighter), with a label per expiry (date, ±%, ₹ at the last close, 2σ) and a legend row. T is in **calendar days, ACT/365, close to close**, as the hub's Black-76 IVs: a weekend or holiday adds its variance although it has no bar, so a cone steps wider across one. The IV is the expiry's ATM IV, else the one its ATM straddle implies (σ = straddle / (F·√(2/π)·√(T/365))). Bands are linear in S.
+
+```
+ GET /api/options/cone?symbol[&asOf] ── services/optionCone.ts
+   /v1/options/summary (3 weeks up to the day) → expiryVols(newest day)            core/options/expectedMove.ts
+   /v1/calendar (option day → last expiry)     → sessions (weekdays when it can't)  providers/referenceHistory.calendarBetween
+   /v1/results-calendar?symbol (3 y → last expiry) + daily closes (LongBars)
+                                               → resultsMoveView                    core/options/resultsMove.ts
+ browser: optionsFeed.useOptionCone → terminal/coneOverlay.ts coneChart(answer, last bar)
+          → coneGeometry (bar offsets) → ChartEngine.setExpectedMove → drawExpectedMoveFills / drawExpectedMove
+```
+
+- **Time axis.** `coneGeometry` turns sessions into bar offsets after the last bar: one per trading day on a daily chart; intraday, the last bar's session's remaining bars and ⌈375 / minutes⌉ bars per later session (the hub's candles start at 09:15). An expiry on a non-trading day ends on the session before it. The engine draws at `indexToX(anchor + offset)`, never extrapolating time linearly, and anchors to the last bar's close at paint time (`onLastBar` rebuilds the cones when a new bar begins). Long intraday cones are thinned to 400 points. Only daily and intraday charts; weekly and monthly ones get the toggle disabled with the reason, as do symbols without options, a hub that can't answer, and an option day after the last bar or more than a week before it.
+- **Legible, never over the candles.** Fills sit behind the series and only from the previous expiry on (so cones don't stack); labels go right of the last bar, find the nearest free spot (the legend, toolbar and results card are reserved), and are skipped rather than overlap; an expiry off the right edge gets an "→" label on its 1σ edge. When the view hasn't been scrolled, the right margin grows to show the expiries that fit in 40% of the plot. The 1σ edges count in the price autoscale, the 2σ ones may run off the pane. Colours: the chart theme's `cone` (light and dark).
+- **Results move** (`resultsMove.ts`; a card under the chart toolbar while the cones are on). For a stock with results after the option day and before the last expiry (and not before the chart's last bar): the move options price — results add a jump variance e² to every expiry that settles after them, so with results between the near and next expiry e² = (σ_next² − σ_near²)·T_next, and with both spanning them the two equations are solved for the ordinary rate and e² — falling back, when the term structure prices no jump, to the spanning expiry's straddle (its whole move, an upper bound, said). Next to it, the last 8 results' close-before → close-after moves (last session before the board-meeting day → first after it, so in-session and after-close announcements both count; dates under three weeks apart are one moved meeting, kept on the later date; split-adjusted closes) as bars against the implied ±1σ band, and a sentence: "Options imply ±6.2% for results on 12 Jan; the last 8 results moved 2.1–9.8% (median 4.5%)."
+
 ### Point in time: `asOf` (`providers/asOf.ts`, `src/core/reference/pointInTime.ts`)
 
 The screener, the plan and the backtester read reference data only through one API, so every number can be asked "as it was known on day D":
@@ -187,6 +206,7 @@ The whole terminal as it was at a past day's close, with nothing from after it. 
 | Screener, track record | `runScreener(…, past)`: bars up to D (the store when it covers the 640-day look-back, else read from the hub for that day, `pastBars`), that day's F&O list, ban list and sector indices (`asOf(D)`); no live bar, OI tag, first-seen times or BTST record | index lists and industries are today's snapshots and the notes say so (survivorship); the track record counts only signals whose holding period ended by D |
 | Plan evidence (`/api/plan/evidence`) | the same five years the live plan uses, ending D, on bars up to D adjusted as of D; F&O list and lots of each session, with D's own as the stand-in (never today's); kept in memory per day | a signal needs its whole holding period inside the bars (`replaySignals`), so only trades closed by D count (`evidenceAsOf.test.ts`); market state from NIFTY up to D; no live record |
 | Options (`/api/options`, `/api/options/day`), the screener's IV chip | the hub is asked for summaries up to D (`to`, `date` = D); its iv30 percentile ranks against the year up to each day only | `throughDay` cuts whatever comes back at D, and a cross-section dated after D is refused (`services/options.test.ts`: two hubs differing after D, one ignoring `to`, give the same answer); the hub's newest stored day isn't said |
+| Expected-move cones (`/api/options/cone`) | that day's option summary (asked and cut at D), the bars up to D; past results moves from results dates and bars up to D; no upcoming results | the trading calendar after D is today's (NSE lists holidays a year ahead; an unscheduled closure would show); `services/optionCone.test.ts`: two hubs differing after D, one leaking later days, results and bars, give the same answer |
 | Lots (`/api/lots`), results (`/api/results`) | lots as traded on D (NSE's files have them from 8 Jul 2024; before, ≈ ₹5 lakh at D's close stands in, said); results dated D−7…D | upcoming dates aren't stored with when they were announced, so none are shown |
 | Live-only | Day High/Low, Compare, Backtest and Lab panels, price alerts, the order ticket, the BTST alerts, the journal, the trade coach and Lab receipts are off or labelled; "I took it" becomes "Paper take" (below) | — |
 
@@ -286,6 +306,8 @@ What your own journal says about how you trade, in the Plan tab's journal column
 - **No look-ahead**: a report as of `now` sees only trades entered by then, counts a trade closed only if it closed by then, and reads no daily bar or candle not finished by then; bars after a trade's exit never change its MAE / MFE (`coach.test.ts`). The plan's exit may come after yours: that is the counterfactual the "vs plan" numbers are about, read only from bars up to `now`, and a plan exit not reached yet leaves the trade out of them.
 
 **Risk model and exposure (`src/core/risk`, issue #40).** `GET /api/plan/returns?symbols=` (services/riskReturns.ts) sends the last 120 sessions of daily log returns of your open trades and the plan's ideas, on NIFTY's sessions, from the screener's stored bars (Time Machine: bars up to that day only). In the browser, `model.ts` builds a covariance shrunk toward constant correlation (Ledoit–Wolf intensity, `covariance.ts`), each stock's daily σ and OLS beta to NIFTY. `exposure.ts` adds up open + planned positions: notional, ₹ at the stops (gross) and correlated (√(rᵀCr)), effective bets, ₹ beta, 1-day σ, the historical worst-5% day, sectors, and single-linkage clusters (ρ ≥ the threshold, or same industry and ρ ≥ 0.3). `sizing.ts` is the plan's optional step 6: with **correlation sizing** on (plan settings; off by default), an idea whose cluster would carry more than `maxCorrelatedRisk` × the risk per trade gets fewer lots, or is set aside in `plan.correlated` without taking a slot, with the reason on it. The Plan tab's **Exposure** section (terminal/Exposure.tsx) shows all of it, with a what-if tick per idea and a small correlation map.
+
+**Crash stress test (`src/core/risk/stress.ts`, issue #41).** `GET /api/plan/stress?symbols=` (services/stressPaths.ts) reads twelve past crash windows (May 2006, Jan 2008, Lehman, the 2008 bear market, the 2013 taper tantrum, 2015–16, demonetisation, IL&FS, COVID, 2022, election day 2024, the 2024–25 FPI exodus) from the hub's long history: NIFTY (its equal-weight basket before 2012), each stock that traded then, and its industry's sector series, all relative to the window's first close. Kept per set of stocks; the first read is polled ("syncing"). In the browser `stressTest` replays the exposure view's positions through each window as if it started today: own bars, else the sector's, else NIFTY × the stock's beta; a session trading through the stop exits at the stop, a gap below it at the open; the rest are marked at the last close. It reports ₹ and R with stops, and held without stops at the worst close. The Exposure section's **Crash test** shows it; in the Time Machine only crashes that had ended by that day count.
 
 ### The sealed plan: a tamper-evident ledger (`seal.ts`, `sealSchedule.ts`, issue #33)
 
@@ -485,6 +507,23 @@ A full-market, long-term shortlist — NSE companies cheap against their profits
 - **Time Machine**: `?asOf=` → statements with `availableFrom` ≤ the day, bars through its close, the liquidity list of that session. Prices stay adjusted to today and market caps use today's share count (equivalent for splits and bonuses, not for issues since).
 - **Checks**: `golden.test.ts` runs the engine on 10 real companies (`src/test/fixtures/valueGolden.json`: seed statements in the hub's shape, closes from the hub's bhavcopies) and matches the research run's metrics and price factors to 0.1%. On the full market (offline) the composite's rank correlation with the run's is 0.99 and its core list is identical; the differences are where the port fixes the run (see the PR for #105).
 
+## Jump check (`src/core/screener/jumpCheck.ts`, issue #121)
+
+What kind of move a stock's latest completed session was. `classifyJump` labels it, first match wins: **breakout** (up 4–10%, within 5% of the 52-week closing high, above the 200-session average, volume ≥ 3× the median of the 20 sessions before, close location ≥ 0.8), **results jump** (up ≥ 4% with a results board meeting 0–3 days before, volume ≥ 3×), **bounce** (up ≥ 4% below the 200-day, volume < 1.5×), **low-volume pop** (up ≥ 4%, volume < 1.5×), **faded** (up ≥ 4%, close location < 0.5), **big drop** (down ≥ 4%) or none. Each check carries its numbers, a one-line reason and the line from the 2010–26 cash-market study (dips.md on PR #116); `jumpTooltip` adds the Lab's result for breakouts and bounces. Liquidity (60-session median traded value ≥ ₹5 cr, price ≥ ₹20) is the study's universe: outside it the label stands with a caveat, and `breakoutRule` / `bounceRule` (the study's portfolio rules exactly) require it.
+
+```
+ features.ts (volMedian20, valueMedian60Cr, closeHigh252Prev; featureCursor.ts the same, bit for bit)
+     │  jumpInputsFrom(f)                         jumpInputsAt(bars, i)  ◀─ Lab signals (jumpSignals.ts)
+     ▼
+ run.ts jumpChecks(eod features, results days) ─▶ ScreenerResponse.jumps (symbol → check, labelled only)
+     ▼
+ screenerFeed useJump(symbol) ─▶ JumpChip: screener rows, watchlist rows, chart legend
+```
+
+- **Server side, end of day.** The screener service computes the checks on each covered stock's stored (completed) sessions, like the study: a forming bar's volume is only part of the day's. Results days come from `asOf().results.reported` (the Time Machine: as of that day). Stocks outside the screener's universe get no chip.
+- **The chip** (`src/terminal/JumpChip.tsx`, `.tx-jump` in globals.css): positive tone (`--pos`) for breakout and results jump, cautious (`--warn`) for bounce, faded and big drop, neutral (dashed border) for low-volume pop; the tooltip has the session, the numbers, the evidence. Information only: it is not part of the setup score.
+- **The "Breakout on volume" screen** (`pos-breakout-volume`, 15–30 days group, basis `eod`) is `breakoutRule` as named rules; `jumpCheck.test.ts` checks that the screen matches exactly when the rule does. It gets a receipt (#29) and evidence like every screen.
+
 ## Signal Lab (`src/core/lab`)
 
 The **Lab** tab in the bottom dock (and `npm run lab`) is a test bench for any signal: one number per stock per day. Every idea has to show an edge on Tradex's own data, net of costs and after counting how many variants were tried, before it reaches the score.
@@ -541,6 +580,8 @@ npm run lab -- --signal overnight-return --forward close-open --horizons 1 --fro
 ```
 
 Results so far: [lottery-max-volatility.md](docs/research/lottery-max-volatility.md) (#26) and [overnight-intraday.md](docs/research/overnight-intraday.md) (#28).
+
+**Jump signals** (`src/core/lab/jumpSignals.ts`, issue #121) are the jump check's two rules as binary signals: `jump-breakout` (a liquid stock up 4–10% within 5% of its 52-week closing high, above its 200-day average, on ≥ 3× its 20-session median volume, closing in the top 20% of its range) and `jump-bounce` (up 4–10% below the 200-day on < 1.5× volume; run reversed). On the F&O list, 2010–26, both kept the cash-market study's sign net of futures costs but failed the deflated-Sharpe guard: [jump-check.md](docs/research/jump-check.md).
 
 ## The Value panel (`src/terminal/Value*.tsx`, issue #105)
 

@@ -7,6 +7,7 @@ import { authOptions } from "@/server/auth";
 import type { ApiError } from "@/contracts/api";
 import { log, withRequestId } from "@/server/log";
 import { requestMetrics } from "@/server/metrics";
+import { RequestError } from "@/server/requestError";
 
 // Shared plumbing for the /api route handlers, so each route is only:
 // parse the request → call a service → return JSON.
@@ -27,15 +28,7 @@ export async function sessionEmail(): Promise<string | null> {
 
 export const unauthorized = () => NextResponse.json<ApiError>({ error: "Unauthorized" }, { status: 401 });
 
-/** A request the server can't answer as asked (a bad parameter): thrown from a service, answered with `status` and the message. */
-export class RequestError extends Error {
-  constructor(
-    message: string,
-    readonly status = 400,
-  ) {
-    super(message);
-  }
-}
+export { RequestError } from "@/server/requestError";
 
 const REQUEST_ID = /^[A-Za-z0-9._:-]{8,64}$/;
 

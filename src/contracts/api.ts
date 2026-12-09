@@ -5,6 +5,7 @@
 //
 // Types only: this module has no runtime code and imports only from src/core.
 
+import type { ScenarioPaths } from "@/core/risk/stress";
 import type { ValueCompany, ValueScreen } from "@/core/value/types";
 import type { FlowBoard, FlowGateVerdict, FlowInstrument, FlowPickRecord, FlowStats, IntradaySetup } from "@/core/flow/types";
 import type { CostModel, CostPresetId } from "@/core/backtest/costs";
@@ -33,8 +34,11 @@ import type { EntryKind } from "@/core/plan/instructions";
 import type { PaperSummary, PaperTradeRow } from "@/core/plan/paper";
 import type { FactorKey, StockFacts } from "@/core/screener/score";
 import type { MarketOverview, ScreenerRow, TradePlan } from "@/core/screener/screens";
+import type { JumpCheck } from "@/core/screener/jumpCheck";
 import type { MarketRegime } from "@/core/screener/regime";
 import type { IvRank, OptionDay, OptionPoint, OptionView } from "@/core/options/summary";
+import type { ExpiryVol } from "@/core/options/expectedMove";
+import type { ResultsMoveView } from "@/core/options/resultsMove";
 import type { AlertKind, AlertTag, AlertTone, MoveDirection, PriceDirection } from "@/core/alerts/evaluate";
 import type { Brief } from "@/core/alerts/brief";
 
@@ -236,6 +240,12 @@ export interface ScreenerResponse {
     stale?: boolean;
   };
   results?: Record<string, ScreenerRow[]>;
+  /**
+   * The jump check (#121) of every covered stock's latest completed session that has a label
+   * (breakout, results jump, bounce, low-volume pop, faded, big drop): symbol → check. The
+   * screener rows, the watchlist and the chart legend show it as a chip.
+   */
+  jumps?: Record<string, JumpCheck>;
   market?: MarketOverview;
   /** Is it a good time for long setups? NIFTY trend + breadth (src/core/screener/regime.ts). */
   regime?: MarketRegime;
@@ -531,6 +541,19 @@ export type RiskReturnsResponse =
       industries: Record<string, string>;
       /** Stocks with no daily bars in the window. */
       missing: string[];
+      notes: string[];
+    }
+  | { status: "syncing"; progress: { done: number; total: number } }
+  | { status: "error"; error: string };
+
+/** GET /api/plan/stress: the crash windows' daily paths for the stress test (src/core/risk/stress.ts). */
+export type StressPathsResponse =
+  | {
+      status: "ready";
+      /** Per scenario (CRASHES' ids): NIFTY's, the stocks' and their sectors' paths relative to the base close. */
+      scenarios: ScenarioPaths[];
+      /** Each stock's industry (today's classification). */
+      industries: Record<string, string>;
       notes: string[];
     }
   | { status: "syncing"; progress: { done: number; total: number } }
@@ -862,6 +885,38 @@ export interface OptionsDayRow {
 export type OptionsDayResponse =
   | { status: "ready"; day: number; date: string; rows: OptionsDayRow[]; notes: string[]; asOf?: AsOfInfo }
   | { status: "unavailable"; reason: OptionsUnavailableReason; message: string; asOf?: AsOfInfo };
+
+// ------------------------------------------------------------------ GET /api/options/cone?symbol (issue #37)
+
+/**
+ * What the chart's expected-move cones need for one underlying, as of today or
+ * the Time Machine's day: the newest option day's IV per listed expiry, the
+ * trading days from that day to the last expiry (for bar positions), and the
+ * results move when the stock reports before the last expiry.
+ */
+export type OptionConeResponse =
+  | {
+      status: "ready";
+      /** The hub ticker (a future's underlying). */
+      symbol: string;
+      kind: "stock" | "index";
+      /** The option day the IVs are from (day key) and its ISO date. */
+      day: number;
+      date: string;
+      spot: number | null;
+      /** IV per expiry, nearest first (the hub's near and next). */
+      expiries: ExpiryVol[];
+      /** Trading days (day keys) from a week before the option day to the last expiry. */
+      sessions: number[];
+      /** False when the hub's calendar couldn't be read: weekdays stand in, holidays aren't skipped. */
+      calendar: boolean;
+      /** Results before the last expiry, what options price for them and what the last results did; null when none are due (or in the Time Machine). */
+      results: ResultsMoveView | null;
+      notes: string[];
+      asOf?: AsOfInfo;
+    }
+  | { status: "empty"; symbol: string; message: string; asOf?: AsOfInfo }
+  | { status: "unavailable"; symbol: string; reason: OptionsUnavailableReason; message: string; asOf?: AsOfInfo };
 
 // ------------------------------------------------------------------ the Market Data Hub's health
 

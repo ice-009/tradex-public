@@ -5,6 +5,7 @@ import { MAX_DAILY_MOVE, type LabSignalMeta, type SignalValues } from "./engine"
 import { SECTOR_SIGNALS, type SectorContext } from "./sectorSignals";
 import { MOMENTUM_SIGNALS } from "./momentumSignals";
 import { SCORE_SIGNALS } from "./scoreSignals";
+import { JUMP_SIGNALS } from "./jumpSignals";
 
 // The Signal Lab's signals: anything that gives one number per stock per day.
 // Pure.
@@ -285,6 +286,7 @@ export const LAB_SIGNALS: LabSignal[] = [
   ...MOMENTUM_SIGNALS,
   ...SECTOR_SIGNALS,
   ...SCORE_SIGNALS,
+  ...JUMP_SIGNALS,
   ...SCREENS.map((screen) => screenSignal(screen, "match")),
   ...SCREENS.map((screen) => screenSignal(screen, "score")),
 ];

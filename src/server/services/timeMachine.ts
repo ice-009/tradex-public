@@ -11,7 +11,7 @@ import { asOf, priceScales, tradingDays } from "@/server/providers/asOf";
 import { screenerStore } from "@/server/providers/dailyStore";
 import { LongBars, longWarnings, type LongBarSet } from "@/server/providers/longBars";
 import { longBatch } from "@/server/providers/longStore";
-import { RequestError } from "@/server/http";
+import { RequestError } from "@/server/requestError";
 import { log } from "@/server/log";
 
 // The Time Machine (issue #31): the terminal as it was at a past day's close.

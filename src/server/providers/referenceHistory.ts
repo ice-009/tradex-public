@@ -16,6 +16,8 @@ import { log } from "@/server/log";
 //   ticker changes    GET /v1/symbols/changes      NSE's renames                               cached 12 h
 //   results by span   GET /v1/results-calendar     results dates over a past span              cached 6 h
 //   trading calendar  GET /v1/calendar             NSE's sessions since 1994 (hub #17)          cached 12 h
+//   calendar ahead    GET /v1/calendar?from&to     sessions over a span reaching past next month cached 12 h per span
+//   one stock's results GET /v1/results-calendar?symbol  its results dates over a span        cached 6 h per stock and span
 //
 // A hub that predates an endpoint (market-data-hub#46) or can't answer gives
 // null, and asOf says the data isn't known rather than using today's.
@@ -56,6 +58,8 @@ const globalForHistory = globalThis as unknown as {
   refFactors?: Map<string, { at: number; factors: PriceFactor[] }>;
   refResults?: Map<string, Slot<ResultsEvent[]>>;
   refCalendar?: Slot<number[]>;
+  refCalendarSpans?: Map<string, Slot<number[]>>;
+  refSymbolResults?: Map<string, Slot<ResultsEvent[]>>;
 };
 const slot = <T>(): Slot<T> => ({ value: null, at: 0, ok: false, pending: null });
 const lotsSlot: Slot<LotHistory> = (globalForHistory.refLots ??= slot());
@@ -64,6 +68,19 @@ const renamesSlot: Slot<Rename[]> = (globalForHistory.refRenames ??= slot());
 const factorCache = (globalForHistory.refFactors ??= new Map());
 const resultsSlots = (globalForHistory.refResults ??= new Map());
 const calendarSlot: Slot<number[]> = (globalForHistory.refCalendar ??= slot());
+const calendarSpanSlots = (globalForHistory.refCalendarSpans ??= new Map());
+const symbolResultsSlots = (globalForHistory.refSymbolResults ??= new Map());
+
+/** The slot for `key` in `slots`, keeping at most `keep` of them. */
+function keyed<T>(slots: Map<string, Slot<T>>, key: string, keep: number): Slot<T> {
+  let state = slots.get(key);
+  if (!state) {
+    state = slot<T>();
+    slots.set(key, state);
+    for (const old of [...slots.keys()].slice(0, Math.max(0, slots.size - keep))) slots.delete(old);
+  }
+  return state;
+}
 
 /** The cached value, re-read when older than `ttl` (or RETRY_MS after a failure); waits only for the first answer. */
 function read<T>(state: Slot<T>, ttl: number, what: string, load: () => Promise<T>): Promise<T | null> {
@@ -153,6 +170,35 @@ export function tradingCalendar(): Promise<number[] | null> {
   return read(calendarSlot, CALENDAR_TTL_MS, "Trading calendar", async () => {
     const answer = await hub.calendar(isoDay(CALENDAR_FROM), isoDay(Date.now() + 31 * DAY_MS));
     return (answer.tradingDays ?? []).map((date) => Date.parse(`${date}T00:00:00Z`)).filter(Number.isFinite).sort((a, b) => a - b);
+  });
+}
+
+/**
+ * NSE's trading days from `from` to `to` (day keys, ascending): for spans the
+ * cached calendar (to a month ahead) doesn't reach, such as the sessions up to
+ * next month's expiry. Null when the hub can't say.
+ */
+export function calendarBetween(from: number, to: number): Promise<number[] | null> {
+  const hub = hubClient();
+  if (!hub) return Promise.resolve(null);
+  return read(keyed(calendarSpanSlots, `${from}:${to}`, 16), CALENDAR_TTL_MS, "Trading calendar", async () => {
+    const answer = await hub.calendar(isoDay(from), isoDay(to));
+    return (answer.tradingDays ?? []).map((date) => Date.parse(`${date}T00:00:00Z`)).filter(Number.isFinite).sort((a, b) => a - b);
+  });
+}
+
+/** One stock's results dates between two days (as stored by the hub today); null when it can't say. */
+export function resultsOf(symbol: string, from: number, to: number): Promise<ResultsEvent[] | null> {
+  const hub = hubClient();
+  if (!hub) return Promise.resolve(null);
+  return read(keyed(symbolResultsSlots, `${symbol}:${from}:${to}`, 32), RESULTS_TTL_MS, "Results calendar", async () => {
+    const answer = await hub.resultsCalendar(isoDay(from), isoDay(to), symbol);
+    return dedupeEvents(
+      (answer.events ?? []).flatMap((event) => {
+        const date = Number.isFinite(event.day) ? event.day : Date.parse(`${event.date}T00:00:00Z`);
+        return Number.isFinite(date) && event.symbol === symbol ? [{ symbol: event.symbol, company: event.company, date, purpose: event.purpose }] : [];
+      }),
+    );
   });
 }
 
