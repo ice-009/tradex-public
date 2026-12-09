@@ -300,3 +300,24 @@ model PushSubscription {
 
   @@index([userId])
 }
+
+model FlowPick {
+  id         String @id
+  day        DateTime
+  instrument String
+  version    Int
+  record     String
+  scored     Boolean @default(false)
+
+  @@index([day, instrument, version])
+}
+
+model FlowMinute {
+  instrument String
+  day        DateTime
+  at         DateTime
+  board      Bytes
+
+  @@id([instrument, at])
+  @@index([instrument, day])
+}
