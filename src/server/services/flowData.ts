@@ -50,11 +50,14 @@ export async function universeQuotes(hub: HubClient, now: number) {
   return {
     asOf: snapshot.asOf,
     quotes,
+    // Whole-board staleness is the hub's call (under 90% of the universe fresh) or an old
+    // snapshot. One stock with an old quote is simply left out above; it must not mark
+    // every row stale (rows also check their own quote's age).
     stale:
       snapshot.stale ||
       now - snapshot.asOf > 120_000 ||
       snapshot.asOf > now ||
-      quotes.length !== snapshot.quotes.length,
+      quotes.length < 0.9 * snapshot.quotes.length,
   };
 }
 
