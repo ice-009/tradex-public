@@ -83,12 +83,16 @@ export interface LiquidityRow {
   delivPct: number | null;
 }
 
-/** A daily close (day key), adjusted for splits, bonuses and demergers up to today. */
+/** A daily bar (day key), adjusted for splits, bonuses and demergers up to today. */
 export interface Close {
   t: number;
   c: number;
   /** NSE delivery % that session (0–100), when the bars carry it. */
   dp?: number;
+  /** The session's high and low (adjusted like the close) and volume (÷ the same factors), when the bars carry them: the Dip finder's swing lows and turn-up day. */
+  h?: number;
+  l?: number;
+  v?: number;
 }
 
 /** An index's daily P/E, P/B and dividend yield (percent, as NSE prints it). */

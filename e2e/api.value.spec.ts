@@ -31,3 +31,18 @@ test("the Time Machine's value screen uses only what was public by then", async 
   expect(screen.notes[0]).toMatch(/^Time Machine/);
   for (const row of screen.rows) expect(row.fiscalYearEnd).toBeLessThanOrEqual(Date.UTC(2026, 2, 31));
 });
+
+test("the Dip finder reads the hub's highs, lows and volume: the stub's ASTRAL sits on its rising 200-day average", async ({ page }) => {
+  const { screen } = await ready(page.request);
+  const astral = screen.rows.find((row) => row.symbol === "ASTRAL");
+  expect(astral?.dip).toMatchObject({ state: "at_support", trendUp: true, turnedOn: null });
+  expect(astral!.dip!.offHigh).toBeLessThanOrEqual(-0.1);
+  expect(astral!.dip!.supports[0]).toMatchObject({ kind: "ma200", touches: 1 });
+  expect(astral!.dip!.volumeDryUp).not.toBeNull();
+  expect(astral!.dip!.note).toMatch(/^At its rising 200-day average \(₹[\d,]+, 1\.2% below the price\)/);
+  // Every row has a dip or null, and the dip list's members are at (or turning off) a support.
+  for (const row of screen.rows) {
+    expect(row.dip === null || typeof row.dip.state === "string").toBe(true);
+    if (row.lists.includes("dip")) expect(["at_support", "turning"]).toContain(row.dip?.state);
+  }
+});

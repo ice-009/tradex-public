@@ -26,6 +26,8 @@ import type { DataQualityFinding, DataQualityReport } from "@/core/quality/findi
 import type { ExitReason, JournalSummary } from "@/core/plan/journal";
 import type { CoachReport } from "@/core/plan/coach";
 import type { LedgerRecord, LedgerVerification, SealKind } from "@/core/plan/seal";
+import type { BookSummary, GradeSummary, GradedIdea } from "@/core/plan/grade";
+import type { SetupDrift } from "@/core/plan/drift";
 import type { TradeTrack } from "@/core/plan/tracker";
 import type { EntryKind } from "@/core/plan/instructions";
 import type { PaperSummary, PaperTradeRow } from "@/core/plan/paper";
@@ -399,6 +401,41 @@ export interface PlanLedgerJob {
 export type PlanLedgerResponse =
   | { status: "ready"; error?: undefined; entries: LedgerRecord[]; after: { seq: number; hash: string } | null; total: number; head: { seq: number; hash: string; day: number; kind: SealKind } | null; today: number; job: PlanLedgerJob }
   | { status: "past"; error: string }
+  | { status: "error"; error: string };
+
+/**
+ * GET /api/plan/grades (?asOf=YYYY-MM-DD in the Time Machine): every sealed idea graded on the
+ * stored daily bars up to `through`, the default book followed, and each setup's live record
+ * against its evidence (src/core/plan/grade.ts, drift.ts). "computing" while the evidence table it
+ * is judged against is being computed.
+ */
+export type PlanGradesResponse =
+  | {
+      status: "ready";
+      error?: undefined;
+      /** Last session the grades read (day key), and the plan day the demotions are for (observations completed before it count). */
+      through: number;
+      planDay: number;
+      /** Seals read, and the first sealed day (null: an empty ledger). */
+      seals: number;
+      firstDay: number | null;
+      /** The live record (one seal per day), plan ideas only; and the ideas held back from demoted setups. */
+      summary: GradeSummary;
+      heldBack: GradeSummary;
+      /** Close seals against final seals (plan ideas of each kind): the 3:15 PM price against the day's close. */
+      byKind: Record<SealKind, GradeSummary>;
+      book: BookSummary & { riskPerTrade: number };
+      /** The counted ideas of the last 60 days, newest first. */
+      recent: GradedIdea[];
+      drift: Record<string, SetupDrift>;
+      /** What the plan of `planDay` holds back (screen id → why). */
+      demoted: Record<string, string>;
+      test: { k: number; h: number; clip: number; minDays: number };
+      notes: string[];
+      /** Time Machine: the day graded (seals made after its close aren't read). */
+      asOf?: number;
+    }
+  | { status: "computing"; error?: undefined }
   | { status: "error"; error: string };
 
 /** GET /api/plan/ledger/verify: the whole chain checked end to end, published hashes against it, and the trading days with no seal. */

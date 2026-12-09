@@ -87,3 +87,12 @@ export interface TradePlanOverlay {
   /** Entry waits for a break above this price (buy-stop) rather than filling at the close. */
   buyStop?: boolean;
 }
+
+/** A support level drawn over the price pane (the Value panel's Dip finder, issue #113): not a drawing, can't be edited, never saved. */
+export interface SupportLineOverlay {
+  price: number;
+  /** "200-day", "Swing low ×3"…; the engine adds the price. */
+  label: string;
+  /** The nearest support: drawn solid and bolder. */
+  nearest: boolean;
+}

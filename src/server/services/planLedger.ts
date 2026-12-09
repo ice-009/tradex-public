@@ -17,6 +17,7 @@ import { hubConfig } from "@/server/providers/hub";
 import { appendSeal, countSeals, readAnchors, readBefore, readHead, readLedger, sealKey, sealedKeys, writeAnchor } from "@/server/providers/planLedger";
 import { log } from "@/server/log";
 import { strategyEvidence } from "./evidence";
+import { planDemotions } from "./planGrades";
 import { codeVersion, hubVersion } from "./runStamp";
 import { BENCHMARK, runScreener } from "./screener";
 import type { PastDay } from "./timeMachine";
@@ -214,8 +215,10 @@ export const liveSource: SealSource = {
     const banned = screener.ban?.available ? [...screener.ban.symbols].sort() : [];
     const niftyAbove = screener.regime?.niftyAbove200;
     const state: MarketState | null = niftyAbove === true ? "up" : niftyAbove === false ? "down" : evidence.table.lastState;
-    const plan = sealablePlan({ day: due.day, kind: due.kind, live, eodDate: screener.asOf.eodDate, results: screener.results, evidence: evidence.table.screens, state, banned: new Set(banned), lots });
-    const data = await planData({ results: screener.results, lots, banned, state, evidence: evidence.stamp, universe: orElse(known.universe("fno"), []).map((member) => member.symbol) });
+    // Setups the live record has demoted (#34): from the ledger's graded ideas completed before this day.
+    const demoted = await planDemotions(due.day, evidence.table.screens, now);
+    const plan = sealablePlan({ day: due.day, kind: due.kind, live, eodDate: screener.asOf.eodDate, results: screener.results, evidence: evidence.table.screens, state, banned: new Set(banned), lots, demoted });
+    const data = await planData({ results: screener.results, lots, banned, state, demoted, evidence: evidence.stamp, universe: orElse(known.universe("fno"), []).map((member) => member.symbol) });
     const stamp = makeStamp({ kind: "plan", code: codeVersion(SEAL_ENGINE), data, params: { universe: "fno", kind: due.kind, day: due.day, live, reference: DEFAULT_PLAN_SETTINGS }, result: plan, createdAt: now });
     return { plan, stamp };
   },
@@ -225,9 +228,10 @@ export const liveSource: SealSource = {
  * The plan's inputs, hashed: the stored daily bars of the F&O list and NIFTY,
  * lots and the list itself (as for any run), plus what the planner read on top
  * — the screener's matches (they carry the live price), the ban list, the
- * market state and the evidence table's own stamp.
+ * market state, the setups the live record demoted (#34) and the evidence
+ * table's own stamp.
  */
-async function planData(input: { results: Record<string, ScreenerRow[]>; lots: Record<string, number>; banned: string[]; state: MarketState | null; evidence: RunStamp; universe: string[] }): Promise<DataStamp> {
+async function planData(input: { results: Record<string, ScreenerRow[]>; lots: Record<string, number>; banned: string[]; state: MarketState | null; demoted: Record<string, string>; evidence: RunStamp; universe: string[] }): Promise<DataStamp> {
   const bars = new Map<string, DailyBar[]>();
   for (const symbol of [...new Set([...input.universe, BENCHMARK])].sort()) {
     const series = screenerStore.getBars(symbol);
@@ -237,6 +241,7 @@ async function planData(input: { results: Record<string, ScreenerRow[]>; lots: R
   data = withDataPart(data, "matches", input.results);
   data = withDataPart(data, "ban", input.banned);
   data = withDataPart(data, "state", input.state ?? "unknown");
+  data = withDataPart(data, "demoted", input.demoted);
   data = withDataPart(data, "evidence", { hash: input.evidence.hash, resultHash: input.evidence.resultHash });
   return data;
 }
