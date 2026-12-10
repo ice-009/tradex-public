@@ -1,4 +1,4 @@
-import type { Anchor, ChartType, Drawing, ExpectedMoveOverlay, LegendState, PaneLayout, ScaleMode, SupportLineOverlay, Tool, TradePlanOverlay } from "@/chart/types";
+import type { Anchor, ChartType, CompareOverlay, Drawing, ExpectedMoveOverlay, LegendState, PaneLayout, ScaleMode, SupportLineOverlay, Tool, TradePlanOverlay } from "@/chart/types";
 import type { Bar, IndicatorConfig } from "@/core/types";
 import { DARK_THEME, seriesColor, type ChartTheme } from "./theme";
 import { INDICATORS, outputOffset, resolveParams, type IndicatorDef, type OutputDef, type Series } from "@/core/indicators/indicators";
@@ -6,6 +6,7 @@ import {
   withAlpha,
   axisLabels,
   drawingBounds,
+  DEFAULT_CALLOUT_TEXT,
   DEFAULT_TEXT,
   DRAWING_COLORS,
   DRAWING_POINTS,
@@ -21,6 +22,7 @@ import { annotationTipAt, renderAnnotationBoxes, renderAnnotationMarks, type Ann
 import { layoutSupportLines } from "./supportLines";
 import { candleLeft, candleWidths, crispLine, releaseVelocity } from "./pixels";
 import type { Annotations } from "@/core/indicators/smc";
+import { alignCloses, pctChange, rebaseIndex, rebased } from "@/core/indicators/compare";
 import { formatCompact, formatCrosshairTime, formatPrice, formatTickLabel, formatValue, istClock } from "@/core/format";
 
 // A self-contained canvas charting engine. One instance renders one chart
@@ -168,6 +170,10 @@ export class ChartEngine {
   private lastBarTime: number | null = null;
   /** Support levels from the Value panel's Dip finder (issue #113): labelled horizontal lines, the nearest bolder. */
   private supportLines: SupportLineOverlay[] = [];
+  /** Compare overlay (#164): another symbol as a % line, its closes lined up with these bars, rebased at the first bar in view. */
+  private compare: CompareOverlay | null = null;
+  private compareAligned: Float64Array | null = null;
+  private compareBase = -1;
   /** Armed price alerts for this symbol: dashed lines with a bell label. */
   private alertLines: Array<{ price: number; label: string }> = [];
   /** Split/bonus ex-dates: small tags under the bar where prices before were adjusted. */
@@ -380,6 +386,27 @@ export class ChartEngine {
     if (same) return;
     this.supportLines = lines;
     this.invalidate();
+  }
+
+  /** Draw another symbol over the price as a % line (or clear it with null). */
+  setCompare(compare: CompareOverlay | null) {
+    if (compare === this.compare) return;
+    this.compare = compare;
+    this.compareAligned = null;
+    this.compareBase = -1;
+    this.lastLegendKey = "";
+    const main = this.panes.find((pane) => pane.id === "main");
+    if (main) main.auto = true;
+    this.invalidate();
+  }
+
+  /** The compare symbol's closes at each bar (NaN where it has none), built when first needed after a change. */
+  private compareSeries(): Float64Array | null {
+    if (!this.compare) return null;
+    if (!this.compareAligned || this.compareAligned.length !== this.bars.length) {
+      this.compareAligned = alignCloses(this.bars, this.compare.bars, this.intervalMs);
+    }
+    return this.compareAligned;
   }
 
   /** The support levels shown (not to be modified). */
@@ -638,6 +665,7 @@ export class ChartEngine {
     this.displayBars = this.chartType === "heikin" ? toHeikinAshi(this.bars) : this.bars;
     this.tickWeights = computeTickWeights(this.bars, this.intraday);
     this.indicatorsDirty = true;
+    this.compareAligned = null;
     this.dataVersion += 1;
   }
 
@@ -919,6 +947,18 @@ export class ChartEngine {
         if (nearest.price < min) min = nearest.price;
         if (nearest.price > max) max = nearest.price;
       }
+      // The compare line, rebased onto this chart's close at the first bar in view.
+      const aligned = this.compareSeries();
+      this.compareBase = aligned ? rebaseIndex(this.bars, aligned, from, to) : -1;
+      if (aligned && this.compareBase >= 0) {
+        const baseClose = this.bars[this.compareBase].close;
+        for (let i = this.compareBase; i <= to; i += 1) {
+          const value = rebased(aligned, this.compareBase, baseClose, i);
+          if (Number.isNaN(value)) continue;
+          if (value < min) min = value;
+          if (value > max) max = value;
+        }
+      }
       for (const config of this.indicatorConfigs) {
         const def = INDICATORS[config.type];
         if (config.hidden || def.pane !== "overlay") continue;
@@ -1179,14 +1219,18 @@ export class ChartEngine {
   private drawMainPane(pane: Pane, from: number, to: number) {
     if (this.showVolume) this.drawVolume(pane, from, to);
     const annotationCoords = this.annotationCoords(pane, from, to);
-    const visibleAnnotations = this.indicatorConfigs
-      .filter((config) => !config.hidden && this.annotations.has(config.id))
-      .map((config) => this.annotations.get(config.id) as Annotations);
+    const visibleAnnotations = [
+      ...this.indicatorConfigs
+        .filter((config) => !config.hidden && this.annotations.has(config.id))
+        .map((config) => this.annotations.get(config.id) as Annotations),
+      ...this.visibleRangeAnnotations(from, to),
+    ];
     for (const ann of visibleAnnotations) renderAnnotationBoxes(this.ctx, ann, annotationCoords);
     this.frameAnnotations = { list: visibleAnnotations, coords: annotationCoords };
     this.drawOverlayFills(pane, from, to);
     this.drawExpectedMoveFills(pane);
     this.drawSeries(pane, from, to);
+    this.drawCompare(pane, to);
     for (const config of this.indicatorConfigs) {
       if (config.hidden || INDICATORS[config.type].pane !== "overlay") continue;
       this.drawIndicatorOutputs(pane, config, from, to);
@@ -1200,6 +1244,50 @@ export class ChartEngine {
     for (const ann of visibleAnnotations) renderAnnotationMarks(this.ctx, ann, annotationCoords);
     this.drawLastPriceLine(pane);
     this.drawDrawings();
+  }
+
+  /** Indicators drawn from what is on screen (volume profile of the visible range), computed for this frame. */
+  private visibleRangeAnnotations(from: number, to: number): Annotations[] {
+    const out: Annotations[] = [];
+    for (const config of this.indicatorConfigs) {
+      const def = INDICATORS[config.type];
+      if (config.hidden || !def?.annotateVisible) continue;
+      try {
+        out.push(def.annotateVisible(this.bars, resolveParams(def, config.params), { from, to, left: this.xToIndex(0), right: this.xToIndex(this.plotWidth) }));
+      } catch (error) {
+        console.warn(`Indicator ${config.type} failed`, error);
+      }
+    }
+    return out;
+  }
+
+  /** The compare symbol as a line in this chart's price units, from the rebase bar (set by autoscale) to the right edge. */
+  private drawCompare(pane: Pane, to: number) {
+    const aligned = this.compareSeries();
+    const base = this.compareBase;
+    if (!aligned || !this.compare || base < 0) return;
+    const ctx = this.ctx;
+    const baseClose = this.bars[base].close;
+    ctx.save();
+    ctx.strokeStyle = this.ink(this.compare.color);
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    let open = false;
+    for (let i = base; i <= to; i += 1) {
+      const value = rebased(aligned, base, baseClose, i);
+      if (Number.isNaN(value)) {
+        open = false;
+        continue;
+      }
+      const x = this.indexToX(i);
+      const y = this.valueToY(pane, value);
+      if (open) ctx.lineTo(x, y);
+      else ctx.moveTo(x, y);
+      open = true;
+    }
+    ctx.stroke();
+    ctx.restore();
   }
 
   /** Support levels (Dip finder): full-width lines, the nearest solid and bolder, labels on pills at the right edge. */
@@ -2184,7 +2272,7 @@ export class ChartEngine {
     }
     const scrolledAway = this.rightOffset < 0;
     const layoutKey = this.panes.map((pane) => `${pane.id}:${pane.top}:${pane.height}`).join("|");
-    const key = `${index}:${this.dataVersion}:${layoutKey}:${this.plotWidth}:${scrolledAway}:${this.indicatorConfigs.length}:${this.indicatorsDirty}`;
+    const key = `${index}:${this.dataVersion}:${layoutKey}:${this.plotWidth}:${scrolledAway}:${this.indicatorConfigs.length}:${this.indicatorsDirty}:${this.compare?.symbol ?? ""}:${this.compareBase}`;
     if (key === this.lastLegendKey) return;
     this.lastLegendKey = key;
 
@@ -2205,6 +2293,16 @@ export class ChartEngine {
     }
 
     const panes: PaneLayout[] = this.panes.map((pane) => ({ id: pane.id, top: pane.top, height: pane.height }));
+    const aligned = this.compareSeries();
+    const base = this.compareBase;
+    const compare = this.compare
+      ? {
+          symbol: this.compare.symbol,
+          color: this.ink(this.compare.color),
+          pct: aligned && base >= 0 && index >= base ? finiteOrNull(pctChange(aligned, base, index)) : null,
+          mainPct: base >= 0 && index >= base ? finiteOrNull(pctChange(this.bars.map((bar) => bar.close), base, index)) : null,
+        }
+      : null;
     this.callbacks.onLegend({
       bar: this.bars[index] ?? null,
       prevClose: index > 0 ? this.bars[index - 1].close : null,
@@ -2212,6 +2310,7 @@ export class ChartEngine {
       plotWidth: this.plotWidth,
       values,
       scrolledAway,
+      compare,
     });
   }
 
@@ -2287,6 +2386,7 @@ export class ChartEngine {
       return;
     }
     if (type === "text") drawing.text = DEFAULT_TEXT;
+    if (type === "callout") drawing.text = DEFAULT_CALLOUT_TEXT;
     if (count > 1) drawing.points = [anchor, { ...anchor }];
     this.pending = { drawing, startX: x, startY: y, dragged: false };
     if (count === 1) this.finishPending();
@@ -2641,6 +2741,10 @@ export class ChartEngine {
 
 // -------------------------------------------------------------------- helpers
 
+
+function finiteOrNull(value: number): number | null {
+  return Number.isFinite(value) ? value : null;
+}
 
 function niceStep(raw: number) {
   if (!Number.isFinite(raw) || raw <= 0) return 0;

@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Icons } from "./icons";
 
 export interface TerminalUI {
-  openSearch(options?: { query?: string; mode?: "chart" | "watchlist" }): void;
+  openSearch(options?: { query?: string; mode?: "chart" | "watchlist" | "compare" }): void;
   openIndicators(): void;
   openGuide(guide: "smc"): void;
   /** The ⌘K command palette (#146). */

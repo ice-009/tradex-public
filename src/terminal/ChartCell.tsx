@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChartEngine } from "@/chart/engine";
 import { INDICATORS, indicatorTitle } from "@/core/indicators/indicators";
 import { formatCompact, formatCrosshairTime, formatPrice, formatValue } from "@/core/format";
-import type { LegendState } from "@/chart/types";
+import type { CompareOverlay, LegendState } from "@/chart/types";
 import type { Bar, IndicatorConfig } from "@/core/types";
 import {
   EMPTY_DRAWINGS,
@@ -210,6 +210,28 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
   useEffect(() => engineRef.current?.setDrawings(drawings), [drawings]);
   useEffect(() => engineRef.current?.setMagnet(magnet), [magnet]);
   useEffect(() => engineRef.current?.setDrawingsVisible(!hideDrawings), [hideDrawings]);
+
+  // Compare overlay (#164): another symbol's bars at this interval, drawn as a % line. Off unless picked.
+  const compareSymbol = cell.compare && cell.compare !== cell.symbol ? cell.compare : null;
+  useEffect(() => {
+    const engine = engineRef.current;
+    if (!engine) return;
+    if (!compareSymbol) {
+      engine.setCompare(null);
+      return;
+    }
+    const controller = new AbortController();
+    fetchHistory(compareSymbol, cell.interval, controller.signal)
+      .then((result) => {
+        // The line is drawn only at this chart's bars, so in a replay it never shows a bar not yet revealed here.
+        const overlay: CompareOverlay = { symbol: compareSymbol, color: COMPARE_COLOR, bars: result.bars };
+        engine.setCompare(overlay);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) engine.setCompare(null);
+      });
+    return () => controller.abort();
+  }, [compareSymbol, cell.interval, asOfKey]);
 
   // Armed price alerts for this symbol (kept on the server, issue #35), drawn as dashed lines.
   const alertRules = useAlerts((state) => state.rules);
@@ -635,6 +657,7 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
           )}
         </div>
         {mainRows.map(renderRow)}
+        {compareSymbol && <CompareRow symbol={compareSymbol} own={cell.symbol} legend={legend} onRemove={() => updateCell(index, { compare: null })} />}
         {conesOn && cone.status === "ready" && (
           <div className="tx-legend-row tx-em-legend" data-testid="cone-legend" data-cones={cone.labels.length} title={[`Options-implied 1σ move to each expiry from the ${cone.optionDate} option summary (2σ dashed): S × IV × √(calendar days / 365).`, ...cone.notes].join("\n")}>
             <span className="tx-legend-name">Expected move</span>
@@ -699,6 +722,34 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
           onApply={(patch) => updateIndicator(index, editingConfig.id, patch)}
         />
       )}
+    </div>
+  );
+}
+
+/** The compare symbol's colour on the dark canvas (pink: no default drawing or indicator uses it; the light theme darkens it). */
+const COMPARE_COLOR = "#ec4899";
+
+const signedPct = (value: number | null) => (value === null ? "—" : `${value >= 0 ? "+" : ""}${value.toFixed(2)}%`);
+
+/** The compare overlay's legend row: both returns since the first bar in view, and a remove button. */
+function CompareRow({ symbol, own, legend, onRemove }: { symbol: string; own: string; legend: LegendState | null; onRemove: () => void }) {
+  const compare = legend?.compare?.symbol === symbol ? legend.compare : null;
+  return (
+    <div className="tx-legend-row" tabIndex={0} data-testid="compare-legend" title={`${symbol} rebased to this chart at the first bar in view: the gap between the lines is the difference in % return`}>
+      <span className="tx-legend-name">vs {symbol}</span>
+      <span className="tx-legend-value" style={{ color: compare?.color ?? COMPARE_COLOR }}>
+        {signedPct(compare?.pct ?? null)}
+      </span>
+      {compare && compare.mainPct !== null && (
+        <span className="tx-legend-value tx-legend-dim">
+          {own} {signedPct(compare.mainPct)}
+        </span>
+      )}
+      <span className="tx-legend-actions">
+        <button type="button" onClick={onRemove} title="Remove compare" aria-label={`Remove compare ${symbol}`}>
+          <Icons.x size={14} />
+        </button>
+      </span>
     </div>
   );
 }

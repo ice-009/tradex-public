@@ -18,13 +18,13 @@ interface ToolGroup {
 const SECTIONS: ToolGroup[][] = [
   [{ id: "cursor", label: "Cursor", tools: ["cursor"] }],
   [
-    { id: "lines", label: "Lines", tools: ["trendline", "ray", "extended", "arrow", "hline", "hray", "vline"] },
+    { id: "lines", label: "Lines", tools: ["trendline", "ray", "extended", "arrow", "hline", "hray", "vline", "avwap"] },
     { id: "channels", label: "Channels", tools: ["channel"] },
     { id: "fib", label: "Fibonacci", tools: ["fib"] },
   ],
   [
     { id: "shapes", label: "Shapes", tools: ["rect", "brush"] },
-    { id: "text", label: "Text", tools: ["text"] },
+    { id: "text", label: "Text", tools: ["text", "callout"] },
   ],
   [
     { id: "long", label: "Long position", tools: ["long"] },
@@ -179,6 +179,7 @@ export function DrawingToolbar() {
           className={`tx-tool ${magnet ? "is-active" : ""}`}
           title="Magnet: snap anchors to OHLC"
           aria-label="Magnet mode"
+          aria-pressed={magnet}
           onClick={toggleMagnet}
         >
           <Icons.magnet size={19} />

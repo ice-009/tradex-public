@@ -2,6 +2,7 @@ import { DAY_MS, IST_OFFSET_MS } from "@/core/market/session";
 import type { Bar, IndicatorConfig } from "@/core/types";
 import { computeSmc, type Annotations, type SmcParams } from "@/core/indicators/smc";
 import { patternAnnotations } from "@/core/indicators/patterns";
+import { volumeProfile, volumeProfileAnnotations } from "@/core/indicators/volumeProfile";
 
 // Technical indicators: pure functions over bar arrays. Every output is a
 // Float64Array aligned 1:1 with the bars, NaN where the value is undefined
@@ -72,6 +73,13 @@ export const INDICATOR_CATEGORIES: Array<{ key: IndicatorCategory; title: string
   { key: "levels", title: "Levels & sessions" },
 ];
 
+export interface VisibleView {
+  from: number;
+  to: number;
+  left: number;
+  right: number;
+}
+
 export interface IndicatorDef {
   type: string;
   name: string;
@@ -92,6 +100,12 @@ export interface IndicatorDef {
   calc(bars: Bar[], params: Record<string, number>): Record<string, Series>;
   /** Structure-style indicators (SMC) draw boxes/lines/labels instead of series. */
   annotate?(bars: Bar[], params: Record<string, number>): Annotations;
+  /**
+   * Annotations that depend on what is on screen (volume profile of the visible range),
+   * recomputed every frame: `from`..`to` are the bars in view, `left` / `right` the
+   * fractional bar indices at the plot's left and right edges.
+   */
+  annotateVisible?(bars: Bar[], params: Record<string, number>, view: VisibleView): Annotations;
   /** In-app lesson for this indicator (opens from the legend). */
   guide?: "smc";
 }
@@ -1035,6 +1049,25 @@ const DEFS: IndicatorDef[] = [
     },
   },
   {
+    // Volume profile of the bars on screen — see src/core/indicators/volumeProfile.ts.
+    type: "vprofile",
+    name: "Volume profile (visible range)",
+    description: "Volume traded at each price over the bars on screen, with the point of control and value area",
+    category: "volume",
+    pane: "overlay",
+    params: [
+      { key: "rows", label: "Rows", default: 24, min: 6, max: 100 },
+      { key: "valueArea", label: "Value area (%)", default: 70, min: 10, max: 100 },
+      { key: "width", label: "Width (% of chart)", default: 25, min: 5, max: 60 },
+    ],
+    outputs: [],
+    calc: () => ({}),
+    annotateVisible: (bars, p, view) => {
+      const profile = volumeProfile(bars, view.from, view.to, p.rows, p.valueArea);
+      return profile ? volumeProfileAnnotations(profile, view.left, view.right, p.width) : { boxes: [], lines: [], segments: [], labels: [] };
+    },
+  },
+  {
     // OBV (Joe Granville): running total of volume signed by the close-to-close direction.
     type: "obv",
     name: "On Balance Volume",
@@ -1367,6 +1400,7 @@ export function indicatorTitle(config: IndicatorConfig) {
     hma: "HMA",
     vwma: "VWMA",
     vwap: "VWAP",
+    vprofile: "Vol profile",
     bb: "BB",
     keltner: "KC",
     donchian: "DC",

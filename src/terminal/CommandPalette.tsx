@@ -8,14 +8,33 @@ import { setAsOf, useTimeMachine } from "@/client/timeMachine";
 import { useScreenerFeed } from "@/client/screenerFeed";
 import { FAVORITE_INTERVALS, INTERVAL_META } from "@/core/market/intervals";
 import { DOCK_VIEWS, PANELS, openDockView } from "./Dock";
-import { Icons } from "./icons";
+import { Icons, ToolIcon } from "./icons";
+import { DRAWING_LABELS } from "@/chart/drawings";
+import type { DrawingType } from "@/chart/types";
+import { INDICATOR_LIST } from "@/core/indicators/indicators";
 import { stepIdea } from "./ideaActions";
 import { Glyph, cx } from "./kit";
 import { openReplayPicker } from "./ReplayPill";
 import { DOCK_TABS, filterCommands, type Command } from "./shellModel";
-import { LAYOUTS, getState, openSidePanel, setLayout, showMarketTab, updateActiveCell, updateScreener, useTerminal, type MarketTab, type SidePanel } from "./store";
+import {
+  LAYOUTS,
+  addIndicator,
+  getState,
+  openSidePanel,
+  setLayout,
+  setTool,
+  showMarketTab,
+  toggleLinkSymbols,
+  toggleMagnet,
+  updateActiveCell,
+  updateCell,
+  updateScreener,
+  useTerminal,
+  type MarketTab,
+  type SidePanel,
+} from "./store";
 import { Modal, useTerminalUI } from "./ui";
-import { setTheme } from "./uiPrefs";
+import { setTheme, toggleSyncCrosshair, usePrefs } from "./uiPrefs";
 import "./shell.css";
 
 // The command palette (#146): ⌘K / Ctrl+K from anywhere in the terminal. One
@@ -37,6 +56,9 @@ const MARKET_ENTRIES: Array<{ tab: MarketTab; label: string; keywords: string; i
   { tab: "results", label: "Results calendar", keywords: "earnings market", icon: "calendar" },
 ];
 
+/** Drawing tools reachable from ⌘K (#164): the ones the toolbar keeps inside a flyout. */
+const PALETTE_TOOLS: DrawingType[] = ["channel", "hray", "pricerange", "daterange", "callout", "avwap"];
+
 /** Show a side panel (never closes it, unlike the widget bar's toggle). */
 function showPanel(panel: SidePanel) {
   const { watchlistOpen, sidePanel } = getState();
@@ -56,6 +78,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const maximized = useTerminal((state) => state.screener.maximized);
   const interval = useTerminal((state) => state.cells[state.activeCell].interval);
   const layout = useTerminal((state) => state.layout);
+  const compare = useTerminal((state) => state.cells[state.activeCell].compare ?? null);
+  const linkSymbols = useTerminal((state) => state.linkSymbols);
+  const magnet = useTerminal((state) => state.magnet);
+  const syncCrosshair = usePrefs((prefs) => prefs.syncCrosshair);
 
   // Symbols as you type (the same search as the symbol dialog).
   useEffect(() => {
@@ -137,9 +163,33 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         icon: entry.id === layout ? <Icons.check size={15} /> : <Icons.sectors size={15} />,
         run: () => setLayout(entry.id),
       })),
+      // Chart tools (#164): compare, link and sync, the magnet, the drawing tools in flyouts, every indicator.
+      { id: "compare", group: "Chart", label: "Compare with symbol…", keywords: "overlay percent versus relative", icon: <Icons.plus size={15} />, run: () => ui.openSearch({ mode: "compare" }) },
+      ...(compare
+        ? [{ id: "compare-off", group: "Chart" as const, label: `Remove compare (${compare})`, keywords: "overlay percent", icon: <Icons.x size={15} />, run: () => updateCell(getState().activeCell, { compare: null }) }]
+        : []),
+      { id: "link", group: "Chart", label: `${linkSymbols ? "Unlink" : "Link"} symbol across charts`, keywords: "layout grid multi", icon: <Icons.link size={15} />, run: toggleLinkSymbols },
+      { id: "sync", group: "Chart", label: `${syncCrosshair ? "Stop syncing" : "Sync"} crosshair across charts`, keywords: "layout grid multi", icon: <Icons.sync size={15} />, run: toggleSyncCrosshair },
+      { id: "magnet", group: "Chart", label: `Magnet: ${magnet ? "off" : "snap drawings to OHLC"}`, keywords: "drawing snap", icon: <Icons.magnet size={15} />, run: toggleMagnet },
+      ...PALETTE_TOOLS.map((tool): PaletteCommand => ({
+        id: `draw-${tool}`,
+        group: "Chart",
+        label: `Draw: ${DRAWING_LABELS[tool]}`,
+        keywords: "drawing tool",
+        icon: <ToolIcon tool={tool} size={15} />,
+        run: () => setTool(tool),
+      })),
+      ...INDICATOR_LIST.map((def): PaletteCommand => ({
+        id: `indicator-${def.type}`,
+        group: "Chart",
+        label: `Indicator: ${def.name}`,
+        keywords: `${def.type} add study`,
+        icon: <Icons.indicators size={15} />,
+        run: () => addIndicator(getState().activeCell, def.type),
+      })),
     ];
     return [...tabs, ...panels, ...actions, ...chart];
-  }, [ui, router, replaying, ideas, panelOpen, maximized, interval, layout]);
+  }, [ui, router, replaying, ideas, panelOpen, maximized, interval, layout, compare, linkSymbols, syncCrosshair, magnet]);
 
   const shown = useMemo<PaletteCommand[]>(() => {
     const found: PaletteCommand[] = (query.trim() ? symbols : []).map((item) => ({

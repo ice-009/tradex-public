@@ -39,3 +39,61 @@
   .tx-legend-ohlc .lg-chg-abs, .tx-legend-ohlc .lg-c, .tx-overlays-btn > svg:last-child { display: none; }
   .tx-overlays-btn { padding: 0 4px; }
 }
+
+/* ============================================================
+   Indicators dialog (issue #164): each row adds the indicator;
+   the star beside it keeps it in Favourites at the top. The
+   star shows on hover / focus, and always once starred.
+   ============================================================ */
+
+.tx-ind-row { display: flex; align-items: stretch; }
+.tx-ind-row:hover { background: var(--surface-2); }
+.tx-ind-row .tx-search-row { flex: 1; min-width: 0; }
+.tx-ind-row .tx-search-row:hover { background: transparent; }
+.tx-ind-row .tx-search-row:focus-visible, .tx-ind-star:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tx-ind-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-subtle);
+  cursor: pointer;
+  opacity: 0;
+}
+.tx-ind-row:hover .tx-ind-star, .tx-ind-star:focus-visible, .tx-ind-star.is-on { opacity: 1; }
+.tx-ind-star:hover { color: var(--text); }
+.tx-ind-star.is-on { color: var(--warn); }
+@media (hover: none) {
+  .tx-ind-star { opacity: 1; }
+}
+/* Phones: the description gives way to the name. */
+@media (max-width: 640px) {
+  .tx-ind-row .tx-ind-name { width: auto; flex: 1; }
+  .tx-ind-row .tx-search-name { display: none; }
+}
+
+/* Layouts menu (issue #164): the chart grid as one row of icon buttons. */
+.tx-layout-grid { display: flex; gap: var(--sp-1); padding: 2px 10px var(--sp-2); }
+.tx-layout-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 32px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.tx-layout-cell:hover { background: var(--surface-2); color: var(--text); }
+.tx-layout-cell.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
+.tx-layout-cell:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* Phones: the Layouts menu spans the screen under the two-row top bar instead of running off its right edge. */
+@media (max-width: 640px) {
+  .tx-menu:has(> .tx-layouts-menu) { position: fixed; top: 88px; left: 12px; right: 12px; }
+  .tx-layouts-menu { width: auto; max-height: calc(100vh - 110px); }
+}

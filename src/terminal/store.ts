@@ -30,6 +30,8 @@ export interface CellState {
   scaleMode: ScaleMode;
   showVolume: boolean;
   indicators: IndicatorConfig[];
+  /** Compare overlay (#164): another symbol drawn as a % line on this chart; off (null) by default. */
+  compare?: string | null;
 }
 
 /** A user-saved snapshot of the chart grid (layout + all 4 cells). Drawings are per symbol and not part of it. */

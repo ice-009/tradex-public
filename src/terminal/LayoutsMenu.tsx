@@ -12,13 +12,18 @@ import {
   renameSavedLayout,
   resetWorkspace,
   saveCurrentLayout,
+  setLayout,
+  toggleLinkSymbols,
   useTerminal,
   type SavedLayout,
 } from "./store";
 import { Dropdown, Modal } from "./ui";
+import { toggleSyncCrosshair, usePrefs } from "./uiPrefs";
 
-// "Layouts" menu: research-backed presets per trading style, the user's own
-// saved layouts, and the save/rename dialog. Terminal owns the dialog state so
+// "Layouts" menu: the chart grid (1, 2 side by side, 2 stacked, 1 + 2, 2 × 2;
+// each chart keeps its own symbol and interval) with symbol link and crosshair
+// sync, research-backed presets per trading style, the user's own saved
+// layouts, and the save/rename dialog. Terminal owns the dialog state so
 // its global keyboard shortcuts stay quiet while the dialog is open.
 
 export type LayoutDialogState = { mode: "save" } | { mode: "rename"; id: string; name: string };
@@ -93,22 +98,16 @@ const PencilIcon = () => (
   </svg>
 );
 
-const BookmarkIcon = () => (
-  <svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <rect x="3.5" y="4" width="17" height="16" rx="2" />
-    <path d="M3.5 9h17M10 9v11" />
-  </svg>
-);
-
 // ------------------------------------------------------------------ menu
 
 export function LayoutsMenu({ onDialog }: { onDialog: (dialog: LayoutDialogState) => void }) {
+  const layout = useTerminal((state) => state.layout);
   return (
     <Dropdown
-      title="Layouts: presets for each trading style, and your saved layouts"
+      title="Layouts: the chart grid, presets for each trading style, and your saved layouts"
       trigger={
         <>
-          <BookmarkIcon />
+          <LayoutIcon layout={layout} />
           <span>Layouts</span>
           <Icons.chevronDown size={13} />
         </>
@@ -119,12 +118,56 @@ export function LayoutsMenu({ onDialog }: { onDialog: (dialog: LayoutDialogState
   );
 }
 
+/** The grid picker and, with several charts, the link and sync switches (#164: moved here from their own top-bar menu). */
+function GridPicker({ close }: { close: () => void }) {
+  const layout = useTerminal((state) => state.layout);
+  const linkSymbols = useTerminal((state) => state.linkSymbols);
+  const syncCrosshair = usePrefs((prefs) => prefs.syncCrosshair);
+  const multi = cellCount(layout) > 1;
+  return (
+    <>
+      <div className="tx-menu-group">Charts</div>
+      <div className="tx-layout-grid" role="group" aria-label="Chart grid">
+        {LAYOUTS.map((entry) => (
+          <button
+            type="button"
+            key={entry.id}
+            className={`tx-layout-cell ${layout === entry.id ? "is-active" : ""}`}
+            aria-pressed={layout === entry.id}
+            aria-label={entry.label}
+            title={entry.label}
+            data-layout={entry.id}
+            onClick={() => {
+              setLayout(entry.id);
+              close();
+            }}
+          >
+            <LayoutIcon layout={entry.id} />
+          </button>
+        ))}
+      </div>
+      {multi && (
+        <>
+          <button type="button" role="menuitemcheckbox" aria-checked={linkSymbols} className="tx-menu-item" onClick={toggleLinkSymbols} title="Changing the symbol in one chart changes it in all (each keeps its interval)">
+            <span className="tx-check">{linkSymbols && <Icons.check size={14} />}</span>Link symbol
+          </button>
+          <button type="button" role="menuitemcheckbox" aria-checked={syncCrosshair} className="tx-menu-item" onClick={toggleSyncCrosshair} title="Show the crosshair's time on every chart">
+            <span className="tx-check">{syncCrosshair && <Icons.check size={14} />}</span>Sync crosshair
+          </button>
+        </>
+      )}
+    </>
+  );
+}
+
 function LayoutsMenuBody({ close, onDialog }: { close: () => void; onDialog: (dialog: LayoutDialogState) => void }) {
   const saved = useTerminal((state) => state.savedLayouts);
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
   return (
     <div className="tx-layouts-menu">
+      <GridPicker close={close} />
+      <div className="tx-menu-sep" />
       <button
         type="button"
         className="tx-menu-item tx-layouts-save"

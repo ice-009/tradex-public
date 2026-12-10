@@ -9,8 +9,8 @@ import { useApiUsage } from "@/client/usageFeed";
 import type { ApiUsageResponse } from "@/contracts/api";
 import { END_OF_DAY_INTRADAY_HINT, END_OF_DAY_LABEL, END_OF_DAY_STATUS_HINT } from "./endOfDay";
 import { MarketDataDialog } from "./MarketDataDialog";
-import { LAYOUTS, setLayout, updateActiveCell, useTerminal } from "./store";
-import { Icons, LayoutIcon } from "./icons";
+import { updateActiveCell, useTerminal } from "./store";
+import { Icons } from "./icons";
 import { LayoutsMenu, type LayoutDialogState } from "./LayoutsMenu";
 import { Dropdown, useTerminalUI } from "./ui";
 import { ReplayPill } from "./ReplayPill";
@@ -26,7 +26,6 @@ const noSubscribe = () => () => {};
 
 export function TopBar({ onLayoutDialog }: { onLayoutDialog: (dialog: LayoutDialogState) => void }) {
   const cell = useTerminal((state) => state.cells[state.activeCell]);
-  const layout = useTerminal((state) => state.layout);
   const ui = useTerminalUI();
   const { data: session } = useSession();
   const [status, setStatus] = useState<LiveStatus>(liveHub.status);
@@ -157,25 +156,6 @@ export function TopBar({ onLayoutDialog }: { onLayoutDialog: (dialog: LayoutDial
           <Icons.indicators size={17} />
           <span>Indicators</span>
         </button>
-
-        <Dropdown title="Layout" trigger={<LayoutIcon layout={layout} />}>
-          {(close) =>
-            LAYOUTS.map((entry) => (
-              <button
-                type="button"
-                key={entry.id}
-                className={`tx-menu-item ${layout === entry.id ? "is-active" : ""}`}
-                onClick={() => {
-                  setLayout(entry.id);
-                  close();
-                }}
-              >
-                <LayoutIcon layout={entry.id} />
-                {entry.label}
-              </button>
-            ))
-          }
-        </Dropdown>
 
         <LayoutsMenu onDialog={onLayoutDialog} />
       </div>

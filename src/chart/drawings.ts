@@ -2,6 +2,7 @@ import type { Anchor, Drawing, DrawingType, LineExtend } from "@/chart/types";
 import type { Bar } from "@/core/types";
 import { seriesColor, type ChartTheme } from "./theme";
 import { formatPrice } from "@/core/format";
+import { anchoredVwap } from "@/core/indicators/anchoredVwap";
 
 // Drawing tools: geometry, handles, hit testing and rendering. Drawings are
 // anchored in (time, price) space; the engine supplies converters into pixel
@@ -34,6 +35,8 @@ export const DRAWING_POINTS: Record<DrawingType, number> = {
   rect: 2,
   brush: 2,
   text: 1,
+  callout: 2,
+  avwap: 1,
   fib: 2,
   long: 3,
   short: 3,
@@ -54,6 +57,8 @@ export const DRAWING_LABELS: Record<DrawingType, string> = {
   rect: "Rectangle",
   brush: "Brush",
   text: "Text",
+  callout: "Callout",
+  avwap: "Anchored VWAP",
   fib: "Fib retracement",
   long: "Long position",
   short: "Short position",
@@ -72,6 +77,7 @@ export const PALETTE_COLORS = [
 export const DEFAULT_LINE_WIDTH = 2;
 export const DEFAULT_FONT_SIZE = 14;
 export const DEFAULT_TEXT = "Text";
+export const DEFAULT_CALLOUT_TEXT = "Note";
 
 export const FIB_LEVELS = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
 const FIB_COLORS = ["#8a93a6", "#f23645", "#f59e42", "#089981", "#22d3ee", "#2962ff", "#8a93a6"];
@@ -85,9 +91,9 @@ export function drawingCaps(type: DrawingType) {
   const measure = type === "pricerange" || type === "daterange" || type === "measure";
   return {
     color: !position && !measure,
-    line: !position && !measure && type !== "text" && type !== "fib",
+    line: !position && !measure && type !== "text" && type !== "callout" && type !== "fib",
     extend: type === "trendline" || type === "arrow" || type === "channel",
-    text: type === "text",
+    text: type === "text" || type === "callout",
   };
 }
 
@@ -168,10 +174,10 @@ export function textFont(size: number, theme?: ChartTheme) {
 }
 
 function textLines(drawing: Drawing) {
-  return (drawing.text || DEFAULT_TEXT).split("\n");
+  return (drawing.text || (drawing.type === "callout" ? DEFAULT_CALLOUT_TEXT : DEFAULT_TEXT)).split("\n");
 }
 
-/** Text box (top-left at the anchor) in pixels. */
+/** Text box (top-left at the anchor: the first, or a callout's second) in pixels. */
 function textBox(drawing: Drawing, c: DrawingCoords, font: string) {
   const size = drawing.fontSize ?? DEFAULT_FONT_SIZE;
   const lines = textLines(drawing);
@@ -186,9 +192,29 @@ function textBox(drawing: Drawing, c: DrawingCoords, font: string) {
     }
   }
   const lineHeight = Math.round(size * 1.3);
-  const x = c.toX(drawing.points[0].t);
-  const y = c.toY(drawing.points[0].p);
+  const at = drawing.type === "callout" ? (drawing.points[1] ?? drawing.points[0]) : drawing.points[0];
+  const x = c.toX(at.t);
+  const y = c.toY(at.p);
   return { x, y, width, height: lines.length * lineHeight, lineHeight, lines };
+}
+
+const CALLOUT_PAD = 8;
+
+/** A callout's bubble: the text box plus padding (its top-left at the second anchor's text). */
+function calloutBubble(drawing: Drawing, c: DrawingCoords, theme?: ChartTheme) {
+  const font = textFont(drawing.fontSize ?? DEFAULT_FONT_SIZE, theme);
+  const box = textBox(drawing, c, font);
+  return { ...box, font, left: box.x - CALLOUT_PAD, top: box.y - CALLOUT_PAD, right: box.x + box.width + CALLOUT_PAD, bottom: box.y + box.height + CALLOUT_PAD };
+}
+
+// ------------------------------------------------------------------ anchored VWAP
+
+/** The anchored VWAP's line in pixels, from the anchor bar to the last bar (needs the engine's bars). */
+function avwapPath(drawing: Drawing, c: DrawingCoords): Array<Point & { value: number }> {
+  if (!c.barsBetween || !drawing.points[0]) return [];
+  const bars = c.barsBetween(drawing.points[0].t, Number.MAX_SAFE_INTEGER);
+  const line = anchoredVwap(bars, 0);
+  return bars.map((bar, index) => ({ x: c.toX(bar.time), y: c.toY(line[index]), value: line[index] }));
 }
 
 // ------------------------------------------------------------------ channels & positions
@@ -288,6 +314,11 @@ export function drawingHandles(drawing: Drawing, c: DrawingCoords): Point[] {
   switch (drawing.type) {
     case "brush":
       return [];
+    case "avwap": {
+      // The handle sits where the line starts (the anchor bar's VWAP), not where the click was.
+      const start = avwapPath(drawing, c)[0];
+      return start ? [{ x: start.x, y: start.y }] : pts.slice(0, 1);
+    }
     case "long":
     case "short": {
       const [e, t, s] = pts;
@@ -456,6 +487,19 @@ export function hitTestDrawing(drawing: Drawing, c: DrawingCoords, x: number, y:
       const inside = x >= box.x - 4 && x <= box.x + box.width + 4 && y >= box.y - 4 && y <= box.y + box.height + 4;
       return inside ? { kind: "body" } : null;
     }
+    case "callout": {
+      if (pts.length < 2) return null;
+      const bubble = calloutBubble(drawing, c, theme);
+      if (x >= bubble.left && x <= bubble.right && y >= bubble.top && y <= bubble.bottom) return { kind: "body" };
+      return near(distanceToSegment(cursor, pts[0], { x: (bubble.left + bubble.right) / 2, y: (bubble.top + bubble.bottom) / 2 }));
+    }
+    case "avwap": {
+      const path = avwapPath(drawing, c);
+      for (let i = 1; i < path.length; i += 1) {
+        if (distanceToSegment(cursor, path[i - 1], path[i]) <= HIT_TOLERANCE) return { kind: "body" };
+      }
+      return null;
+    }
     case "rect":
     case "pricerange":
     case "daterange":
@@ -490,6 +534,14 @@ export function drawingBounds(drawing: Drawing, c: DrawingCoords, theme?: ChartT
   if (drawing.type === "text") {
     const box = textBox(drawing, c, textFont(drawing.fontSize ?? DEFAULT_FONT_SIZE, theme));
     points.push({ x: box.x + box.width, y: box.y + box.height });
+  }
+  if (drawing.type === "callout" && drawing.points.length > 1) {
+    const bubble = calloutBubble(drawing, c, theme);
+    points.push({ x: bubble.left, y: bubble.top }, { x: bubble.right, y: bubble.bottom });
+  }
+  if (drawing.type === "avwap") {
+    const path = avwapPath(drawing, c);
+    if (path.length) points.push(path[path.length - 1]);
   }
   // Positions and ranges carry labels just outside their box.
   const labelPad = isPosition(drawing) ? 24 : drawing.type === "pricerange" || drawing.type === "daterange" || drawing.type === "measure" ? 34 : 0;
@@ -777,6 +829,48 @@ export function renderDrawing(
         ctx.strokeStyle = withAlpha(color, 0.7);
         ctx.strokeRect(box.x - 4.5, box.y - 3.5, box.width + 9, box.height + 6);
       }
+      break;
+    }
+    case "callout": {
+      if (pts.length < 2) break;
+      const bubble = calloutBubble(drawing, c, theme);
+      // Leader from the point to the bubble's centre (the bubble covers its inner end), and a dot on the point.
+      ctx.lineWidth = 1;
+      ctx.setLineDash([]);
+      strokeLine(ctx, pts[0], { x: (bubble.left + bubble.right) / 2, y: (bubble.top + bubble.bottom) / 2 });
+      ctx.beginPath();
+      ctx.arc(pts[0].x, pts[0].y, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(bubble.left, bubble.top, bubble.right - bubble.left, bubble.bottom - bubble.top, 6);
+      ctx.fillStyle = theme.background;
+      ctx.fill();
+      ctx.fillStyle = withAlpha(color, active ? 0.26 : 0.18);
+      ctx.fill();
+      ctx.lineWidth = active ? 1.5 : 1;
+      ctx.stroke();
+      ctx.font = bubble.font;
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillStyle = theme.textStrong;
+      bubble.lines.forEach((line, index) => ctx.fillText(line, bubble.x, bubble.y + index * bubble.lineHeight + 1));
+      break;
+    }
+    case "avwap": {
+      const path = avwapPath(drawing, c).filter((point) => Number.isFinite(point.y));
+      if (path.length < 1) break;
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      ctx.moveTo(path[0].x, path[0].y);
+      for (let i = 1; i < path.length; i += 1) ctx.lineTo(path[i].x, path[i].y);
+      ctx.stroke();
+      // A small tag where the line ends: what it is and where it is now.
+      const last = path[path.length - 1];
+      ctx.setLineDash([]);
+      ctx.font = theme.font.replace(/\d+px/, "11px");
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText(`AVWAP ${formatPrice(last.value)}`, Math.min(last.x + 6, c.width - 90), last.y - 9);
       break;
     }
     case "fib": {

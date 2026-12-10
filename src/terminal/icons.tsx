@@ -123,6 +123,20 @@ export const Icons = {
       <path d="M5 6V4h14v2M12 4v16M9 20h6" />
     </Svg>
   ),
+  callout: (p: IconProps) => (
+    <Svg {...p}>
+      <rect x={8} y={3} width={13} height={9} rx={2} />
+      <path d="M11 6.5h7M11 9h4M10 12l-5 7" />
+      {dot(5, 19)}
+    </Svg>
+  ),
+  avwap: (p: IconProps) => (
+    <Svg {...p}>
+      <path d="M4 18c3-1 4-6 7-6s4 3 9 0" />
+      <path d="M4 21V6" strokeDasharray="2 2" />
+      {dot(4, 18)}
+    </Svg>
+  ),
   // Position tools: the up / down tokens, so the icons follow the theme.
   long: (p: IconProps) => (
     <Svg {...p}>

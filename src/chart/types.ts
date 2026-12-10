@@ -34,6 +34,8 @@ export type DrawingType =
   | "rect"
   | "brush"
   | "text"
+  | "callout"
+  | "avwap"
   | "fib"
   | "long"
   | "short"
@@ -54,8 +56,8 @@ export interface Drawing {
   extend?: LineExtend; // trend lines / arrows / channels
   locked?: boolean; // selectable but not movable
   hidden?: boolean;
-  text?: string; // text drawings
-  fontSize?: number; // text drawings, px
+  text?: string; // text and callout drawings
+  fontSize?: number; // text and callout drawings, px
 }
 
 export type Tool = "cursor" | DrawingType;
@@ -74,6 +76,16 @@ export interface LegendState {
   plotWidth: number;
   values: Record<string, Array<{ label: string; color: string; value: number | null }>>;
   scrolledAway: boolean;
+  /** Compare overlay (#164): both symbols' % change from the first bar in view to the legend's bar. */
+  compare?: { symbol: string; color: string; pct: number | null; mainPct: number | null } | null;
+}
+
+/** Another symbol drawn over the price pane as a % line (issue #164): not a drawing, never saved with drawings. */
+export interface CompareOverlay {
+  symbol: string;
+  /** Picked for the dark canvas; the light theme paints a darker step (seriesColor). */
+  color: string;
+  bars: Bar[];
 }
 
 /** A screener setup drawn over the price pane: not a drawing, can't be edited, never saved. */

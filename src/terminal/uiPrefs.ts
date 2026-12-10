@@ -13,6 +13,8 @@ export interface UIPrefs {
   hideDrawings: boolean;
   syncCrosshair: boolean;
   groupTools: Record<string, Tool>;
+  /** Indicator types starred in the Indicators dialog (#164): listed first. */
+  favoriteIndicators: string[];
   /** Draw the screener's entry/stop/target zones on charts of stocks with a setup. */
   showPlans: boolean;
   /** Draw a stock's support levels when it was opened from the Value panel's Dip finder (issue #113). */
@@ -46,7 +48,7 @@ export interface UIPrefs {
 }
 
 const STORAGE_KEY = UI_PREFS_KEY;
-const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, showPlans: true, showSupports: true, showCones: false, chartLevels: true, chartPatterns: false, showMAs: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold, valueCapital: 500_000, valueProfile: "balanced", theme: DEFAULT_THEME_CHOICE };
+const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, favoriteIndicators: [], showPlans: true, showSupports: true, showCones: false, chartLevels: true, chartPatterns: false, showMAs: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold, valueCapital: 500_000, valueProfile: "balanced", theme: DEFAULT_THEME_CHOICE };
 
 let prefs: UIPrefs | null = null;
 const listeners = new Set<() => void>();
@@ -61,7 +63,7 @@ function load(): UIPrefs {
     // who had turned it off keeps the zones off. Patterns start off for everyone.
     const { autoPatterns, ...rest } = saved;
     if (autoPatterns === false && rest.chartLevels === undefined) rest.chartLevels = false;
-    return { ...DEFAULTS, ...rest, groupTools: { ...(rest.groupTools ?? {}) }, theme: isThemeChoice(saved.theme) ? saved.theme : DEFAULT_THEME_CHOICE };
+    return { ...DEFAULTS, ...rest, groupTools: { ...(rest.groupTools ?? {}) }, favoriteIndicators: Array.isArray(rest.favoriteIndicators) ? rest.favoriteIndicators.filter((type) => typeof type === "string") : [], theme: isThemeChoice(saved.theme) ? saved.theme : DEFAULT_THEME_CHOICE };
   } catch {
     return DEFAULTS;
   }
@@ -105,6 +107,13 @@ export function setHideDrawings(hide: boolean) {
 
 export function toggleSyncCrosshair() {
   setPrefs((current) => ({ ...current, syncCrosshair: !current.syncCrosshair }));
+}
+
+export function toggleFavoriteIndicator(type: string) {
+  setPrefs((current) => ({
+    ...current,
+    favoriteIndicators: current.favoriteIndicators.includes(type) ? current.favoriteIndicators.filter((entry) => entry !== type) : [...current.favoriteIndicators, type],
+  }));
 }
 
 export function setGroupTool(group: string, tool: Tool) {
