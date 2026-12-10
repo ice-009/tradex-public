@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import "./replay.css";
+import { InfoTip } from "./kit";
 import { api } from "@/client/api";
 import { resolvedTimeMachine, setAsOf, useTimeMachine } from "@/client/timeMachine";
 import { ARCHIVE_START } from "@/core/backtest/phases";
@@ -16,58 +17,13 @@ import { signedR } from "@/core/plan/evidence";
 /** The hub keeps a year of intraday candles: a day older than that has daily charts only. */
 const INTRADAY_DAYS = 365;
 
-// The Time Machine (issue #31) in the terminal: the top bar's date picker,
-// the banner that says which day is shown, and the stand-in for panels that
-// only make sense live. The data itself is cut off on the server; this only
+// The Time Machine (issue #31) in the terminal: the banner that says which day
+// is shown, the replay bar, and the stand-in for panels that only make sense
+// live. Its entry control is the top bar's Live / Replay pill (ReplayPill.tsx). The data itself is cut off on the server; this only
 // asks for a day and says what is shown.
 
 /** The last day the picker offers: yesterday (today is the live terminal). */
 const latestPastDay = () => isoDay(istParts().day - DAY_MS);
-
-/** Top bar: pick a day to open the terminal as it was at its close, or go back to live. */
-export function TimeMachinePicker() {
-  const asOf = useTimeMachine((state) => state.asOf);
-  // Keyed by the day, so the field starts from it again when it changes elsewhere (back/forward, the banner).
-  return <Picker key={asOf ?? "live"} asOf={asOf} />;
-}
-
-function Picker({ asOf }: { asOf: string | null }) {
-  const [draft, setDraft] = useState(asOf ?? "");
-  return (
-    <form
-      className={`tx-tm-picker ${asOf ? "is-on" : ""}`}
-      title="Time Machine: open the terminal as it was at a past day's close (charts, quotes, screens and the plan, with nothing from after it)"
-      onSubmit={(event) => {
-        event.preventDefault();
-        setAsOf(draft || null);
-      }}
-    >
-      <label className="tx-tm-label" htmlFor="tx-tm-date">
-        As of
-      </label>
-      <input
-        id="tx-tm-date"
-        type="date"
-        className="tx-input tx-tm-date"
-        aria-label="Time Machine date"
-        min={isoDay(ARCHIVE_START)}
-        max={latestPastDay()}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-      />
-      {draft && draft !== asOf && (
-        <button type="submit" className="tx-tb-btn" title="Open the terminal as of this day">
-          Go
-        </button>
-      )}
-      {asOf && (
-        <button type="button" className="tx-tb-btn tx-tm-live" onClick={() => setAsOf(null)} title="Back to the live terminal">
-          Live
-        </button>
-      )}
-    </form>
-  );
-}
 
 /** "Time Machine: 23 Mar 2020 — data after this day is hidden", with what was and wasn't known that day. */
 export function TimeMachineBanner() {
@@ -99,9 +55,14 @@ export function TimeMachineBanner() {
     <div className="tx-hub-banner tx-tm-banner" role="status" data-testid="time-machine-banner">
       <strong>Time Machine: {label}</strong>
       <span>
-        {error ? error : "— data after this day is hidden. Charts end at its close, quotes are its closes, and the screens and plan use what was known then."}
+        {error ? error : "— data after this day is hidden."}
         {info?.note ? ` ${info.note}` : ""}
       </span>
+      {!error && (
+        <InfoTip label="About the Time Machine">
+          Charts end at that day&apos;s close, quotes are its closes, and the screens and plan use only what was known then.
+        </InfoTip>
+      )}
       {info && (
         <button type="button" className="tx-btn-outline" onClick={() => setDetails((open) => !open)} aria-expanded={details}>
           {details ? "Hide" : "What was known"}

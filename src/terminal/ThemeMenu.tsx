@@ -7,6 +7,7 @@ import { Dropdown } from "./ui";
 import { setTheme, usePrefs } from "./uiPrefs";
 
 // The theme switcher in the top bar: System / Light / Dark, saved in uiPrefs.
+// An icon button; its name and tooltip say the current choice ("Theme: System").
 // Keyboard: Enter or Space opens it with focus on the current choice; the arrow
 // keys move between the choices and pick as they go (a radio group); Enter,
 // Space or Escape closes it and focus returns to the button.
@@ -24,16 +25,12 @@ export function ThemeMenu() {
   const Icon = THEME_ICONS[choice];
   return (
     <Dropdown
-      title="Theme"
+      title={`Theme: ${THEME_LABELS[choice]}`}
       label={`Theme: ${THEME_LABELS[choice]}`}
       align="right"
       className="tx-theme-btn"
-      trigger={
-        <>
-          <Icon size={16} />
-          <span>{THEME_LABELS[choice]}</span>
-        </>
-      }
+      // Icon only (#146): the choice is the button's name and tooltip.
+      trigger={<Icon size={16} />}
     >
       {(close) => <ThemeChoices choice={choice} close={close} />}
     </Dropdown>

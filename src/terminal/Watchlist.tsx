@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { formatCompact, formatPrice } from "@/core/format";
-import { fetchQuotes, getSymbolInfo, liveHub, type Quote, type SymbolInfo } from "@/client/marketData";
+import { formatPrice } from "@/core/format";
+import { fetchQuotes, liveHub, type Quote } from "@/client/marketData";
 import { useAsOfKey } from "@/client/timeMachine";
 import {
   DEFAULT_SIZES,
@@ -31,6 +31,7 @@ import { useTerminalUI } from "./ui";
 import { SetupCard } from "./SetupCard";
 import { useScreenerFeed } from "@/client/screenerFeed";
 import { SymbolJumpChip } from "./JumpChip";
+import { SymbolDetails, SymbolStrip, useSymbolCardOpen } from "./SymbolDetails";
 
 interface QuoteState extends Quote {
   dir: "up" | "down" | null;
@@ -138,6 +139,7 @@ export function Watchlist() {
   const panel = useTerminal((state) => state.sidePanel);
   const activeSymbol = useTerminal((state) => state.cells[state.activeCell].symbol);
   const ui = useTerminalUI();
+  const detailsOpen = useSymbolCardOpen();
   const symbols = useMemo(
     () => (watchlist.includes(activeSymbol) ? watchlist : [...watchlist, activeSymbol]),
     [watchlist, activeSymbol],
@@ -340,17 +342,25 @@ export function Watchlist() {
       ) : (
         panel === "alerts" ? <AlertsPanel /> : panel === "options" ? <OptionsPanel symbol={activeSymbol} /> : <MarketPanel panel={panel} />
       )}
-      <Splitter
-        axis="y"
-        label="Resize list and setup panel"
-        className="tx-side-hsplit"
-        onStart={() => (resizeStart.current = { ...resizeStart.current, split: sizes.sidebarSplit, height: asideRef.current?.offsetHeight ?? 1 })}
-        onDrag={(dy) => setSizes({ sidebarSplit: Math.min(0.85, Math.max(0.15, resizeStart.current.split + dy / resizeStart.current.height)) })}
-        onReset={() => setSizes({ sidebarSplit: DEFAULT_SIZES.sidebarSplit })}
-      />
-      <div className="tx-side-bottom" style={{ flexBasis: `${(1 - sizes.sidebarSplit) * 100}%` }}>
-        <SetupCard key={activeSymbol} symbol={activeSymbol} />
-        <SymbolDetails symbol={activeSymbol} quote={quotes[activeSymbol]} />
+      {/* The symbol card: a strip by default, so the panel above gets the full height (#146). */}
+      {detailsOpen && (
+        <Splitter
+          axis="y"
+          label="Resize list and setup panel"
+          className="tx-side-hsplit"
+          onStart={() => (resizeStart.current = { ...resizeStart.current, split: sizes.sidebarSplit, height: asideRef.current?.offsetHeight ?? 1 })}
+          onDrag={(dy) => setSizes({ sidebarSplit: Math.min(0.85, Math.max(0.15, resizeStart.current.split + dy / resizeStart.current.height)) })}
+          onReset={() => setSizes({ sidebarSplit: DEFAULT_SIZES.sidebarSplit })}
+        />
+      )}
+      <div className={`tx-side-bottom ${detailsOpen ? "" : "is-collapsed"}`} style={detailsOpen ? { flexBasis: `${(1 - sizes.sidebarSplit) * 100}%` } : undefined}>
+        <SymbolStrip symbol={activeSymbol} quote={quotes[activeSymbol]} open={detailsOpen} />
+        {detailsOpen && (
+          <div id="tx-symcard">
+            <SetupCard key={activeSymbol} symbol={activeSymbol} />
+            <SymbolDetails symbol={activeSymbol} quote={quotes[activeSymbol]} />
+          </div>
+        )}
       </div>
     </aside>
   );
@@ -508,65 +518,6 @@ function ListMenu() {
             </>
           )}
         </div>
-      )}
-    </div>
-  );
-}
-
-function SymbolDetails({ symbol, quote }: { symbol: string; quote?: Quote }) {
-  const [info, setInfo] = useState<SymbolInfo | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    getSymbolInfo(symbol)
-      .then((result) => !cancelled && setInfo(result))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [symbol]);
-
-  const tone = quote ? (quote.ch >= 0 ? "is-up" : "is-down") : "";
-  const rangePct =
-    quote && quote.high > quote.low ? Math.min(100, Math.max(0, ((quote.ltp - quote.low) / (quote.high - quote.low)) * 100)) : null;
-
-  return (
-    <div className="tx-details">
-      <div className="tx-details-symbol">
-        {symbol}
-        <span className="tx-tag">{info?.type ?? "stock"}</span>
-      </div>
-      <div className="tx-details-name">{info?.name && info.symbol === symbol ? info.name : " "}</div>
-      <div className="tx-details-price">
-        <span className="tx-details-ltp">{quote ? formatPrice(quote.ltp) : "—"}</span>
-        {quote && (
-          <span className={`tx-details-chg ${tone}`}>
-            {quote.ch >= 0 ? "+" : ""}
-            {formatPrice(quote.ch)} ({quote.chp >= 0 ? "+" : ""}
-            {quote.chp.toFixed(2)}%)
-          </span>
-        )}
-      </div>
-      {quote && (
-        <>
-          <div className="tx-range">
-            <div className="tx-range-labels">
-              <span>{formatPrice(quote.low)}</span>
-              <span>Day range</span>
-              <span>{formatPrice(quote.high)}</span>
-            </div>
-            <div className="tx-range-track">
-              {rangePct !== null && <div className="tx-range-marker" style={{ left: `${rangePct}%` }} />}
-            </div>
-          </div>
-          <dl className="tx-stats">
-            <div><dt>Open</dt><dd>{formatPrice(quote.open)}</dd></div>
-            <div><dt>Prev</dt><dd>{formatPrice(quote.prevClose)}</dd></div>
-            <div><dt>High</dt><dd>{formatPrice(quote.high)}</dd></div>
-            <div><dt>Low</dt><dd>{formatPrice(quote.low)}</dd></div>
-            <div><dt>Volume</dt><dd>{quote.volume > 0 ? formatCompact(quote.volume) : "—"}</dd></div>
-          </dl>
-        </>
       )}
     </div>
   );

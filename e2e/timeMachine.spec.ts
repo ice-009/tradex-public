@@ -19,7 +19,8 @@ test("open the terminal as it was on a past day: banner, chart ending that day, 
   await expect(banner).toContainText("Time Machine: 13 Jun 2025");
   await expect(banner).toContainText("data after this day is hidden");
   await expect(banner).toContainText("15 Jun 2025 was a Sunday");
-  await expect(page.locator(".tx-status-past")).toHaveText("Time Machine");
+  // The top bar's Live / Replay pill says so too (#146).
+  await expect(page.getByTestId("replay-pill")).toContainText("Replaying 13 Jun 2025");
 
   // The chart switched to daily (no intraday candles that far back) and ends at that day's close.
   const body = await (await firstChart).json();
