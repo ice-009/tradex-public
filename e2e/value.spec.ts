@@ -50,6 +50,7 @@ test("the Value panel shows the plan, shortlists, explorer and market from a rea
   await expect(timeline.locator("li").nth(1)).toContainText("15 Feb 2027");
   await expect(timeline.locator("li").nth(2)).toContainText("After Q4 FY27 results");
   await expect(timeline.locator("li").nth(2)).toContainText("31 May 2027");
+  await panel(page).getByRole("region", { name: "Basket history" }).getByText("Details", { exact: true }).click();
   await expect(panel(page).getByText(/beat NIFTY 500 over 3 years \(\+47% vs \+39%\) but fell harder/)).toBeVisible();
   await expect(panel(page).getByText(/not a backtest/)).toBeVisible();
   await expect(panel(page).getByRole("img", { name: /basket against NIFTY 500/ })).toBeVisible();
@@ -217,11 +218,13 @@ test("the Overview: best ideas, market temperature and shortlists lead into the 
   const totals = symbols.map((symbol) => (rows.get(symbol) as { scores: { total: number } }).scores.total);
   expect(totals).toEqual([...totals].sort((a, b) => b - a));
   expect(symbols.every((symbol) => (rows.get(symbol) as { passes: boolean }).passes)).toBe(true);
-  // The first thesis line leads each card.
-  const first = rows.get(symbols[0]) as { thesis: string[] };
-  await expect(ideas.first()).toContainText(first.thesis[0]);
+  // Metric pills replace the long thesis; each card retains its data.
+  const first = rows.get(symbols[0]) as { roce3y: number; pe: number };
+  await expect(ideas.first()).toContainText(`ROCE ${(first.roce3y * 100).toFixed(0)}%`);
+  await expect(ideas.first()).toContainText(`P/E ${first.pe.toFixed(1)}`);
+  await expect(ideas.first()).toContainText("1y");
   await expect(overview).toContainText("Nifty 50");
-  await expect(overview).toContainText("cheap for its decade");
+  await expect(overview.getByRole("img", { name: /Nifty 50: P\/E at the/ })).toBeVisible();
 
   await ideas.first().click();
   await expect(page.getByTestId("value-drawer")).toContainText(symbols[0]);
@@ -431,8 +434,8 @@ test("Explore never scrolls sideways with the drawer open, from a narrow window 
   await panel(page).locator("tbody tr[data-symbol]").first().click();
   const overflow = () =>
     panel(page)
-      .locator(".tx-val-tablewrap")
-      .first()
+      .getByRole("table", { name: "Every scored company" })
+      .locator("..")
       .evaluate((el) => el.scrollWidth - el.clientWidth);
   for (const width of [1000, 1280, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });

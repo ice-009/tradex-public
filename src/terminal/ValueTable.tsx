@@ -1,5 +1,7 @@
 "use client";
 
+import { DataTable, EmptyState, Button } from "@/terminal/kit";
+
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import type { ValueRow } from "@/core/value/types";
 import { DIP_STATES, distanceWords, nearestSupport, onDipTab, supportLabel } from "./valueDipModel";
@@ -161,7 +163,8 @@ export function ValueTable({
   onOpen,
   selected,
   empty,
-  label,
+  emptyAction,
+  label
 }: {
   rows: ValueRow[];
   columns: ColumnKey[];
@@ -170,6 +173,7 @@ export function ValueTable({
   onOpen: OpenStock;
   selected: string | null;
   empty?: ReactNode;
+  emptyAction?: ReactNode;
   label: string;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -189,23 +193,32 @@ export function ValueTable({
   useLayoutEffect(() => {
     const el = wrapRef.current;
     if (!el || !width) return;
-    if (hidden < 3 && el.scrollWidth > el.clientWidth + 1) setFit({ key, hidden: hidden + 1 });
+    if (hidden < 3 && (el.querySelector("table")?.scrollWidth ?? 0) > el.clientWidth + 1) setFit({ key, hidden: hidden + 1 });
   }, [key, hidden, width]);
 
   return (
-    <div className="tx-val-tablewrap" ref={wrapRef}>
-      <table className="tx-scr-table tx-val-table" data-hidden-tiers={hidden} aria-label={label}>
+    <div className="tx-val-tablewrap" ref={wrapRef} data-hidden-tiers={hidden}>
+      <DataTable caption={label} className="tx-val-table">
         <thead>
           <tr>
             {columns.map((key) => {
               const col = COLUMNS[key];
               const active = sort.key === key;
               return (
-                <th key={key} className={`${col.left ? "is-left" : ""} ${col.tier ? `is-t${col.tier}` : ""}`} aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"} title={col.title}>
-                  <button type="button" onClick={() => onSort(nextSort(sort, key))}>
+                <th
+                  key={key}
+                  className={`${col.left ? "is-left" : "is-num"} ${col.tier ? `is-t${col.tier}` : ""}`}
+                  aria-sort={active ? (sort.dir === 1 ? "ascending" : "descending") : "none"}
+                  title={col.title}
+                >
+                  <Button size="sm" variant="ghost" type="button" onClick={() => onSort(nextSort(sort, key))}>
                     {col.label}
-                    {active && <span className="tx-val-arrow" aria-hidden>{sort.dir === 1 ? " ▲" : " ▼"}</span>}
-                  </button>
+                    {active && (
+                      <span className="tx-val-arrow" aria-hidden>
+                        {sort.dir === 1 ? " ▲" : " ▼"}
+                      </span>
+                    )}
+                  </Button>
                 </th>
               );
             })}
@@ -225,7 +238,7 @@ export function ValueTable({
               {columns.map((key) => {
                 const col = COLUMNS[key];
                 return (
-                  <td key={key} className={`${col.left ? "is-left" : ""} ${col.tier ? `is-t${col.tier}` : ""} ${col.className?.(row) ?? ""}`}>
+                  <td key={key} className={`${col.left ? "is-left" : "is-num"} ${col.tier ? `is-t${col.tier}` : ""} ${col.className?.(row) ?? ""}`}>
                     {col.cell(row)}
                   </td>
                 );
@@ -235,12 +248,12 @@ export function ValueTable({
           {!rows.length && (
             <tr className="is-static">
               <td colSpan={columns.length} className="tx-val-empty">
-                {empty ?? "No companies."}
+                <EmptyState compact title={typeof empty === "string" ? empty : "No companies match these filters"} action={emptyAction} />
               </td>
             </tr>
           )}
         </tbody>
-      </table>
+      </DataTable>
     </div>
   );
 }

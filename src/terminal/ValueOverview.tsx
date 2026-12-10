@@ -1,11 +1,13 @@
 "use client";
 
+import { Disclosure, Section, Button, EmptyState, Pill } from "@/terminal/kit";
+
 import { Fragment, useMemo } from "react";
 import type { ValueList, ValueRow, ValueScreen } from "@/core/value/types";
 import { Gauge, MiniSpark } from "./ValueCharts";
 import { StockChips } from "./ValueTable";
 import { dipsAtSupport } from "./valueDipModel";
-import { bestIdeas, ideaLine, listLeaders, temperatureIndices, temperatureWord, themeViews } from "./valueInsights";
+import { bestIdeas, ideaLine, listLeaders, temperatureIndices, themeViews } from "./valueInsights";
 import { LISTS, LIST_ORDER, crore, dayLabel, num, ordinal, pct, tone } from "./valueModel";
 
 // The Value panel's opening view (issue #105): today's best ideas as cards,
@@ -22,7 +24,7 @@ export function ValueOverview({
   onOpen,
   onGo,
   onShowList,
-  pastDay,
+  pastDay
 }: {
   screen: ValueScreen;
   rows: Map<string, ValueRow>;
@@ -43,7 +45,7 @@ export function ValueOverview({
         .filter((view) => view.members.length > 0 && view.theme.medianScore !== null)
         .sort((a, b) => b.theme.medianScore! - a.theme.medianScore!)
         .slice(0, 4),
-    [screen.themes, rows],
+    [screen.themes, rows]
   );
 
   const c = screen.counts;
@@ -53,20 +55,24 @@ export function ValueOverview({
     ["Scored", c.scored, "Fundamentals present and market cap ≥ ₹1,000 cr"],
     ["Pass the red flags", c.passing, "No losses, heavy debt, weak F-score, poor cash conversion, falling knife or restructuring"],
     ["On a shortlist", listed, "Made at least one of the five shortlists"],
-    ["In a model portfolio", held, "Held by at least one of the three risk profiles"],
+    ["In a model portfolio", held, "Held by at least one of the three risk profiles"]
   ];
   const top = Math.max(1, c.universe);
 
   return (
     <div className="tx-val-page" data-testid="value-overview">
-      <section className="tx-val-card">
-        <h3>
-          Today&apos;s best ideas{" "}
-          <span className="tx-dim">
-            {pastDay ? "Time Machine · " : ""}
-            {dayLabel(screen.asOf)} · the highest composite scores on the shortlists, no cyclicals or profit warnings, one per industry
-          </span>
-        </h3>
+      <Section
+        title="Today's best ideas"
+        info={
+          <>
+            {" "}
+            <span className="tx-dim">
+              {pastDay ? "Time Machine · " : ""}
+              {dayLabel(screen.asOf)} · the highest composite scores on the shortlists, no cyclicals or profit warnings, one per industry
+            </span>
+          </>
+        }
+      >
         {ideas.length ? (
           <div className="tx-val-ideas">
             {ideas.map((row, i) => (
@@ -74,15 +80,19 @@ export function ValueOverview({
             ))}
           </div>
         ) : (
-          <p className="tx-val-sub">No company passes the red flags and makes a shortlist on this day.</p>
+          <EmptyState compact title="No qualifying ideas today" />
         )}
-      </section>
+      </Section>
 
       <div className="tx-val-two">
-        <section className="tx-val-card">
-          <h3>
-            Market temperature <span className="tx-dim">where each index&apos;s P/E sits in its last 10 years</span>
-          </h3>
+        <Section
+          title="Market temperature"
+          info={
+            <>
+              <span className="tx-dim">where each index&apos;s P/E sits in its last 10 years</span>
+            </>
+          }
+        >
           {temps.length ? (
             <div className="tx-val-temps">
               {temps.map((index) => (
@@ -94,27 +104,28 @@ export function ValueOverview({
                     P/E <b>{num(index.pe)}</b>
                   </span>
                   <Gauge value={index.percentile} label={`${index.name}: P/E at the ${ordinal(index.percentile)} percentile of its last 10 years (median ${num(index.medianPe10y)})`} />
-                  <span className="tx-val-tempword">
-                    <b>{ordinal(index.percentile)}</b> {temperatureWord(index.percentile)}
-                  </span>
                 </Fragment>
               ))}
             </div>
           ) : (
-            <p className="tx-val-sub">No index valuations on this day.</p>
+            <EmptyState compact title="No index valuations on this day" />
           )}
-          <p className="tx-val-sub">
+          <Disclosure summary="Details">
             0 = the cheapest the index has been in 10 years, 100 = the dearest; the tick marks the middle.{" "}
-            <button type="button" className="tx-scr-clear" onClick={() => onGo("market")}>
-              Every index and style →
-            </button>
-          </p>
-        </section>
+            <Button size="sm" variant="ghost" type="button" className="tx-scr-clear" onClick={() => onGo("market")}>
+              Market →
+            </Button>
+          </Disclosure>
+        </Section>
 
-        <section className="tx-val-card">
-          <h3>
-            How the screen narrows the market <span className="tx-dim">companies at each step</span>
-          </h3>
+        <Section
+          title="Market funnel"
+          info={
+            <>
+              <span className="tx-dim">companies at each step</span>
+            </>
+          }
+        >
           <div className="tx-val-hbars is-funnel">
             {funnel.map(([label, count, title]) => (
               <Fragment key={label}>
@@ -128,18 +139,20 @@ export function ValueOverview({
               </Fragment>
             ))}
           </div>
-          <p className="tx-val-sub">
-            <button type="button" className="tx-scr-clear" onClick={() => onGo("map")}>
-              See them all on the value map →
-            </button>
-          </p>
-        </section>
+          <Button size="sm" variant="ghost" type="button" className="tx-scr-clear" onClick={() => onGo("map")}>
+            Value map →
+          </Button>
+        </Section>
       </div>
 
-      <section className="tx-val-card">
-        <h3>
-          Shortlists <span className="tx-dim">each list&apos;s best three by composite score, and today&apos;s dips at a support</span>
-        </h3>
+      <Section
+        title="Shortlists"
+        info={
+          <>
+            <span className="tx-dim">each list&apos;s best three by composite score, and today&apos;s dips at a support</span>
+          </>
+        }
+      >
         <div className="tx-val-listgrid">
           {lists.map(({ list, count, leaders }) => (
             <div key={list} className="tx-val-listcard">
@@ -150,13 +163,17 @@ export function ValueOverview({
               <ol>
                 {leaders.map((row) => (
                   <li key={row.symbol}>
-                    <button type="button" onClick={() => onOpen(row.symbol)} title={row.name}>
+                    <Button size="sm" variant="ghost" type="button" onClick={() => onOpen(row.symbol)} title={row.name}>
                       <b>{row.symbol}</b>
                       <span className={tone(row.ret1y)}>{pct(row.ret1y, 0, true)}</span>
-                    </button>
+                    </Button>
                   </li>
                 ))}
-                {!leaders.length && <li className="tx-dim">Empty on this day</li>}
+                {!leaders.length && (
+                  <li>
+                    <EmptyState compact title="No shortlist members today" />
+                  </li>
+                )}
               </ol>
             </div>
           ))}
@@ -168,23 +185,31 @@ export function ValueOverview({
             <ol>
               {dips.slice(0, 3).map((row) => (
                 <li key={row.symbol}>
-                  <button type="button" onClick={() => onOpen(row.symbol)} title={`${row.name}: ${row.dip?.note ?? ""}`}>
+                  <Button size="sm" variant="ghost" type="button" onClick={() => onOpen(row.symbol)} title={`${row.name}: ${row.dip?.note ?? ""}`}>
                     <b>{row.symbol}</b>
                     <span className="is-down">{pct(row.dip?.offHigh ?? null)}</span>
-                  </button>
+                  </Button>
                 </li>
               ))}
-              {!dips.length && <li className="tx-dim">None today: normal when good companies trade near their highs</li>}
+              {!dips.length && (
+                <li>
+                  <EmptyState compact title="None today" />
+                </li>
+              )}
             </ol>
           </div>
         </div>
-      </section>
+      </Section>
 
       {themes.length > 0 && (
-        <section className="tx-val-card">
-          <h3>
-            Strongest themes <span className="tx-dim">median composite score of their members</span>
-          </h3>
+        <Section
+          title="Strongest themes"
+          info={
+            <>
+              <span className="tx-dim">median composite score of their members</span>
+            </>
+          }
+        >
           <div className="tx-val-listgrid">
             {themes.map(({ theme, members }) => (
               <div key={theme.id} className="tx-val-listcard">
@@ -192,24 +217,29 @@ export function ValueOverview({
                   <span className="tx-val-ellipsis">{theme.label}</span>
                   <span className="tx-scr-count">{theme.medianScore!.toFixed(2)}</span>
                 </button>
-                <p className="tx-val-sub">
+                <Disclosure summary="Details">
                   {members.length} scored
                   {theme.indexPercentile !== null ? ` · index P/E ${ordinal(theme.indexPercentile)} pct` : ""}
                   {theme.medianPe !== null ? ` · median P/E ${num(theme.medianPe)}` : ""}
-                </p>
+                </Disclosure>
               </div>
             ))}
           </div>
-        </section>
+        </Section>
       )}
     </div>
   );
 }
 
 function IdeaCard({ row, rank, onOpen }: { row: ValueRow; rank: number; onOpen: (symbol: string) => void }) {
-  const line = ideaLine(row);
   return (
-    <button type="button" className="tx-val-idea" data-symbol={row.symbol} onClick={() => onOpen(row.symbol)} aria-label={`${rank}. ${row.symbol}, ${row.name}: score ${row.scores.total?.toFixed(2) ?? "–"}. ${line}`}>
+    <button
+      type="button"
+      className="tx-val-idea"
+      data-symbol={row.symbol}
+      onClick={() => onOpen(row.symbol)}
+      aria-label={`${rank}. ${row.symbol}, ${row.name}: score ${row.scores.total?.toFixed(2) ?? "–"}. ${ideaLine(row)}`}
+    >
       <span className="tx-val-ideahead">
         <span className="tx-val-idearank">{rank}</span>
         <span className="tx-val-ideaname">
@@ -223,13 +253,18 @@ function IdeaCard({ row, rank, onOpen }: { row: ValueRow; rank: number; onOpen: 
       <span className="tx-val-ideaspark">
         <MiniSpark spark={row.spark} width={104} height={34} />
         <span className="tx-val-ideastats">
-          <span className={tone(row.ret1y)}>{pct(row.ret1y, 0, true)} 1y</span>
           <span className="tx-dim" title={`P/E ${num(row.pe)} · market cap ₹${crore(row.marketCap)}`}>
-            P/E {num(row.pe)} · ₹{crore(row.marketCap)}
+            ₹{crore(row.marketCap)}
           </span>
         </span>
       </span>
-      <span className="tx-val-idealine">{line}</span>
+      <span className="tx-val-ideapills">
+        <Pill>
+          {row.financial ? "ROE" : "ROCE"} {pct(row.financial ? row.roe3y : row.roce3y)}
+        </Pill>
+        <Pill>P/E {num(row.pe)}</Pill>
+        <Pill tone={row.ret1y === null ? "neutral" : row.ret1y < 0 ? "neg" : "pos"}>{pct(row.ret1y, 0, true)} 1y</Pill>
+      </span>
       <StockChips row={row} />
     </button>
   );

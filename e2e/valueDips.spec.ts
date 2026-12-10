@@ -27,8 +27,10 @@ test("the Dips tab: the evidence first, then the dip list by state, broken suppo
   const dips = page.getByTestId("value-dips");
 
   const evidence = page.getByTestId("dip-evidence");
+  await expect(evidence).not.toHaveAttribute("open", "");
+  await evidence.locator("summary").click();
   await expect(evidence).toHaveAttribute("open", "");
-  await expect(evidence).toContainText("didn't beat random picks");
+  await expect(evidence).toContainText("no price-only dip rule beat picking stocks at random");
   await expect(evidence.getByRole("link", { name: /docs\/research\/dips\.md/ })).toHaveAttribute("href", /docs\/research\/dips\.md$/);
   await evidence.locator("summary").click();
   await expect(evidence).not.toHaveAttribute("open", "");
@@ -45,8 +47,8 @@ test("the Dips tab: the evidence first, then the dip list by state, broken suppo
 
   // A card: off the high, days in the dip, the ladder, the nearest support, the note.
   const card = best.locator(`article[data-symbol="${turning.symbol}"]`);
-  await expect(card).toContainText("off the high");
-  await expect(card).toContainText(/sessions in the dip/);
+  await expect(card).toContainText("Off high");
+  await expect(card).toContainText("Sessions");
   await expect(card.getByRole("img", { name: /Support ladder: Price ₹/ })).toBeVisible();
   await expect(card).toContainText("Nearest support");
   await expect(card).toContainText("Turned up");
