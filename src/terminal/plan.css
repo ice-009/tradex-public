@@ -1,135 +1,164 @@
 /* ============================================================
-   Plan panel (src/terminal/PlanPanel.tsx)
-   Uses the theme tokens from globals.css; nothing here overrides them.
+   The Plan tab (#147), on the UI kit (#145): PlanPanel, PlanIdeas,
+   PlanIdeaCard, PlanNotInPlan, PlanTrades, PlanJournal, PlanEvidence,
+   PlanRecord, PlanSettings. Kit components bring their own styles
+   (kit/kit.css); this file places them and draws the idea cards and
+   the open-trade rows. Tokens only (kit/logic.test.ts checks it).
    ============================================================ */
 
-.tx-plan { container-type: inline-size; container-name: plan; }
+.tx-plan { min-width: 0; color: var(--text); }
 .tx-center.is-max > .tx-plan { flex: 1; height: auto; }
+.tx-plan-quiet { color: var(--text-subtle); }
+.tx-plan-error { color: var(--neg); font-size: var(--fs-sm); }
+.tx-plan-tip-line { display: block; }
+.tx-plan-tip-line + .tx-plan-tip-line, .tx-plan-tip-line + .tx-receipt, .tx-receipt + .tx-plan-tip-line { margin-top: var(--sp-1); }
 
-.tx-plan-head { gap: var(--sp-3); overflow-x: auto; scrollbar-width: none; }
-.tx-plan-head::-webkit-scrollbar { display: none; }
-.tx-plan-head > * { flex-shrink: 0; }
-.tx-plan-head .tx-scr-status { flex-shrink: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tx-plan-market { font-size: var(--fs-sm); color: var(--text-muted); letter-spacing: 0.02em; white-space: nowrap; }
-.tx-plan-market b { font-weight: var(--fw-semibold); }
-.tx-plan-market.is-up b { color: var(--pos); }
-.tx-plan-market.is-down b { color: var(--neg); }
-.tx-plan-market.is-unknown b { color: var(--warn); }
-.tx-plan-risk { font-size: var(--fs-sm); color: var(--text-muted); white-space: nowrap; }
-.tx-plan-risk b { color: var(--text); font-variant-numeric: tabular-nums; }
+/* ---------- Header: the market on one line (the PanelHeader's middle slot) ---------- */
+.tx-plan-strip { display: flex; align-items: center; gap: var(--sp-2) var(--sp-3); min-width: 0; padding: var(--sp-1) 0; overflow-x: auto; scrollbar-width: none; }
+.tx-plan-strip::-webkit-scrollbar { display: none; }
+.tx-plan-strip > * { flex: none; }
+.tx-plan-gap { width: 112px; min-width: 112px; }
+.tx-plan-risk { color: var(--text-subtle); font-size: var(--fs-sm); white-space: nowrap; }
+.tx-plan-risk b { color: var(--text); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
 
-.tx-plan-settings { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2) var(--sp-4); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); background: var(--bg-2); font-size: var(--fs-sm); }
-.tx-plan-settings label { display: flex; flex-direction: column; gap: 3px; color: var(--text-muted); font-size: var(--fs-xs); }
-.tx-plan-settings .tx-input { height: 28px; }
-.tx-plan-settings .tx-dim { flex-basis: 100%; font-size: var(--fs-xs); }
+/* ---------- Sizing settings (the gear) ---------- */
+.tx-plan-settings { display: flex; flex: none; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); background: var(--bg-2); }
+.tx-plan-settings .tx-input-num { width: 96px; }
+.tx-plan-settings > .tx-infotip { align-self: center; margin-top: var(--sp-4); }
+.tx-plan-check { display: inline-flex; align-items: center; gap: 6px; height: var(--h-md); color: var(--text-muted); font-size: var(--fs-sm); cursor: pointer; }
+.tx-plan-check input { margin: 0; accent-color: var(--accent); }
 
-/* Two columns when there's room (plan | open trades + journal), stacked when not. */
-.tx-plan-body {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+/* ---------- Body: plan | your trades, then the foot ---------- */
+.tx-plan-body { display: flex; flex: 1; flex-direction: column; gap: var(--sp-4); min-height: 0; padding: var(--sp-3) var(--sp-4) var(--sp-4); overflow-y: auto; }
+.tx-plan-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-5) var(--sp-6); align-items: start; }
+.tx-plan-col { min-width: 0; container: plancol / inline-size; }
+.tx-plan-side { display: flex; flex-direction: column; gap: var(--sp-4); }
+@container scr (min-width: 880px) {
+  .tx-plan-grid { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); }
+  .tx-plan-side { padding-left: var(--sp-6); border-left: 1px solid var(--border-subtle); }
+}
+@container scr (max-width: 600px) {
+  .tx-plan-body { padding: var(--sp-2) var(--sp-2) var(--sp-4); }
+}
+.tx-plan .tx-tm-note { padding: var(--sp-1) 0; }
+.tx-plan-callout { margin-bottom: var(--sp-2); }
+.tx-plan-callout .tx-infotip { margin-left: 2px; }
+.tx-plan-slots { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- Idea cards: one row, then the levels ---------- */
+.tx-plan-ideas, .tx-plan-more-ideas { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.tx-plan-idea {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 0 var(--sp-4);
-  padding: var(--sp-2) var(--sp-3) var(--sp-3);
+  grid-template-columns: 14px minmax(0, 1fr) auto auto auto;
+  grid-template-areas:
+    "rank main size proof act"
+    ". levels levels levels levels";
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  transition: border-color var(--dur-fast) var(--ease);
 }
-@container plan (min-width: 880px) {
-  .tx-plan-body { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
-  .tx-plan-foot { grid-column: 1 / -1; }
-}
-.tx-plan-col { min-width: 0; }
-
-.tx-plan-section { margin-bottom: var(--sp-3); }
-.tx-plan-title { display: flex; align-items: baseline; gap: var(--sp-2); margin: var(--sp-1) 0 6px; color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-semibold); letter-spacing: 0.06em; }
-.tx-plan-title .tx-dim { font-weight: var(--fw-regular); letter-spacing: 0; }
-.tx-plan-slots { margin-left: auto; color: var(--text-subtle); font-weight: var(--fw-regular); letter-spacing: 0; }
-.tx-plan-empty { padding: var(--sp-2) var(--sp-3); border: 1px dashed var(--border-strong); border-radius: var(--r-md); color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); }
-.tx-plan-warn { margin-bottom: var(--sp-2); padding: 6px var(--sp-3); border: 1px solid var(--neg-border); border-radius: var(--r-md); background: var(--neg-soft); color: var(--text); font-size: var(--fs-sm); line-height: var(--lh-normal); }
-.tx-plan-error { flex-basis: 100%; color: var(--neg); font-size: var(--fs-sm); }
-
-/* ---------------------------------------------------------------- ideas */
-.tx-plan-ideas { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.tx-plan-ideas.is-more { margin-top: 6px; opacity: 0.85; }
-.tx-plan-idea { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 0 var(--sp-2); padding: 6px var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); background: var(--surface-2); }
-.tx-plan-idea.is-active { border-color: var(--accent-border); }
+.tx-plan-idea:hover { border-color: var(--border-strong); }
+.tx-plan-idea.is-active { border-color: var(--accent-border); box-shadow: inset 3px 0 0 var(--accent); }
 .tx-plan-idea.is-unsized { background: transparent; }
-.tx-plan-idea-main {
+.tx-plan-rank { grid-area: rank; color: var(--text-faint); font-size: var(--fs-sm); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.tx-plan-idea-main { grid-area: main; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tx-plan-idea-main:hover .tx-plan-symbol { color: var(--accent-text); }
+.tx-plan-symbol { flex: none; font-size: var(--fs-md); font-weight: var(--fw-semibold); letter-spacing: 0.01em; }
+.tx-plan-setup.tx-pill { display: block; flex: 0 1 auto; min-width: 0; overflow: hidden; line-height: 18px; text-overflow: ellipsis; }
+.tx-plan-day { flex: none; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.tx-plan-size { grid-area: size; font-size: var(--fs-md); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tx-plan-size:is(.is-too-big, .is-no-room) { color: var(--warn); }
+.tx-plan-proof { grid-area: proof; display: inline-flex; align-items: center; gap: 2px; }
+.tx-plan-actions { grid-area: act; display: inline-flex; align-items: center; gap: var(--sp-1); }
+.tx-plan-levels { grid-area: levels; display: grid; grid-template-columns: minmax(64px, 1fr) repeat(3, 10ch) 5ch; align-items: center; gap: var(--sp-4); }
+.tx-plan-level { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; }
+.tx-plan-level small { color: var(--text-subtle); font-size: var(--fs-2xs); line-height: 1.2; }
+.tx-plan-level small.is-neg { color: var(--neg); }
+.tx-plan-level small.is-pos { color: var(--pos); }
+.tx-plan-level b { max-width: 100%; overflow: hidden; font-size: var(--fs-sm); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+.tx-plan-corr { grid-column: 2 / -1; display: inline-flex; align-items: center; gap: 2px; }
+.tx-plan-idea > .tx-plan-form { grid-column: 2 / -1; }
+@container plancol (max-width: 520px) {
+  .tx-plan-idea {
+    grid-template-columns: 14px minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      "rank main main main"
+      ". size proof act"
+      ". levels levels levels";
+    padding: var(--sp-2);
+  }
+  .tx-plan-levels { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: var(--sp-2) var(--sp-3); }
+  .tx-plan-levels .tx-plan-range { grid-column: 1 / -1; }
+  .tx-plan-level { align-items: flex-start; }
+}
+
+/* ---------- Forms: take, close, edit ---------- */
+.tx-plan-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2) var(--sp-3); padding-top: var(--sp-2); border-top: 1px solid var(--border-subtle); }
+.tx-plan-form .tx-input { height: var(--h-sm); }
+.tx-plan-form .tx-input-num { width: 96px; }
+.tx-plan-notes { flex: 1 1 160px; }
+.tx-plan-form-actions { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
+.tx-plan-form-note { color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+
+/* ---------- Not in the plan ---------- */
+.tx-plan-notin { margin-top: var(--sp-3); }
+.tx-plan-notin-summary { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.tx-plan-groups { display: flex; flex-direction: column; gap: var(--sp-3); }
+.tx-plan-group { display: flex; flex-direction: column; gap: var(--sp-1); min-width: 0; }
+.tx-plan-group-label { display: inline-flex; align-items: center; gap: 2px; color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
+.tx-plan-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.tx-plan-chip-sub { color: var(--text-subtle); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
+.tx-plan-reasons { display: flex; flex-direction: column; gap: var(--sp-1); margin: 0; padding: 0; list-style: none; color: var(--text-muted); font-size: var(--fs-sm); line-height: var(--lh-normal); }
+.tx-plan-reasons li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px var(--sp-2); }
+.tx-plan-reasons li > span { min-width: 0; padding-top: 1px; }
+
+/* ---------- Open trades ---------- */
+.tx-plan-open { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.tx-plan-trade {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr);
-  flex: 1 1 280px;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  grid-template-columns: minmax(0, 1fr) auto 6ch auto;
+  grid-template-areas:
+    "main day r act"
+    "line line line line";
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
 }
-.tx-plan-rank { grid-row: 1 / 4; color: var(--text-subtle); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
-.tx-plan-line1 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-2); font-size: var(--fs-md); }
-.tx-plan-symbol { font-weight: var(--fw-semibold); letter-spacing: 0.01em; }
-.tx-plan-setup { color: var(--text-muted); }
-.tx-plan-setup.tx-hz-btst { color: var(--hz-btst); }
-.tx-plan-setup.tx-hz-swing { color: var(--hz-swing); }
-.tx-plan-setup.tx-hz-positional { color: var(--hz-positional); }
-.tx-plan-setup.tx-hz-results { color: var(--hz-results); }
-.tx-plan-size { margin-left: auto; font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.tx-plan-size.is-too-big, .tx-plan-size.is-no-room { color: var(--warn); font-weight: var(--fw-medium); }
-.tx-plan-preview { margin-bottom: var(--sp-2); padding: 6px var(--sp-3); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); border-radius: var(--r-md); background: color-mix(in srgb, var(--warn) 10%, transparent); color: var(--text); font-size: var(--fs-sm); line-height: var(--lh-normal); }
-.tx-plan-day { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.tx-plan-day.is-up { color: var(--pos); }
-.tx-plan-day.is-down { color: var(--neg); }
-.tx-plan-ltp { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.tx-plan-line2 { color: var(--text); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.tx-plan-line3 { color: var(--text-subtle); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
-.tx-plan-actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
-.tx-plan-took { padding: 0 10px; }
-.tx-plan-more { margin-top: 6px; font-size: var(--fs-sm); }
-.tx-plan-unsized { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 6px; font-size: var(--fs-sm); }
-.tx-plan-chip { height: 22px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--r-full); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-xs); cursor: pointer; }
-.tx-plan-chip:hover { background: var(--surface-2); }
-
-.tx-plan-form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-2); flex-basis: 100%; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--border-subtle); font-size: var(--fs-sm); }
-.tx-plan-form label { display: flex; flex-direction: column; gap: 3px; color: var(--text-muted); font-size: var(--fs-xs); }
-.tx-plan-form .tx-input { height: 28px; }
-.tx-plan-form .tx-input-num { width: 92px; }
-.tx-plan-notes { flex: 1 1 140px; }
-.tx-plan-form .tx-btn-small { flex: none; padding: 0 var(--sp-3); }
-.tx-plan-form .tx-dim { align-self: center; font-size: var(--fs-xs); }
-.tx-plan-delete { align-self: center; color: var(--neg); }
-
-/* ---------------------------------------------------------------- open trades */
-.tx-plan-open { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.tx-plan-trade { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--sp-2); padding: 5px var(--sp-2); border: 1px solid var(--border); border-radius: var(--r-md); }
-.tx-plan-trade.is-urgent { border-color: var(--warn-border); background: var(--warn-soft); }
-.tx-plan-trade-main { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-3); flex: 1 1 260px; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-md); text-align: left; cursor: pointer; }
-.tx-plan-hold { color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-.tx-plan-r { font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
-.tx-plan-action { color: var(--text-muted); font-size: var(--fs-sm); }
-.tx-plan-action.is-urgent { color: var(--warn); font-weight: var(--fw-semibold); }
-
-/* ---------------------------------------------------------------- journal + evidence */
-.tx-plan-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--sp-4); font-size: var(--fs-sm); color: var(--text-muted); }
-.tx-plan-summary b { color: var(--text); font-variant-numeric: tabular-nums; }
-.tx-plan-table-wrap { margin-top: 6px; overflow-x: auto; }
-.tx-plan-table-wrap table { min-width: 100%; }
-.tx-plan-evidence td, .tx-plan-evidence th, .tx-plan-closed td, .tx-plan-closed th { white-space: nowrap; }
-.tx-plan-evidence .is-left, .tx-plan-closed .is-left { max-width: none; }
-.tx-plan-verdict { margin-left: 6px; padding: 0 5px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text-subtle); font-size: var(--fs-2xs); }
-.tx-plan-verdict.is-any { background: var(--pos-soft); color: var(--pos); }
-.tx-plan-verdict.is-uptrend, .tx-plan-verdict.is-downtrend { background: var(--info-soft); color: var(--info); }
-.tx-plan-verdict.is-none { background: var(--neg-soft); color: var(--neg); }
-.tx-plan-foot { min-width: 0; }
-.tx-plan .is-up { color: var(--pos); }
-.tx-plan .is-down { color: var(--neg); }
-
-/* The evidence table's period picker (the plan's 5 years, or a market phase). */
-.tx-plan-evidence-period {
-  display: block;
-  margin: 6px 0;
-  font-size: 12px;
+.tx-plan-trade.is-urgent { border-color: var(--warn-border); box-shadow: inset 3px 0 0 var(--warn); }
+.tx-plan-trade-main { grid-area: main; display: flex; align-items: center; gap: var(--sp-2); min-width: 0; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tx-plan-trade-main:hover .tx-plan-symbol { color: var(--accent-text); }
+.tx-plan-trade-day { grid-area: day; display: inline-flex; align-items: center; gap: 2px; color: var(--text-subtle); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.tx-plan-trade-r { grid-area: r; font-size: var(--fs-md); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; text-align: right; }
+.tx-plan-trade > .tx-plan-actions { grid-area: act; }
+.tx-plan-trade-line { grid-area: line; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; }
+.tx-plan-trade-line .tx-plan-range { flex: 0 1 200px; }
+.tx-plan-action { min-width: 0; overflow: hidden; color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; text-overflow: ellipsis; }
+.tx-plan-action.tx-pill { display: block; line-height: 18px; }
+.tx-plan-trade > .tx-plan-form { grid-column: 1 / -1; }
+@container plancol (max-width: 300px) {
+  .tx-plan-trade { padding: var(--sp-2); }
 }
-.tx-plan-leftout ul { margin: 2px 0 0; padding-left: 16px; }
-.tx-plan-leftout li { margin: 1px 0; }
+
+/* ---------- Journal ---------- */
+.tx-plan-won { display: inline-flex; align-items: center; gap: 6px; }
+.tx-plan-summary { gap: var(--sp-2) var(--sp-5); }
+.tx-plan-closed { margin-top: var(--sp-3); }
+
+/* ---------- Foot: Record & risk, the evidence ---------- */
+.tx-plan-foot { display: flex; flex-direction: column; gap: var(--sp-2); padding-top: var(--sp-3); border-top: 1px solid var(--border-subtle); }
+.tx-plan-record-summary { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-2); color: var(--text); }
+.tx-plan-record-summary .tx-plan-quiet { font-weight: var(--fw-regular); }
+.tx-plan-record-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); align-items: start; }
+@container scr (min-width: 1100px) {
+  .tx-plan-record-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+  .tx-plan-record-grid > .tx-exposure { grid-row: span 2; }
+}
+.tx-plan-evidence-box summary { color: var(--text); }
+.tx-plan-foot-line { display: flex; align-items: center; gap: 2px; margin: var(--sp-2) 0 0; color: var(--text-subtle); font-size: var(--fs-xs); }
+.tx-plan-disclaimer { margin: 0; color: var(--text-subtle); font-size: var(--fs-xs); }
