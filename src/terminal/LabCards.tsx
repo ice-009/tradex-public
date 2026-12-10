@@ -7,7 +7,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import type { LabCardResponse, LabCardsResponse, LabCardVariant, LabRequest } from "@/contracts/api";
+import { Button, DataTable, Disclosure, EmptyState, InfoTip, Segmented, Select } from "./kit";
+import type { LabCardResponse, LabCardsResponse, LabRequest } from "@/contracts/api";
 import { api } from "@/client/api";
 import type { HorizonReport, LabReport, SpreadPair } from "@/core/lab/engine";
 import { isoDay, num, pct, share, turnoverRows } from "@/core/lab/format";
@@ -90,11 +91,7 @@ function Shell({ title, back, children, aside }: { title: ReactNode; back: React
   );
 }
 
-const Boot = () => (
-  <div className="tx-boot">
-    <span className="tx-spinner" />
-  </div>
-);
+const Boot = () => <EmptyState kind="loading" title="Loading report cards" />;
 
 // ------------------------------------------------------------------ /lab
 
@@ -127,13 +124,13 @@ export function LabCardsIndex() {
       }
       aside={data && <span className="tx-health-checked">{`${run} of ${data.cards.length} signals tested`}</span>}
     >
-      <p className="tx-health-note">
+      <Disclosure summary="How report cards work">
         One card per Signal Lab signal: its latest run&apos;s verdict at the horizon with the highest net t-stat, judged against every variant tried for it (the deflated Sharpe
         ratio). Run a signal from the Lab tab, or open its card and run it there.
-      </p>
-      {error && <p className="tx-health-error">{error}</p>}
+      </Disclosure>
+      {error && <EmptyState kind="error" title="Report cards unavailable"><InfoTip label="Report error details">{error}</InfoTip></EmptyState>}
       {!data ? (
-        !error && <p className="tx-dim">Loading…</p>
+        !error && <EmptyState kind="loading" title="Loading report cards" />
       ) : (
         GROUPS.map((group) => {
           const cards = data.cards.filter((card) => card.signal.group === group.id);
@@ -142,7 +139,7 @@ export function LabCardsIndex() {
             <section key={group.id} className="tx-health-card is-wide">
               <h2>{group.label}</h2>
               <div className="tx-lab-wrap">
-                <table className="tx-bt-table tx-lab-table tx-card-index">
+                <DataTable className="tx-bt-table tx-lab-table tx-card-index">
                   <thead>
                     <tr>
                       <th className="is-left">Signal</th>
@@ -163,15 +160,15 @@ export function LabCardsIndex() {
                           </Link>
                         </th>
                         <td className="is-left">{latest ? <VerdictBadge verdict={latest.verdict} small /> : <span className="tx-dim">Not run yet</span>}</td>
-                        <td>{latest?.verdict.horizon ? `${latest.verdict.horizon}d` : "—"}</td>
+                        <td className="is-num">{latest?.verdict.horizon ? `${latest.verdict.horizon}d` : "—"}</td>
                         <td className="is-left">{latest ? `${isoDay(latest.period.from)} – ${isoDay(latest.period.to)}` : "—"}</td>
-                        <td>{latest?.verdict.dsr !== null && latest?.verdict.dsr !== undefined ? `${num(latest.verdict.dsr, 3)}${latest.verdict.trials ? ` · ${latest.verdict.trials} trials` : ""}` : "—"}</td>
+                        <td className="is-num">{latest?.verdict.dsr !== null && latest?.verdict.dsr !== undefined ? `${num(latest.verdict.dsr, 3)}${latest.verdict.trials ? ` · ${latest.verdict.trials} trials` : ""}` : "—"}</td>
                         <td className="is-left tx-dim">{latest ? runDate(latest.runAt) : ""}</td>
-                        <td>{latest?.variants ?? ""}</td>
+                        <td className="is-num">{latest?.variants ?? ""}</td>
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </DataTable>
               </div>
             </section>
           );
@@ -270,33 +267,23 @@ export function LabCardPage({ signalId, variant: initialVariant }: { signalId: s
     </span>
   );
   const runState = running ? (
-    <span className="tx-dim">Running… {elapsed}s (a screen or a long period reads every stock&apos;s history: up to a minute or more)</span>
+    <EmptyState kind="loading" title="Running signal test" compact>{elapsed}s</EmptyState>
   ) : runError ? (
-    <span className="tx-health-error">{runError}</span>
+    <EmptyState kind="error" title="Signal run failed" compact><InfoTip label="Signal error details">{runError}</InfoTip></EmptyState>
   ) : null;
 
   return (
     <Shell title={data?.signal.name ?? signalId} back={back} aside={card && <VerdictBadge verdict={card.verdicts.find((v) => v.horizon === card.primary) ?? card.verdicts[0]} />}>
-      {error && <p className="tx-health-error">{error}</p>}
+      {error && <EmptyState kind="error" title="Report cards unavailable"><InfoTip label="Report error details">{error}</InfoTip></EmptyState>}
       {!data ? (
-        !error && <p className="tx-dim">Loading…</p>
+        !error && <EmptyState kind="loading" title="Loading report cards" />
       ) : (
         <>
-          <p className="tx-health-note">{data.signal.summary}</p>
-          {!card ? (
-            <section className="tx-health-why">
-              <h2>Not run yet</h2>
-              <p className="tx-health-note">
-                No Lab run of this signal is stored. Run it with the Lab tab&apos;s defaults — the stored 5 years, the F&amp;O list, horizons 1, 5, 10 and 21 sessions, quintiles,
-                futures costs — or from the Lab tab with your own settings.
-              </p>
-              <div className="tx-card-actions">
-                <button type="button" className="tx-btn" disabled={running} onClick={() => runNow(defaultRequest(data.signal.id))}>
-                  {running ? "Running…" : "Run it now"}
-                </button>
-                {runState}
-              </div>
-            </section>
+          <Disclosure summary="About this signal">{data.signal.summary}</Disclosure>
+          {!card ? runState ?? (
+            <EmptyState title="No signal run yet" action={<Button variant="primary" busy={running} onClick={() => runNow(defaultRequest(data.signal.id))}>Run it now</Button>}>
+              <InfoTip label="Default run settings">Stored five years, F&amp;O stocks, 1/5/10/21-session horizons, quintiles and futures costs. Custom settings are available in the Lab tab.</InfoTip>
+            </EmptyState>
           ) : (
             <CardBody
               data={data}
@@ -353,20 +340,11 @@ function CardBody({
           <VerdictBadge verdict={verdict} />
           <span className="tx-dim">
             at {h?.horizon} session{h?.horizon === 1 ? "" : "s"}
-            {h?.horizon === card.primary ? " (the horizon with the highest net t)" : ""}
+            {h?.horizon === card.primary && <InfoTip label="Primary horizon">The horizon with the highest net t-statistic.</InfoTip>}
           </span>
-          <div className="tx-bt-seg tx-card-horizons" role="group" aria-label="Horizon">
-            {report.byHorizon.map((entry) => {
-              const v = card.verdicts.find((item) => item.horizon === entry.horizon);
-              return (
-                <button key={entry.horizon} type="button" className={entry.horizon === h?.horizon ? "is-active" : ""} title={v?.headline} onClick={() => onHorizon(entry.horizon)}>
-                  {entry.horizon}d
-                </button>
-              );
-            })}
-          </div>
+          <Segmented label="Horizon" className="tx-card-horizons" size="sm" options={report.byHorizon.map((entry) => ({value: entry.horizon, label: `${entry.horizon}d`, title: card.verdicts.find((v) => v.horizon === entry.horizon)?.headline}))} value={h?.horizon ?? card.primary} onChange={onHorizon} />
         </div>
-        <p className="tx-card-headline">{verdict.headline}</p>
+        <Disclosure summary="Verdict evidence"><p className="tx-card-headline">{verdict.headline}</p>
         <ul className="tx-card-reasons">
           {verdict.reasons.map((reason) => (
             <li key={reason}>{reason}</li>
@@ -376,7 +354,7 @@ function CardBody({
           Rules: an edge is a net spread above zero with a Newey–West t above 2 over at least 30 days, positive in both the first 60% and the last 40% of the days; a regime-only
           verdict when one market regime carries it and the other loses; and it must clear a deflated Sharpe ratio of 0.95 after every variant and horizon tried for the signal.
         </p>
-      </section>
+      </Disclosure></section>
 
       <section className="tx-health-card is-wide">
         <div className="tx-card-run">
@@ -385,20 +363,11 @@ function CardBody({
             {runDate(variant.runAt)}
           </span>
           {data.variants.length > 1 && (
-            <label className="tx-card-variant">
-              <span className="tx-dim">Variant</span>
-              <select className="tx-input" value={variant.variantKey} onChange={(event) => onVariant(event.target.value)} aria-label="Variant">
-                {data.variants.map((entry: LabCardVariant) => (
-                  <option key={entry.variantKey} value={entry.variantKey}>
-                    {paramsText(entry.params)} · {runDate(entry.runAt)}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <Select label="Variant" value={variant.variantKey} onChange={onVariant} options={data.variants.map((entry) => ({value: entry.variantKey, label: `${paramsText(entry.params)} · ${runDate(entry.runAt)}`}))} />
           )}
-          <button type="button" className="tx-btn tx-btn-outline" disabled={running} onClick={onRun} title="Run this variant again with the same settings on the newest data; the card shows the new run">
-            {running ? "Running…" : "Run again on the latest data"}
-          </button>
+          <Button variant="secondary" busy={running} onClick={onRun} title="Run this variant again with the same settings on the newest data; the card shows the new run">
+            {running ? "Running…" : "Run latest"}
+          </Button>
         </div>
         {runState && <div className="tx-card-actions">{runState}</div>}
         <RunStampBar key={`${stamp.hash}:${stamp.resultHash}`} stamp={stamp} result={report} replay={replay} slow="Reading and computing again from scratch (no cache)." />
@@ -411,21 +380,21 @@ function CardBody({
           <section className="tx-health-card is-wide">
             <h2>
               Equity curve of the long–short spread{" "}
-              <span className="tx-dim tx-card-sub">
+              <InfoTip label="About spread equity">
                 {top} − {bottom}, net of costs, cumulative over non-overlapping {h.horizon}-session holds ({h.series?.net.length ?? 0} of them)
-              </span>
+              </InfoTip>
             </h2>
             <SpreadEquityChart horizon={h} splitDate={h.split.splitDate} />
           </section>
           <section className="tx-health-card">
             <h2>
-              Decay <span className="tx-dim tx-card-sub">net spread by horizon, ±2 Newey–West standard errors</span>
+              Decay <InfoTip label="About spread decay">net spread by horizon, ±2 Newey–West standard errors</InfoTip>
             </h2>
             <DecayBandChart decay={report.decay} horizons={report.horizons} selected={h.horizon} />
           </section>
           <section className="tx-health-card">
             <h2>
-              Bucket returns <span className="tx-dim tx-card-sub">mean {h.horizon}-session return per bucket, gross</span>
+              Bucket returns <InfoTip label="About bucket returns">mean {h.horizon}-session return per bucket, gross</InfoTip>
             </h2>
             <QuantileBars report={report} horizon={h} />
           </section>
@@ -435,14 +404,14 @@ function CardBody({
       <div className="tx-health-grid is-two">
         <section className="tx-health-card">
           <h2>
-            By market regime <span className="tx-dim tx-card-sub">NIFTY above / below its 200-day average on the formation day</span>
+            By market regime <InfoTip label="About market regimes">NIFTY above / below its 200-day average on the formation day</InfoTip>
           </h2>
           <SplitTable report={report} selected={h?.horizon} cells={(entry) => [entry.regimes.up, entry.regimes.down]} heads={["NIFTY up", "NIFTY down"]} />
-          {h && h.regimes.unknown > 0 && <p className="tx-health-small tx-dim">{h.regimes.unknown} days without a regime (no 200-day average yet).</p>}
+          {h && h.regimes.unknown > 0 && <InfoTip label="Unclassified sessions">{h.regimes.unknown} sessions lack a 200-day average for regime classification.</InfoTip>}
         </section>
         <section className="tx-health-card">
           <h2>
-            Over time <span className="tx-dim tx-card-sub">first 60% / last 40% of the days, split {isoDay(h?.split.splitDate)}</span>
+            Over time <InfoTip label="About the time split">first 60% / last 40% of the days, split {isoDay(h?.split.splitDate)}</InfoTip>
           </h2>
           <SplitTable report={report} selected={h?.horizon} cells={(entry) => [entry.split.first, entry.split.last]} heads={["First 60%", "Last 40%"]} />
         </section>
@@ -450,7 +419,7 @@ function CardBody({
 
       <section className="tx-health-card is-wide">
         <h2>
-          Costs and turnover <span className="tx-dim tx-card-sub">{pct(report.costPerTrade, 3)} a round trip per position on average ({card.costs.label}); the spread pays two</span>
+          Costs and turnover <InfoTip label="About turnover costs">{pct(report.costPerTrade, 3)} a round trip per position on average ({card.costs.label}); the spread pays two</InfoTip>
         </h2>
         <CostsTable report={report} selected={h?.horizon} />
       </section>
@@ -461,7 +430,7 @@ function CardBody({
           <LabTrials ideaId={report.signal.id} reloadKey={stamp.hash} />
         </section>
         <section className="tx-health-card">
-          <h2>Data errors and notes</h2>
+          <h2>Data errors and notes</h2><Disclosure summary={`${report.dataErrors.observations.toLocaleString("en-IN")} observations excluded`}>
           <p className="tx-health-note">
             {report.dataErrors.bars
               ? `${report.dataErrors.bars} session${report.dataErrors.bars === 1 ? "" : "s"} moved more than ±${Math.round(report.dataErrors.maxDailyMove * 100)}% close to close: ${report.dataErrors.observations.toLocaleString("en-IN")} observations left out (${share(report.observations ? report.dataErrors.observations / report.observations : null, 2)}).`
@@ -480,6 +449,7 @@ function CardBody({
               ))}
             </ul>
           )}
+        </Disclosure>
         </section>
       </div>
     </>
@@ -518,7 +488,7 @@ const tCell = (t: number | null) => <td className={Math.abs(t ?? 0) >= 2 ? "tx-l
 function SplitTable({ report, selected, cells, heads }: { report: LabReport; selected: number | undefined; cells: (h: HorizonReport) => SpreadPair[]; heads: string[] }) {
   return (
     <div className="tx-lab-wrap">
-      <table className="tx-bt-table tx-lab-table">
+      <DataTable className="tx-bt-table tx-lab-table">
         <thead>
           <tr>
             <th className="is-left">Horizon</th>
@@ -555,7 +525,7 @@ function SplitTable({ report, selected, cells, heads }: { report: LabReport; sel
             </tr>
           ))}
         </tbody>
-      </table>
+      </DataTable>
     </div>
   );
 }
@@ -564,17 +534,17 @@ function CostsTable({ report, selected }: { report: LabReport; selected: number 
   const daily = turnoverRows(report)[0]?.turnover;
   return (
     <div className="tx-lab-wrap">
-      <table className="tx-bt-table tx-lab-table">
+      <DataTable className="tx-bt-table tx-lab-table">
         <thead>
           <tr>
             <th className="is-left">Horizon</th>
-            <th>Gross</th>
+            <th className="is-num">Gross</th>
             <th title="After a full round trip on each leg every formation day">Net</th>
-            <th>t (net)</th>
+            <th className="is-num">t (net)</th>
             <th title="Average round-trip cost of the long leg">Cost long</th>
             <th title="Average round-trip cost of the short leg">Cost short</th>
             <th title="Share of the long leg replaced since the last rebalance h sessions earlier">Turnover long</th>
-            <th>Turnover short</th>
+            <th className="is-num">Turnover short</th>
             <th title="If each leg is held between rebalances every h sessions and only replaced stocks pay costs">Net @ turnover</th>
             <th title="Net spread, non-overlapping, annualised">Sharpe / yr</th>
             <th title="Rank correlation of signal and forward return per day">IC</th>
@@ -584,24 +554,24 @@ function CostsTable({ report, selected }: { report: LabReport; selected: number 
           {report.byHorizon.map((h) => (
             <tr key={h.horizon} className={`is-static${h.horizon === selected ? " is-selected" : ""}`}>
               <th className="is-left">{h.horizon}d</th>
-              <td className={tone(h.spread.gross.mean)}>{pct(h.spread.gross.mean, 3)}</td>
-              <td className={tone(h.spread.net.mean)}>{pct(h.spread.net.mean, 3)}</td>
+              <td className={`is-num ${tone(h.spread.gross.mean)}`}>{pct(h.spread.gross.mean, 3)}</td>
+              <td className={`is-num ${tone(h.spread.net.mean)}`}>{pct(h.spread.net.mean, 3)}</td>
               {tCell(h.spread.net.t)}
-              <td>{share(h.cost.long, 3)}</td>
-              <td>{share(h.cost.short, 3)}</td>
-              <td>{share(h.turnover.long)}</td>
-              <td>{share(h.turnover.short)}</td>
-              <td className={tone(h.netAtTurnover)}>{pct(h.netAtTurnover, 3)}</td>
-              <td>{num(h.sharpeAnnual)}</td>
-              <td>{num(h.ic.mean, 3)}</td>
+              <td className="is-num">{share(h.cost.long, 3)}</td>
+              <td className="is-num">{share(h.cost.short, 3)}</td>
+              <td className="is-num">{share(h.turnover.long)}</td>
+              <td className="is-num">{share(h.turnover.short)}</td>
+              <td className={`is-num ${tone(h.netAtTurnover)}`}>{pct(h.netAtTurnover, 3)}</td>
+              <td className="is-num">{num(h.sharpeAnnual)}</td>
+              <td className="is-num">{num(h.ic.mean, 3)}</td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </DataTable>
       {daily && (
-        <p className="tx-health-small tx-dim">
+        <Disclosure summary="Daily turnover">
           Daily turnover: {share(daily.long)} of the long leg and {share(daily.short)} of the short leg change from one session to the next.
-        </p>
+        </Disclosure>
       )}
     </div>
   );

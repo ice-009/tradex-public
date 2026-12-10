@@ -2,6 +2,7 @@
 
 import "./labTrials.css";
 import { useEffect, useState } from "react";
+import { DataTable, Disclosure, EmptyState, InfoTip, Pill } from "./kit";
 import { api } from "@/client/api";
 import type { LabTrialsResponse } from "@/contracts/api";
 import type { TrialRow } from "@/core/lab/trials";
@@ -35,8 +36,8 @@ export function LabTrials({ ideaId, summary, reloadKey = 0 }: { ideaId?: string;
 
   if (summary) return <TrialsView summary={summary} />;
   if (!ideaId) return null;
-  if (!state || state.key !== key) return <div className="tx-trials tx-dim">Loading trials…</div>;
-  if (state.status === "error") return <div className="tx-trials tx-trials-verdict is-error">Trials: {state.error}</div>;
+  if (!state || state.key !== key) return <EmptyState kind="loading" title="Loading trial history" compact />;
+  if (state.status === "error") return <EmptyState kind="error" title="Trial history unavailable" compact><InfoTip label="Trial error details">{state.error}</InfoTip></EmptyState>;
   return <TrialsView summary={state.summary} />;
 }
 
@@ -56,7 +57,7 @@ function describeVariant(variantKey: string, params: Record<string, unknown>): [
 
 export function TrialsView({ summary }: { summary: LabTrialsResponse }) {
   const { n, nEff, runs, sr0Annual, best, threshold, variants } = summary;
-  if (!n) return <div className="tx-trials tx-dim">No Lab runs recorded for this idea yet.</div>;
+  if (!n) return <EmptyState title="No trials recorded yet" compact />;
   const verdict = best?.verdict;
   return (
     <div className="tx-trials">
@@ -78,12 +79,11 @@ export function TrialsView({ summary }: { summary: LabTrialsResponse }) {
       </div>
       {verdict && (
         <div className={`tx-trials-verdict ${finite(verdict.dsr) ? (verdict.passes ? "is-pass" : "is-fail") : "is-error"}`}>
-          <span className="tx-trials-badge">{verdict.passes ? "Promotable" : "Not promotable"}</span>
-          {verdict.reason}
+          <Pill tone={verdict.passes ? "pos" : "warn"}>{verdict.passes ? "Promotable" : "Not promotable"}</Pill>
+          <InfoTip label="About trial verdict">{verdict.reason}</InfoTip>
         </div>
       )}
-      <div className="tx-trials-wrap">
-        <table className="tx-trials-table">
+      <Disclosure summary="Trial variants"><DataTable caption="Trial variants">
           <thead>
             <tr>
               <th className="is-left">Variant</th>
@@ -103,8 +103,7 @@ export function TrialsView({ summary }: { summary: LabTrialsResponse }) {
               <VariantRow key={`${row.variantKey}@${row.horizon}`} row={row} />
             ))}
           </tbody>
-        </table>
-      </div>
+        </DataTable></Disclosure>
     </div>
   );
 }
@@ -117,13 +116,13 @@ function VariantRow({ row }: { row: TrialRow }) {
       <td className="is-left" title={`${row.variantKey}\nTested ${period}\nStamp ${row.stampHash}`}>
         {signal} <code>{params}</code>
       </td>
-      <td>{row.horizon}d</td>
+      <td className="is-num">{row.horizon}d</td>
       <td className={finite(row.annualSharpe) && row.annualSharpe < 0 ? "is-neg" : undefined}>{signed(row.annualSharpe)}</td>
-      <td>{row.T}</td>
-      <td>{formatRatio(row.skew)}</td>
-      <td>{formatRatio(row.kurt, 1)}</td>
-      <td>{signed(row.tStat)}</td>
-      <td>{pct(row.psr)}</td>
+      <td className="is-num">{row.T}</td>
+      <td className="is-num">{formatRatio(row.skew)}</td>
+      <td className="is-num">{formatRatio(row.kurt, 1)}</td>
+      <td className="is-num">{signed(row.tStat)}</td>
+      <td className="is-num">{pct(row.psr)}</td>
       <td className={row.passes ? "is-pos" : undefined}>{pct(row.dsr)}</td>
       <td className="is-left tx-dim">
         {new Date(row.runAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}

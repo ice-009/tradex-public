@@ -1,5 +1,5 @@
-import type { ComponentPropsWithoutRef, ReactElement, ReactNode } from "react";
-import { cx } from "./logic";
+import { Fragment, type ComponentPropsWithoutRef, type ReactElement, type ReactNode } from "react";
+import { cx, groupRuns } from "./logic";
 
 // Select and Field (#145). Select is a native <select> (native keyboard, screen
 // reader and phone pickers) dressed like the other inputs, with its label inside
@@ -10,6 +10,8 @@ export interface SelectOption<T extends string | number> {
   value: T;
   label: string;
   disabled?: boolean;
+  /** Options with the same group, next to each other, sit under one <optgroup>. */
+  group?: string;
 }
 
 export interface SelectProps<T extends string | number> extends Omit<ComponentPropsWithoutRef<"select">, "value" | "onChange" | "children" | "size"> {
@@ -50,11 +52,20 @@ export function Select<T extends string | number>({ label, hideLabel = false, sh
             {placeholder}
           </option>
         )}
-        {options.map((option) => (
-          <option key={String(option.value)} value={String(option.value)} disabled={option.disabled}>
-            {option.label}
-          </option>
-        ))}
+        {groupRuns(options).map((run, index) => {
+          const items = run.options.map((option) => (
+            <option key={String(option.value)} value={String(option.value)} disabled={option.disabled}>
+              {option.label}
+            </option>
+          ));
+          return run.group ? (
+            <optgroup key={`${run.group}:${index}`} label={run.group}>
+              {items}
+            </optgroup>
+          ) : (
+            <Fragment key={`:${index}`}>{items}</Fragment>
+          );
+        })}
       </select>
     </label>
   );
