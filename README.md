@@ -184,6 +184,14 @@ The token is stored on the server, encrypted with a key derived from `NEXTAUTH_S
 
 **Testing it:** **Send test message** checks Telegram without waiting for the market. Alerts are only checked during market hours; the e2e tests (`e2e/alerts.spec.ts`) fire one against the stub hub by setting `ALERTS_ANY_TIME=1`, which is for tests only. `ALERTS=off` stops the job.
 
+## AI (optional)
+
+With an Anthropic API key, a small **✦** button on a plan idea, an open trade, a Flow setup sheet and the trade setup card asks Claude (`claude-opus-5-5`, low effort) to explain that trade: what it bets on in two sentences, up to three risks and three things to watch, and one sentence on the evidence, with Tradex's research verdict as a pill beside it. Every answer is labelled **AI**, says the time of the data it read, and says **Not advice**. Any number in the answer that isn't in the trade's own data is flagged as unverified.
+
+- **Set it up:** put `ANTHROPIC_API_KEY=sk-ant-…` in `.env` (never commit it; the repo is public) and restart. Without a key nothing AI shows and Tradex works exactly as before. `/health` shows AI on or off, today's tokens and the last error.
+- **What is sent:** only that trade's numbers as the app shows them (setup, entry, stop, target, R:R, size, score parts, track record and evidence verdict, market regime, sector, results date, ban status; for Flow the strength, block, ladder and gate), plus Tradex's fixed research verdicts. Never your notes, name, email, other trades or account details. Claude is told to use no number that isn't in that data.
+- **Cost:** about 1,500 input tokens (≈1,150 of them the system prompt, cached after the first call) and a few hundred output tokens per explanation: roughly 1–2 US cents at Opus 5.5 prices. The same trade and data time is answered from the server's cache for the rest of the day at no cost. `AI_DAILY_TOKENS` (default 200 000) caps each user's tokens per IST day; usage is stored per user and day.
+
 ## Architecture
 
 Tradex is a Next.js 16 app (React 19, TypeScript). The server side runs in the same process: API routes, a disk cache and one connection to the Market Data Hub. The code is split into layers, and ESLint enforces the boundaries, so a wrong import fails the build.
@@ -279,6 +287,7 @@ All settings live in `.env`. [`.env.example`](.env.example) documents each one.
 | `ALERTS`, `ALERTS_TICK_MS` | Server-side alerts and the morning brief: `ALERTS=off` stops the job; how often it checks during market hours (default 30 000 ms) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web push for alerts (optional; make them with `node scripts/vapid-keys.mjs`, never commit them) |
 | `METRICS_TOKEN` | Bearer token a Prometheus scraper uses for `/api/metrics` (otherwise a signed-in session is needed) |
+| `ANTHROPIC_API_KEY`, `AI_DAILY_TOKENS` | AI (optional): Claude's ✦ Explain on trades. Without the key every AI control is hidden. The cap is tokens per user per day (default 200 000). See [AI](#ai-optional) |
 | `TRADEX_PORT`, `TRADEX_BIND`, `TRADEX_URL`, `HUB_REF`, `TRADEX_VERSION`, `FYERS_*` | Docker Compose only: where Tradex is published, which hub to build, which release image to run, and the hub's broker login |
 
 **Why is a number old?** Open **`/health`** (also in the account menu, the ⌘K palette, and the top bar's hub dot → Market data panel). It shows the hub connection, how fresh each dataset is (the hub's NSE files and Tradex's own copies), the broker budget, every live socket between the broker and your browser, background jobs and the server's recent warnings and errors, with a plain-language list of what is stale and why. Its **Data quality** card lists what the hub's checks found after each evening import (missing sessions, files for the wrong date, price outliers, broker-vs-NSE closes, lot-size and F&O-list changes); new findings also flash in the terminal.

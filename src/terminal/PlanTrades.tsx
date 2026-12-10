@@ -16,6 +16,8 @@ import { useLiveTick } from "./LivePrice";
 import { Icons } from "./icons";
 import { Coach } from "./Coach";
 import { Journal } from "./PlanJournal";
+import { ExplainButton } from "./AiExplain";
+import { positionFacts } from "./aiFacts";
 import { dateValue, day, entryTime, setupName } from "./planFormat";
 
 // The Plan tab's right column: your open trades (each with its day of the
@@ -123,6 +125,7 @@ function OpenTradeRow({ trade, track: stored }: { trade: TradeDto; track: TradeT
           {mode === "close" ? "Cancel" : "Close"}
         </Button>
         <IconButton size="sm" label="Edit fill, lots or notes" icon={<Icons.gear size={14} />} pressed={mode === "edit"} onClick={() => setMode(mode === "edit" ? null : "edit")} />
+        <ExplainButton symbol={trade.symbol} kind="position" facts={(context) => positionFacts(trade, track, context)} />
       </span>
       <div className="tx-plan-trade-line">
         <PriceRange

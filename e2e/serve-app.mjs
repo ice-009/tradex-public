@@ -45,7 +45,11 @@ const env = {
   ALERTS_TICK_MS: "1000",
   ALERTS_ANY_TIME: "1",
   NEXT_TELEMETRY_DISABLED: "1",
+  // AI (#161) is off in the tests whatever the shell has: no key, so no AI control shows
+  // (e2e/ai.spec.ts). E2E_ANTHROPIC_API_KEY and E2E_ANTHROPIC_BASE_URL turn it on against a stub.
+  ANTHROPIC_API_KEY: process.env.E2E_ANTHROPIC_API_KEY ?? "",
 };
+if (process.env.E2E_ANTHROPIC_BASE_URL) env.ANTHROPIC_BASE_URL = process.env.E2E_ANTHROPIC_BASE_URL;
 
 const push = spawnSync(bin("prisma"), ["db", "push"], { cwd: ROOT, env, stdio: "inherit" });
 if (push.status !== 0) process.exit(push.status ?? 1);

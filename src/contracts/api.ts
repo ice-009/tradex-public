@@ -1182,6 +1182,8 @@ export interface HealthReport {
   quality: DataQualityReport | null;
   jobs: JobHealth[];
   errors: HealthLogEntry[];
+  /** The Claude integration (#161): on/off, today's tokens and the last error. Absent on older servers. */
+  ai?: AiHealth;
 }
 
 // ------------------------------------------------------------------ /api/alerts, /api/brief (issue #35)
@@ -1356,3 +1358,115 @@ export interface FlowSettings {
   alerts: boolean;
   maxAlertsPerDay: number;
 }
+
+// ------------------------------------------------------------------ /api/ai (issue #161)
+//
+// Claude, server-side only (src/server/ai). Off without ANTHROPIC_API_KEY: the
+// status says so and the browser hides every AI control.
+
+/** GET /api/ai/status: whether AI is on, and the signed-in user's tokens today against the daily cap. */
+export interface AiStatusResponse {
+  enabled: boolean;
+  usedToday: number;
+  /** AI_DAILY_TOKENS per user per IST day. */
+  cap: number;
+}
+
+/** The /health page's AI row (all users together). */
+export interface AiHealth {
+  enabled: boolean;
+  model: string | null;
+  cap: number;
+  tokensToday: number;
+  callsToday: number;
+  lastCallAt: number | null;
+  lastError: { at: number; message: string } | null;
+}
+
+/** Where an "Explain this trade" came from. */
+export type AiTradeKind = "plan" | "position" | "flow" | "setup";
+
+/**
+ * One trade's own Tradex numbers, as the browser already shows them: the only
+ * data Claude sees (with the research verdicts in the system prompt). No
+ * notes, names or account details. Unknown values are left out or null.
+ */
+export interface AiTradeFacts {
+  symbol: string;
+  side: "long" | "short";
+  instrument: "futures" | "cash";
+  /** The setup's name, e.g. "BTST · Strong close", "Flow intraday". */
+  setup: string;
+  entry: number;
+  /** How the entry is taken, e.g. "buy-stop", "at the close", "limit at Z". */
+  entryKind?: string;
+  stop: number;
+  target: number | null;
+  /** The exit rule in words when there is no target, e.g. "Trail 10d", "Next open", "Out by 3:15 PM". */
+  exit?: string;
+  rr?: number | null;
+  size?: { lots?: number; lotSize?: number; quantity?: number; riskRupees?: number; notionalRupees?: number };
+  /** The setup score and its parts (points). */
+  score?: { total: number; gating?: string; parts?: Array<{ label: string; points: number }>; penalties?: Array<{ label: string; points: number }> };
+  /** Past signals of this setup (the screener's replay). */
+  track?: { sessions?: number; signals?: number; avgR?: number | null; winPct?: number | null; breakEvenPct?: number | null; verdict?: string };
+  /** The research verdict for this setup, said as the app says it. */
+  evidence: { verdict: string; trades?: number; netRPerTrade?: number | null; last12mR?: number | null; t?: number | null; note?: string };
+  /** The market regime, e.g. "NIFTY below its 200-day average". */
+  regime?: string | null;
+  sector?: { name: string; strength?: number | null; agrees?: boolean | null };
+  /** e.g. "Results in 3 days (12 Dec)". */
+  results?: string | null;
+  fnoBan?: boolean | null;
+  warnings?: string[];
+  /** An open position: your fill, the day of the hold, the price and R now, today's action. */
+  position?: { fill: number; session?: number; holdSessions?: number; price?: number; r?: number; action?: string; live?: boolean };
+  /** A Flow board setup: strength, the 5-minute block, the ladder and the research gate. */
+  flow?: {
+    strength?: number | null;
+    percentile?: number | null;
+    rank?: number | null;
+    status?: string;
+    gate: string;
+    block?: { top: number; bottom: number; state: string; displacement: string; legVolumeRatio: number | null } | null;
+    ladder?: { z: number; s1: number; targets: Array<{ label: string; price: number }>; rr1: number | null; rr2: number | null; costPct: number } | null;
+    tags?: { niftyAgrees?: boolean | null; sectorAgrees?: boolean | null; relVolume?: number | null; vwapSide?: string | null; oi?: string | null };
+    checks?: string[];
+  };
+}
+
+/** POST /api/ai/explain. `asOf`: when the numbers were true (epoch ms); with the facts it is the cache key for the day. */
+export interface AiExplainRequest {
+  kind: AiTradeKind;
+  asOf: number;
+  facts: AiTradeFacts;
+}
+
+/** Claude's explanation, in the shape structured outputs enforce. */
+export interface AiExplanation {
+  /** At most two sentences. */
+  thesis: string;
+  /** At most three. */
+  risks: string[];
+  /** At most three things to watch. */
+  watch: string[];
+  /** One sentence that states the research verdict honestly. */
+  evidence: string;
+}
+
+export type AiExplainResponse =
+  | {
+      status: "ok";
+      explanation: AiExplanation;
+      /** The facts' time, shown as "from Tradex data as of …". */
+      asOf: number;
+      generatedAt: number;
+      /** Served from the server's cache for the day (no tokens spent). */
+      cached: boolean;
+      /** Numbers in the answer that are not in the facts or the research verdicts (shown as a warning). */
+      unverified: string[];
+    }
+  | { status: "off" }
+  | { status: "capped"; usedToday: number; cap: number }
+  | { status: "error"; error: string };
+

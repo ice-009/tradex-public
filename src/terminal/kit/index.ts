@@ -12,7 +12,7 @@ export { EmptyState, type EmptyKind, type EmptyStateProps } from "./EmptyState";
 export { Glyph, type GlyphName } from "./glyphs";
 export { DivergingBar, ProgressRing, Sparkline, SplitBar, type DivergingBarProps, type ProgressRingProps, type SparklineProps, type SplitBarProps } from "./Graphics";
 export { InfoTip, type InfoTipProps } from "./InfoTip";
-export { cx, passedCount, signed, toneOf, type CheckItem, type CheckState, type Tone } from "./logic";
+export { cx, passedCount, placePopover, signed, toneOf, type CheckItem, type CheckState, type Tone } from "./logic";
 export { PanelHeader, type PanelHeaderProps } from "./PanelHeader";
 export { Disclosure, Section, type DisclosureProps, type SectionProps } from "./Section";
 export { Segmented, type SegmentedOption, type SegmentedProps } from "./Segmented";

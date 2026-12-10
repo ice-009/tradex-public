@@ -15,6 +15,8 @@ import { IvChip, OiChip, ScoreBreakdown, ScoreChip } from "./ScoreBits";
 import { ReceiptLine } from "./Receipt";
 import { useFactorReceipts, useScoreGate, useScreenReceipts } from "./useReceipts";
 import { OrderTicket } from "./OrderTicket";
+import { ExplainButton } from "./AiExplain";
+import { setupFacts } from "./aiFacts";
 import { useTimeMachine } from "@/client/timeMachine";
 import { addPlanAlerts } from "./Alerts";
 import { getState, toggleShortlist, useTerminal } from "./store";
@@ -98,7 +100,7 @@ export function SetupCard({ symbol }: { symbol: string }) {
 
   return (
     <div className="tx-setup">
-      <PanelHeader title="Trade setup" actions={<><Pill>{idea.hits.length}</Pill><IconButton label={showPlans ? "Hide the plan on the chart" : "Show the plan on the chart"} icon={showPlans ? <Icons.eye size={15} /> : <Icons.eyeOff size={15} />} pressed={showPlans} onClick={toggleShowPlans} /></>} />
+      <PanelHeader title="Trade setup" actions={<><Pill>{idea.hits.length}</Pill><ExplainButton symbol={symbol} kind="setup" asOf={hit.row.live ? undefined : hit.row.date} facts={(context) => setupFacts(hit, { setupName: `${GROUP_LABEL[hit.screen.group]} · ${hit.screen.name}`, buyStop, record: record ?? null, sessions: track?.sessions ?? null, score, lots, lot: lot ?? null, riskRupees: qty * risk }, context)} /><IconButton label={showPlans ? "Hide the plan on the chart" : "Show the plan on the chart"} icon={showPlans ? <Icons.eye size={15} /> : <Icons.eyeOff size={15} />} pressed={showPlans} onClick={toggleShowPlans} /></>} />
       {/* Price ladder, top to bottom like the chart: target, entry, stop. */}
       <div className="side-ladder-layout">
         <svg className="side-ladder-graphic" viewBox="0 0 32 144" role="img" aria-label={`Price ladder: stop ${formatPrice(plan.stop)}, entry ${formatPrice(plan.entry)}, ${plan.target === null ? "trailing target" : `target ${formatPrice(plan.target)}`}`}>
