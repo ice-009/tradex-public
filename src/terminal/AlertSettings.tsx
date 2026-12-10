@@ -5,6 +5,7 @@ import type { AlertSettingsDto, AlertSettingsUpdate } from "@/contracts/api";
 import { api } from "@/client/api";
 import { currentPushSubscription, disablePush, enablePush, pushSupported } from "@/client/push";
 import "./alerts.css";
+import { Button, Disclosure, EmptyState, InfoTip, Section } from "./kit";
 
 // Where server alerts and the 08:45 brief go (issue #35): your own Telegram
 // bot (token and chat id stored on the server, encrypted, never sent back to
@@ -83,19 +84,16 @@ export function AlertSettingsPanel() {
     }
   };
 
-  if (!settings) return <div className="tx-side-sub tx-alert-settings">{message ? <span className="tx-alert-error">{message.text}</span> : <span className="tx-side-note">Loading…</span>}</div>;
+  if (!settings) return <EmptyState compact kind={message ? "error" : "loading"} title={message ? "Delivery settings are unavailable" : "Loading alert delivery settings"} action={message ? <InfoTip label="Delivery settings error">{message.text}</InfoTip> : undefined} />;
   const telegram = settings.telegram;
 
   return (
     <section className="tx-side-sub tx-alert-settings" aria-label="Alert delivery">
-      <p className="tx-alert-privacy">
-        <strong>Private to this install.</strong> Alerts and briefs go only to your own Telegram bot and your own browsers. Tradex never sends your alerts, plan or signals to anyone else.
-      </p>
-
-      <h4>Telegram</h4>
-      <span className="tx-side-note">
-        Create a bot with @BotFather, send it /start, and enter its token and your chat id. The token is stored encrypted on this server and never shown again.
-      </span>
+      <Disclosure summary="Privacy and setup">
+        <strong>Private to this install.</strong> Tradex never sends your alerts, plan or signals to anyone else.
+        <Section title="Telegram setup" variant="plain">Create a bot with @BotFather, send /start, and enter its token and your chat id. The token stays encrypted on this server.</Section>
+      </Disclosure>
+      <Section title="Telegram" variant="plain">
       <label className="tx-alert-field">
         <span>Bot token {telegram.tokenHint && <span className="tx-dim">· saved {telegram.tokenHint}</span>}</span>
         <input
@@ -114,47 +112,48 @@ export function AlertSettingsPanel() {
         <input className="tx-input" inputMode="numeric" spellCheck={false} placeholder="e.g. 123456789" value={chatId} onChange={(event) => setChatId(event.target.value)} />
       </label>
       <span className="tx-alert-buttons">
-        <button
+        <Button
           type="button"
-          className="tx-btn-outline"
+          size="sm"
           disabled={busy !== null || (!token && chatId === (telegram.chatId ?? ""))}
           onClick={() => void save({ ...(token ? { telegramToken: token } : {}), telegramChatId: chatId }, "Saved.")}
         >
           Save
-        </button>
-        <button type="button" className="tx-btn-outline" disabled={busy !== null || !telegram.configured} onClick={() => void test()}>
+        </Button>
+        <Button type="button" size="sm" disabled={busy !== null || !telegram.configured} onClick={() => void test()}>
           Send test message
-        </button>
+        </Button>
         {telegram.tokenHint && (
-          <button type="button" className="tx-btn-outline" disabled={busy !== null} onClick={() => void save({ telegramToken: "", telegramChatId: "" }, "Telegram removed.")}>
+          <Button type="button" size="sm" disabled={busy !== null} onClick={() => void save({ telegramToken: "", telegramChatId: "" }, "Telegram removed.")}>
             Remove
-          </button>
+          </Button>
         )}
       </span>
-      <Toggle label="Send alerts and the brief to Telegram" checked={telegram.enabled} disabled={busy !== null || (!telegram.configured && !telegram.enabled)} onChange={(value) => void save({ telegramEnabled: value })} />
+      <Toggle label="Telegram delivery" checked={telegram.enabled} disabled={busy !== null || (!telegram.configured && !telegram.enabled)} onChange={(value) => void save({ telegramEnabled: value })} />
 
-      <h4>Web push</h4>
+      </Section><Section title="Web push" variant="plain">
       {!settings.push.available ? (
-        <span className="tx-side-note">Not set up on this server: generate VAPID keys (node scripts/vapid-keys.mjs) and put them in .env. See the README.</span>
+        <EmptyState compact title="Push is not configured" action={<InfoTip label="Configure web push">Generate VAPID keys with node scripts/vapid-keys.mjs and add them to .env. See README.</InfoTip>} />
       ) : !pushSupported() ? (
-        <span className="tx-side-note">This browser can&rsquo;t receive push notifications (on iPhone or iPad, add Tradex to the Home Screen first).</span>
+        <EmptyState compact title="Push needs a supported browser" action={<InfoTip label="Push support">On iPhone or iPad, add Tradex to the Home Screen first.</InfoTip>} />
       ) : (
         <span className="tx-alert-buttons">
-          <button type="button" className="tx-btn-outline" disabled={busy !== null} onClick={() => void togglePush()}>
-            {thisDevice ? "Turn push off in this browser" : "Turn push on in this browser"}
-          </button>
+          <Button type="button" size="sm" disabled={busy !== null} onClick={() => void togglePush()}>
+            {thisDevice ? "Disable push" : "Enable push"}
+          </Button>
           <span className="tx-side-note">
             {settings.push.devices} browser{settings.push.devices === 1 ? "" : "s"} subscribed
           </span>
         </span>
       )}
 
-      <h4>What to send</h4>
-      <Toggle label="Flow setups (requires a passing research gate)" checked={settings.flowAlerts} disabled={busy !== null} onChange={(value) => void save({ flowAlerts: value })} />
-      <Toggle label="Plan: today's sealed buy-stop ideas triggering" checked={settings.planAlerts} disabled={busy !== null} onChange={(value) => void save({ planAlerts: value })} />
-      <Toggle label="Open trades: stop hit, target reached" checked={settings.tradeAlerts} disabled={busy !== null} onChange={(value) => void save({ tradeAlerts: value })} />
-      <Toggle label="The 08:45 IST pre-market brief on trading days" checked={settings.brief} disabled={busy !== null} onChange={(value) => void save({ brief: value })} />
+      </Section><Section title="What to send" variant="plain">
+      <Toggle label="Flow setups" checked={settings.flowAlerts} disabled={busy !== null} onChange={(value) => void save({ flowAlerts: value })} />
+      <Toggle label="Plan entries" checked={settings.planAlerts} disabled={busy !== null} onChange={(value) => void save({ planAlerts: value })} />
+      <Toggle label="Trade stops / targets" checked={settings.tradeAlerts} disabled={busy !== null} onChange={(value) => void save({ tradeAlerts: value })} />
+      <Toggle label="Morning brief · 08:45 IST" checked={settings.brief} disabled={busy !== null} onChange={(value) => void save({ brief: value })} />
 
+      </Section>
       {message && (
         <span className={message.bad ? "tx-alert-error" : "tx-alert-ok"} role="status">
           {message.text}
