@@ -1,10 +1,11 @@
 "use client";
 
+import { Section, Button, EmptyState, Disclosure, Stat } from "@/terminal/kit";
+
 import { useMemo } from "react";
 import type { ValueRow, ValueScreen } from "@/core/value/types";
 import { Gauge } from "./ValueCharts";
 import { ScoreCell } from "./ValueTable";
-import { Icons } from "./icons";
 import { temperatureWord, themeViews, type ThemeView } from "./valueInsights";
 import { num, ordinal } from "./valueModel";
 
@@ -17,7 +18,7 @@ export function ValueThemes({
   screen,
   rows,
   onOpen,
-  onExploreTheme,
+  onExploreTheme
 }: {
   screen: ValueScreen;
   rows: Map<string, ValueRow>;
@@ -29,25 +30,23 @@ export function ValueThemes({
       themeViews(screen.themes, (symbol) => rows.get(symbol))
         .filter((view) => view.members.length > 0)
         .sort((a, b) => (b.theme.medianScore ?? -1) - (a.theme.medianScore ?? -1) || a.theme.label.localeCompare(b.theme.label)),
-    [screen.themes, rows],
+    [screen.themes, rows]
   );
 
   if (!views.length) {
     return (
-      <div className="tx-scr-state" data-testid="value-themes-empty">
-        <Icons.sectors size={22} />
-        <strong>No themes in this screen</strong>
-        <span>Themes (defence, railways, power, consumption and others) come with the screen&apos;s next build. They need the hub&apos;s thematic index data.</span>
+      <div data-testid="value-themes-empty">
+        <EmptyState title="No themes in this screen" />
       </div>
     );
   }
 
   return (
     <div className="tx-val-page">
-      <p className="tx-val-intro">
-        Themes group companies by what they sell, not by their numbers. A theme at a low P/E percentile is cheap against its own last 10 years; the score is the median of its
-        members&apos; composite scores. Ordered by that median, best first.
-      </p>
+      <Disclosure summary="Details">
+        Themes group companies by what they sell, not by their numbers. A theme at a low P/E percentile is cheap against its own last 10 years; the score is the median of its members&apos; composite
+        scores. Ordered by that median, best first.
+      </Disclosure>
       <div className="tx-val-themegrid">
         {views.map((view) => (
           <ThemeCard key={view.theme.id} view={view} onOpen={onOpen} onExploreTheme={onExploreTheme} />
@@ -61,51 +60,39 @@ function ThemeCard({ view, onOpen, onExploreTheme }: { view: ThemeView; onOpen: 
   const { theme, members, passing } = view;
   const percentile = theme.indexPercentile;
   return (
-    <section className="tx-val-card tx-val-theme" aria-label={`Theme: ${theme.label}`} data-theme-id={theme.id}>
-      <header className="tx-val-themehead">
-        <h3 className="tx-val-ellipsis" title={theme.label}>
-          {theme.label}
-        </h3>
-        <span className="tx-dim">
-          {members.length} here · {passing} pass
-        </span>
-      </header>
-      {theme.index ? (
-        <div className="tx-val-themeindex">
-          <span className="tx-val-ellipsis" title={theme.index}>
-            {theme.index}
-          </span>
-          <Gauge value={percentile} label={percentile === null ? `${theme.index}: no P/E history` : `${theme.index} P/E at the ${ordinal(percentile)} percentile of 10 years`} />
-          <span className="tx-val-themepct">{percentile === null ? "–" : `${ordinal(percentile)} pct`}</span>
-          <span className="tx-val-sub tx-val-themeword">{temperatureWord(percentile)}</span>
+    <div className="tx-val-theme" data-theme-id={theme.id}>
+      <Section title={theme.label}>
+        {theme.index ? (
+          <div className="tx-val-themeindex">
+            <span className="tx-val-ellipsis" title={theme.index}>
+              {theme.index}
+            </span>
+            <Gauge value={percentile} label={percentile === null ? `${theme.index}: no P/E history` : `${theme.index} P/E at the ${ordinal(percentile)} percentile of 10 years`} />
+            <span className="tx-val-themepct">{percentile === null ? "–" : `${ordinal(percentile)} pct`}</span>
+            <span className="tx-val-sub tx-val-themeword">{temperatureWord(percentile)}</span>
+          </div>
+        ) : (
+          <EmptyState compact title="No NSE index follows this theme: a keyword group" />
+        )}
+        <div className="tx-val-metrics">
+          <Stat label="Median score" value={<>{theme.medianScore === null ? "–" : theme.medianScore.toFixed(2)}</>} />
+          <Stat label="Median P/E" value={<>{num(theme.medianPe)}</>} />
         </div>
-      ) : (
-        <p className="tx-val-sub">No NSE index follows this theme: a keyword group.</p>
-      )}
-      <dl className="tx-val-kv is-compact">
-        <div>
-          <dt title="Median composite score of every scored member in the market">Median score</dt>
-          <dd>{theme.medianScore === null ? "–" : theme.medianScore.toFixed(2)}</dd>
-        </div>
-        <div>
-          <dt title="Median P/E of every scored member in the market">Median P/E</dt>
-          <dd>{num(theme.medianPe)}</dd>
-        </div>
-      </dl>
-      <ul className="tx-val-themetop" aria-label={`Best of ${theme.label}`}>
-        {members.slice(0, 3).map((row) => (
-          <li key={row.symbol}>
-            <button type="button" onClick={() => onOpen(row.symbol)} title={`${row.name}: open its profile`}>
-              <b>{row.symbol}</b>
-              <span className="tx-val-ellipsis">{row.name}</span>
-              <ScoreCell value={row.scores.total} />
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button type="button" className="tx-btn tx-val-themego" onClick={() => onExploreTheme(theme.id)}>
-        All {members.length} in Explore →
-      </button>
-    </section>
+        <ul className="tx-val-themetop" aria-label={`Best of ${theme.label}`}>
+          {members.slice(0, 3).map((row) => (
+            <li key={row.symbol}>
+              <Button size="sm" variant="ghost" type="button" onClick={() => onOpen(row.symbol)} title={`${row.name}: open its profile`}>
+                <b>{row.symbol}</b>
+                <span className="tx-val-ellipsis">{row.name}</span>
+                <ScoreCell value={row.scores.total} />
+              </Button>
+            </li>
+          ))}
+        </ul>
+        <Button size="sm" variant="ghost" type="button" className="tx-btn tx-val-themego" onClick={() => onExploreTheme(theme.id)}>
+          All {members.length} in Explore →
+        </Button>
+      </Section>
+    </div>
   );
 }

@@ -41,7 +41,7 @@ test("open the terminal as it was on a past day: banner, chart ending that day, 
   expect(live.priceSeries.at(-1).date > asOf.priceSeries.at(-1).date).toBe(true);
 
   // The screener ran on that day's close (the terminal asked for it on load).
-  await openDockTab(page, "Explore");
+  await openDockTab(page, "Setups");
   await expect(page.getByTestId("screener-as-of")).toContainText("As of 13 Jun 2025 close");
   const rows = page.getByRole("table", { name: "Trade ideas" }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
@@ -52,7 +52,7 @@ test("open the terminal as it was on a past day: banner, chart ending that day, 
   for (const list of Object.values(ready.results) as Array<Array<{ date: number }>>) for (const row of list) expect(row.date).toBeLessThanOrEqual(SHOWN_DAY);
 
   // Live-only panels are off; the plan's evidence is the five years ending that day.
-  await openDockTab(page, "Day High/Low");
+  await openDockTab(page, "Day high/low");
   await expect(page.locator(".tx-tm-off")).toContainText("isn't available in the Time Machine");
   await expect
     .poll(async () => (await (await page.request.get(`/api/plan/evidence?asOf=${ASKED}`)).json()).status, { timeout: 90_000, intervals: [2_000] })
@@ -60,7 +60,8 @@ test("open the terminal as it was on a past day: banner, chart ending that day, 
   const evidence = await (await page.request.get(`/api/plan/evidence?asOf=${ASKED}`)).json();
   expect(evidence.asOf).toBe(SHOWN_DAY);
   expect(evidence.table.to).toBeLessThanOrEqual(SHOWN_DAY);
-  await openDockTab(page, "Plan");
+  // Trade › Journal (live records only) says so; Trade › Positions shows the replay's paper trades instead.
+  await openDockTab(page, "Journal");
   await expect(page.locator(".tx-tm-note")).toContainText("aren't shown as of 13 Jun 2025");
   // The trade coach (#42) reads the journal: hidden with it.
   await expect(page.locator(".tx-coach")).toHaveCount(0);
@@ -123,9 +124,9 @@ test("replay: step a session, paper-take a trade and see it graded as the days a
   expect((await graded(after[1])).grade.status).toBe("open");
   expect((await graded(info.sessions.before.at(-1))).grade.status).toBe("later");
 
-  // The Paper tab shows it, with the session's summary.
+  // Trade › Positions shows it in a replay, with the session's summary.
   await page.goto(`/?asOf=${after[4]}`);
-  await page.getByTestId("dock-paper").click();
+  await openDockTab(page, "Positions");
   await expect(page.getByTestId("paper-row").first()).toContainText("RELIANCE");
   await expect(page.getByTestId("paper-summary")).toContainText("1 closed");
   await expect(page.getByTestId("paper-chip")).toContainText("1 closed");

@@ -162,3 +162,6 @@
 .tx-plan-evidence-box summary { color: var(--text); }
 .tx-plan-foot-line { display: flex; align-items: center; gap: 2px; margin: var(--sp-2) 0 0; color: var(--text-subtle); font-size: var(--fs-xs); }
 .tx-plan-disclaimer { margin: 0; color: var(--text-subtle); font-size: var(--fs-xs); }
+
+/* One Trade sub-view's share of the plan (#159): Positions, or Journal with the coach. */
+.tx-plan-part { display: flex; flex-direction: column; gap: var(--sp-4); }

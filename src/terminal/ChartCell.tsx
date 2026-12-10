@@ -1,9 +1,10 @@
 "use client";
 
 import "./supports.css";
+import "./chart.css";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChartEngine } from "@/chart/engine";
-import { INDICATORS, createIndicatorConfig, indicatorTitle } from "@/core/indicators/indicators";
+import { INDICATORS, indicatorTitle } from "@/core/indicators/indicators";
 import { formatCompact, formatCrosshairTime, formatPrice, formatValue } from "@/core/format";
 import type { LegendState } from "@/chart/types";
 import type { Bar, IndicatorConfig } from "@/core/types";
@@ -14,15 +15,16 @@ import {
   setActiveCell,
   setTool,
   toggleLinkSymbols,
+  updateCell,
   updateIndicator,
   useTerminal,
 } from "./store";
 import { commitDrawings, redoDrawings, undoDrawings } from "./drawingHistory";
 import { publishCrosshair, subscribeCrosshair } from "./crosshairSync";
-import { toggleAutoPatterns, toggleShowCones, toggleShowPlans, toggleShowSupports, toggleSyncCrosshair, usePrefs } from "./uiPrefs";
+import { toggleChartOverlay, toggleSyncCrosshair, usePrefs } from "./uiPrefs";
 import { clearChartSupports, getChartSupports, useChartSupports } from "./chartSupports";
 import { readTheme, useResolvedTheme } from "./ThemeController";
-import { CHART_THEMES } from "@/chart/theme";
+import { CHART_THEMES, withFontFamily } from "@/chart/theme";
 import { GROUP_LABEL, focusedHit, useIdea, useScreenerFeed } from "@/client/screenerFeed";
 import { SymbolJumpChip } from "./JumpChip";
 import { DrawingProperties } from "./DrawingProperties";
@@ -39,6 +41,8 @@ import { IndicatorSettings } from "./IndicatorSettings";
 import { useOptionCone } from "@/client/optionsFeed";
 import { coneChart } from "./coneOverlay";
 import { ResultsMoveCard } from "./ResultsMoveCard";
+import { ChartOverlays } from "./ChartOverlays";
+import { AUTO_PATTERNS_ID, chartIndicators, isMovingAverage, type OverlayItem } from "./overlayModel";
 
 interface Selection {
   id: string;
@@ -46,9 +50,13 @@ interface Selection {
   top: number;
 }
 
-const PROPS_WIDTH = 380;
-/** The virtual "Auto chart patterns" layer (fixed id so the engine keeps its cache across renders). */
-const AUTO_PATTERNS = { ...createIndicatorConfig("patterns"), id: "auto-patterns" }; // approximate floating toolbar width, for initial placement
+const PROPS_WIDTH = 380; // approximate floating toolbar width, for initial placement
+
+/** The kit's UI font as the canvas must name it (next/font generates Inter's family name). */
+function uiFontFamily(): string {
+  if (typeof document === "undefined") return "";
+  return getComputedStyle(document.body).fontFamily;
+}
 
 function isTypingTarget(target: EventTarget | null) {
   const element = target as HTMLElement | null;
@@ -158,7 +166,7 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
       onNeedOlder: () => needOlderRef.current?.(),
       onLastBar: setLastBarTime,
     });
-    engine.setTheme(CHART_THEMES[readTheme()]);
+    engine.setTheme(withFontFamily(CHART_THEMES[readTheme()], uiFontFamily()));
     engineRef.current = engine;
     engines.set(index, engine);
     const unsubscribeSync = subscribeCrosshair((source, time) => {
@@ -174,16 +182,29 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
   }, [index]);
 
   // The canvas can't read CSS variables cheaply per frame: it gets the matching chart theme and repaints.
+  // Its axis labels use the kit's font: repaint once the web font has loaded.
   const scheme = useResolvedTheme();
-  useEffect(() => engineRef.current?.setTheme(CHART_THEMES[scheme]), [scheme]);
+  const [fontsReady, setFontsReady] = useState(0);
+  useEffect(() => {
+    let live = true;
+    document.fonts?.ready.then(() => live && setFontsReady((n) => n + 1));
+    return () => {
+      live = false;
+    };
+  }, []);
+  useEffect(() => engineRef.current?.setTheme(withFontFamily(CHART_THEMES[scheme], uiFontFamily())), [scheme, fontsReady]);
   useEffect(() => engineRef.current?.setChartType(cell.chartType), [cell.chartType]);
   useEffect(() => engineRef.current?.setScaleMode(cell.scaleMode), [cell.scaleMode]);
   useEffect(() => engineRef.current?.setShowVolume(cell.showVolume), [cell.showVolume]);
-  // Auto patterns ride along as a virtual indicator unless the user added the indicator themselves.
-  const autoPatterns = usePrefs((prefs) => prefs.autoPatterns);
+  // The Overlays menu's switches (#160): S/R zones and chart patterns ride along as a
+  // virtual "patterns" indicator (unless the user added it themselves), and the moving
+  // averages are hidden, not removed, while their switch is off.
+  const chartLevels = usePrefs((prefs) => prefs.chartLevels);
+  const chartPatterns = usePrefs((prefs) => prefs.chartPatterns);
+  const showMAs = usePrefs((prefs) => prefs.showMAs);
   const engineIndicators = useMemo(
-    () => (autoPatterns && !cell.indicators.some((indicator) => indicator.type === "patterns") ? [...cell.indicators, AUTO_PATTERNS] : cell.indicators),
-    [cell.indicators, autoPatterns],
+    () => chartIndicators(cell.indicators, { showMAs, chartLevels, chartPatterns }),
+    [cell.indicators, showMAs, chartLevels, chartPatterns],
   );
   useEffect(() => engineRef.current?.setIndicators(engineIndicators), [engineIndicators]);
   useEffect(() => engineRef.current?.setDrawings(drawings), [drawings]);
@@ -463,7 +484,9 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
   const changePct = change !== null && legend?.prevClose ? (change / legend.prevClose) * 100 : null;
   const tone = change === null ? "" : change >= 0 ? "is-up" : "is-down";
 
-  const mainRows = cell.indicators.filter(
+  // Legend rows show what is drawn: a moving average hidden by the Overlays switch reads as hidden.
+  const shownIndicators = engineIndicators.filter((indicator) => indicator.id !== AUTO_PATTERNS_ID);
+  const mainRows = shownIndicators.filter(
     (indicator) => INDICATORS[indicator.type]?.pane === "overlay" || indicator.hidden,
   );
 
@@ -473,14 +496,57 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
         key={indicator.id}
         indicator={indicator}
         values={legend?.values[indicator.id] ?? []}
-        onToggle={() => updateIndicator(index, indicator.id, { hidden: !indicator.hidden })}
+        onToggle={() => {
+          // Hidden only by the Overlays switch: the eye turns the moving averages back on.
+          const stored = cell.indicators.find((candidate) => candidate.id === indicator.id);
+          if (indicator.hidden && stored && !stored.hidden && isMovingAverage(stored)) toggleChartOverlay("showMAs");
+          else updateIndicator(index, indicator.id, { hidden: !indicator.hidden });
+        }}
         onSettings={() => setEditing(indicator.id)}
         onRemove={() => removeIndicator(index, indicator.id)}
         onGuide={INDICATORS[indicator.type]?.guide ? () => ui.openGuide(INDICATORS[indicator.type].guide as "smc") : undefined}
       />
     ),
-    [index, legend, ui],
+    [index, legend, ui, cell.indicators],
   );
+
+  const movingAverages = cell.indicators.filter(isMovingAverage).length;
+  const overlayItems: OverlayItem[] = [
+    { key: "levels", label: "S/R zones", checked: chartLevels, onToggle: () => toggleChartOverlay("chartLevels"), title: "The nearest support and resistance zone: hover one for how often price turned there" },
+    { key: "mas", label: "Moving averages", checked: showMAs, count: movingAverages, onToggle: () => toggleChartOverlay("showMAs"), title: movingAverages ? "Show or hide the moving-average indicators (they stay in the layout)" : "No moving average on this chart: add one from Indicators" },
+    { key: "volume", label: "Volume", checked: cell.showVolume, onToggle: () => updateCell(index, { showVolume: !cell.showVolume }) },
+    {
+      key: "plan",
+      label: "Plan levels",
+      checked: showPlans,
+      count: idea ? idea.hits.length : undefined,
+      onToggle: () => toggleChartOverlay("showPlans"),
+      title: idea && hit ? `${idea.hits.map((entry) => entry.screen.name).join(" · ")}\n${showPlans ? "Hide" : "Show"} the entry / stop / target` : "Entry, stop and target when a screen has a setup on this stock",
+      testId: "plan-toggle",
+    },
+    ...(ownSupports
+      ? [{
+          key: "supports",
+          label: "Dip supports",
+          checked: showSupports,
+          count: ownSupports.lines.length,
+          onToggle: () => toggleChartOverlay("showSupports"),
+          title: `Support levels from the Value panel's Dip finder: ${ownSupports.lines.map((line) => line.label).join(", ")}\n${showSupports ? "Hide" : "Show"} them`,
+          testId: "chart-supports",
+          data: { lines: supportLines?.length ?? 0 },
+        }]
+      : []),
+    { key: "patterns", label: "Chart patterns", checked: chartPatterns, onToggle: () => toggleChartOverlay("chartPatterns"), title: "Triangles, flags, double bottoms… with breakout, stop and target" },
+    {
+      key: "cones",
+      label: "Expected move",
+      checked: conesOn,
+      disabled: cone.status === "off",
+      onToggle: () => toggleChartOverlay("showCones"),
+      title: cone.status === "off" ? `Expected move: ${cone.reason}` : conesOn ? "Hide the options-implied expected move" : "Show the options-implied expected move: 1σ and 2σ to each listed expiry",
+      testId: "cone-toggle",
+    },
+  ];
 
   return (
     <div
@@ -497,58 +563,6 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
 
       {legend && (
         <div ref={toolbarRef} className="tx-cell-actions" style={{ left: legend.plotWidth - 8 }}>
-          <button
-            type="button"
-            className={`tx-cell-action ${conesOn ? "is-on" : ""} ${cone.status === "off" ? "is-disabled" : ""}`}
-            title={cone.status === "off" ? `Expected move: ${cone.reason}` : conesOn ? "Hide the options-implied expected move" : "Show the options-implied expected move: 1σ and 2σ to each listed expiry"}
-            aria-label="Expected move"
-            aria-pressed={conesOn}
-            aria-disabled={cone.status === "off"}
-            data-testid="cone-toggle"
-            onClick={() => {
-              if (cone.status !== "off") toggleShowCones();
-            }}
-          >
-            <Icons.cone size={15} />
-          </button>
-          {idea && hit && (
-            <button
-              type="button"
-              className={`tx-cell-action tx-cell-setups tx-hz-${hit.screen.group} ${showPlans ? "is-on" : ""}`}
-              title={`${idea.hits.map((entry) => entry.screen.name).join(" · ")}\n${showPlans ? "Hide" : "Show"} the entry / stop / target`}
-              aria-label="Show or hide the trade plan"
-              aria-pressed={showPlans}
-              onClick={toggleShowPlans}
-            >
-              <Icons.target size={15} />
-              <span>{idea.hits.length}</span>
-            </button>
-          )}
-          {ownSupports && (
-            <button
-              type="button"
-              className={`tx-cell-action tx-cell-supports ${showSupports ? "is-on" : ""}`}
-              title={`Support levels from the Value panel's Dip finder: ${ownSupports.lines.map((line) => line.label).join(", ")}\n${showSupports ? "Hide" : "Show"} them`}
-              aria-label="Show or hide support levels"
-              aria-pressed={showSupports}
-              data-testid="chart-supports"
-              data-lines={supportLines?.length ?? 0}
-              onClick={toggleShowSupports}
-            >
-              <Icons.hline size={15} />
-              <span>{ownSupports.lines.length}</span>
-            </button>
-          )}
-          <button
-            type="button"
-            className={`tx-cell-action ${autoPatterns ? "is-on" : ""}`}
-            title={autoPatterns ? "Hide automatic chart patterns and S/R zones" : "Show automatic chart patterns and S/R zones"}
-            aria-label="Chart patterns"
-            aria-pressed={autoPatterns}
-            onClick={toggleAutoPatterns}
-          >
-            <Icons.patterns size={15} />
-          </button>
           {multi && (
             <button
               type="button"
@@ -596,17 +610,21 @@ export function ChartCell({ index, active, multi }: { index: number; active: boo
             {cell.symbol}
           </button>
           <span className="tx-legend-dim">· {INTERVAL_META[cell.interval].label} · NSE</span>
+          <ChartOverlays items={overlayItems} />
           <SymbolJumpChip symbol={cell.symbol} />
           {bar && (
             <span className={`tx-legend-ohlc ${tone}`}>
               <span className="lg-ohl"><em>O</em>{formatPrice(bar.open)}</span>
               <span className="lg-ohl"><em>H</em>{formatPrice(bar.high)}</span>
               <span className="lg-ohl"><em>L</em>{formatPrice(bar.low)}</span>
-              <span><em>C</em>{formatPrice(bar.close)}</span>
+              <span><em className="lg-c">C</em>{formatPrice(bar.close)}</span>
               {change !== null && changePct !== null && (
                 <span>
-                  {change >= 0 ? "+" : ""}
-                  {formatPrice(change)} ({change >= 0 ? "+" : ""}
+                  <span className="lg-chg-abs">
+                    {change >= 0 ? "+" : ""}
+                    {formatPrice(change)}{" "}
+                  </span>
+                  ({change >= 0 ? "+" : ""}
                   {changePct.toFixed(2)}%)
                 </span>
               )}

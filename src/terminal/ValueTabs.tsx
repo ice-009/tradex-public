@@ -1,5 +1,7 @@
 "use client";
 
+import { Section, EmptyState, Disclosure, Button, Select, Segmented } from "@/terminal/kit";
+
 import { useMemo, useState } from "react";
 import type { ValueList, ValueRow, ValueScreen, ValueStrategy } from "@/core/value/types";
 import { BarChart, type BarDatum } from "./ValueCharts";
@@ -23,18 +25,23 @@ import {
   type DipFilter,
   type ExploreFilters,
   type SizeBand,
-  type Sort,
+  type Sort
 } from "./valueModel";
 
 // The Value panel's Shortlists, Explore and Market tabs (issue #105). Their
 // choices live at module level so switching dock tabs or Value tabs keeps them.
 
 const DEFAULT_SORT: Sort = { key: "score", dir: -1 };
-const kept: { list: ValueList; listSorts: Partial<Record<ValueList, Sort>>; filters: ExploreFilters; exploreSort: Sort } = {
+const kept: {
+  list: ValueList;
+  listSorts: Partial<Record<ValueList, Sort>>;
+  filters: ExploreFilters;
+  exploreSort: Sort;
+} = {
   list: "core",
   listSorts: {},
   filters: DEFAULT_FILTERS,
-  exploreSort: DEFAULT_SORT,
+  exploreSort: DEFAULT_SORT
 };
 const remember = (patch: Partial<typeof kept>) => Object.assign(kept, patch);
 
@@ -60,27 +67,35 @@ export function ValueShortlists({ screen, onOpen, selected }: TabProps) {
     for (const id of LIST_ORDER) out[id] = screen.rows.filter((row) => row.lists.includes(id)).length;
     return out;
   }, [screen.rows]);
-  const rows = useMemo(() => sortRows(screen.rows.filter((row) => row.lists.includes(list)), sort), [screen.rows, list, sort]);
+  const rows = useMemo(
+    () =>
+      sortRows(
+        screen.rows.filter((row) => row.lists.includes(list)),
+        sort
+      ),
+    [screen.rows, list, sort]
+  );
 
   return (
     <div className="tx-val-page">
-      <div className="tx-seg tx-val-seg" role="group" aria-label="Shortlist">
-        {LIST_ORDER.map((id) => (
-          <button
-            key={id}
-            type="button"
-            className={list === id ? "is-active" : ""}
-            aria-pressed={list === id}
-            onClick={() => {
-              remember({ list: id });
-              setList(id);
-            }}
-          >
-            {LISTS[id].label} <span className="tx-scr-count">{counts[id]}</span>
-          </button>
-        ))}
-      </div>
-      <p className="tx-val-intro">{LISTS[list].intro}</p>
+      <Segmented
+        label="Shortlist"
+        className="tx-val-list-choice"
+        options={LIST_ORDER.map((id) => ({
+          value: id,
+          label: (
+            <>
+              {LISTS[id].label} <span className="tx-scr-count">{counts[id]}</span>
+            </>
+          )
+        }))}
+        value={list}
+        onChange={(id) => {
+          remember({ list: id });
+          setList(id);
+        }}
+      />
+      <Disclosure summary="Details">{LISTS[list].intro}</Disclosure>
       <ValueTable
         label={`${LISTS[list].label} shortlist`}
         rows={rows}
@@ -119,7 +134,9 @@ export function ValueExplore({ screen, onOpen, selected }: TabProps) {
     setLimit(PAGE);
   };
   const toggleStrategy = (id: ValueStrategy) =>
-    setFilters({ strategies: filters.strategies.includes(id) ? filters.strategies.filter((s) => s !== id) : [...filters.strategies, id] });
+    setFilters({
+      strategies: filters.strategies.includes(id) ? filters.strategies.filter((s) => s !== id) : [...filters.strategies, id]
+    });
 
   return (
     <div className="tx-val-page">
@@ -128,58 +145,58 @@ export function ValueExplore({ screen, onOpen, selected }: TabProps) {
           <Icons.search size={14} />
           <input type="search" placeholder="Symbol or company" aria-label="Search stocks" value={filters.query} onChange={(event) => setFilters({ query: event.target.value })} />
         </label>
-        <select className="tx-input" aria-label="Sector" value={filters.sector} onChange={(event) => setFilters({ sector: event.target.value })}>
-          <option value="">All sectors</option>
-          {sectors.map((sector) => (
-            <option key={sector}>{sector}</option>
-          ))}
-        </select>
-        <select className="tx-input" aria-label="Size" value={filters.size} onChange={(event) => setFilters({ size: event.target.value as SizeBand })}>
-          <option value="">All sizes</option>
-          {SIZE_BANDS.map((band) => (
-            <option key={band.id} value={band.id}>
-              {band.label}
-            </option>
-          ))}
-        </select>
+        <Select
+          label="Sector" aria-label="Sector"
+          value={filters.sector}
+          options={[{ value: "", label: "All sectors" }, ...sectors.map((value) => ({ value, label: value }))]}
+          onChange={(value) => setFilters({ sector: value })}
+        />
+        <Select
+          label="Size" aria-label="Size"
+          value={filters.size}
+          options={[{ value: "", label: "All sizes" }, ...SIZE_BANDS.map((b) => ({ value: b.id, label: b.label }))]}
+          onChange={(value) => setFilters({ size: value as SizeBand })}
+        />
         {themes.length > 0 && (
-          <select className="tx-input" aria-label="Theme" value={filters.theme} onChange={(event) => setFilters({ theme: event.target.value })}>
-            <option value="">All themes</option>
-            {themes.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+          <Select
+            label="Theme" aria-label="Theme"
+            value={filters.theme}
+            options={[{ value: "", label: "All themes" }, ...themes.map((t) => ({ value: t.id, label: t.label }))]}
+            onChange={(value) => setFilters({ theme: value })}
+          />
         )}
-        <select className="tx-input" aria-label="Dip state" value={filters.dip} onChange={(event) => setFilters({ dip: event.target.value as DipFilter })}>
-          <option value="">Any price trend</option>
-          {DIP_FILTERS.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-        <select className="tx-input" aria-label="Type" value={filters.kind} onChange={(event) => setFilters({ kind: event.target.value as ExploreFilters["kind"] })}>
-          <option value="">Financials and others</option>
-          <option value="nonfin">Non-financial</option>
-          <option value="fin">Banks and financials</option>
-        </select>
+        <Select
+          label="Dip state" aria-label="Dip state"
+          value={filters.dip}
+          options={[{ value: "", label: "Any price trend" }, ...DIP_FILTERS.map((d) => ({ value: d.id, label: d.label }))]}
+          onChange={(value) => setFilters({ dip: value as DipFilter })}
+        />
+        <Select
+          label="Type" aria-label="Type"
+          value={filters.kind}
+          options={[
+            { value: "", label: "All companies" },
+            { value: "nonfin", label: "Non-financial" },
+            { value: "fin", label: "Financial" }
+          ]}
+          onChange={(value) => setFilters({ kind: value as ExploreFilters["kind"] })}
+        />
       </div>
       <div className="tx-val-filters">
         <span className="tx-dim">Picked by</span>
         {STRATEGY_ORDER.map((id) => (
-          <button
+          <Button
+            size="sm"
             key={id}
             type="button"
             className={`tx-scr-chip tx-val-stratchip ${filters.strategies.includes(id) ? "is-active" : ""}`}
-            aria-pressed={filters.strategies.includes(id)}
+            pressed={filters.strategies.includes(id)}
             title={`${STRATEGIES[id].name}: ${STRATEGIES[id].explain}`}
             onClick={() => toggleStrategy(id)}
           >
             {STRATEGIES[id].short}
             <span className="tx-val-stratname">{STRATEGIES[id].name}</span>
-          </button>
+          </Button>
         ))}
         <label className="tx-val-check">
           <input type="checkbox" checked={filters.hideFlagged} onChange={(event) => setFilters({ hideFlagged: event.target.checked })} /> Hide red-flagged
@@ -192,9 +209,9 @@ export function ValueExplore({ screen, onOpen, selected }: TabProps) {
         {JSON.stringify(filters) !== JSON.stringify(DEFAULT_FILTERS) && (
           <>
             {" · "}
-            <button type="button" className="tx-scr-clear" onClick={() => setFilters(DEFAULT_FILTERS)}>
+            <Button size="sm" variant="ghost" type="button" className="tx-scr-clear" onClick={() => setFilters(DEFAULT_FILTERS)}>
               Reset filters
-            </button>
+            </Button>
           </>
         )}
       </p>
@@ -209,20 +226,14 @@ export function ValueExplore({ screen, onOpen, selected }: TabProps) {
         }}
         onOpen={onOpen}
         selected={selected}
-        empty={
-          <>
-            No companies match these filters.{" "}
-            <button type="button" className="tx-scr-clear" onClick={() => setFilters(DEFAULT_FILTERS)}>
-              Clear the filters
-            </button>
-          </>
-        }
+        empty="No companies match these filters"
+        emptyAction={<Button size="sm" onClick={() => setFilters(DEFAULT_FILTERS)}>Clear the filters</Button>}
       />
       {matches.length > limit && (
         <div className="tx-val-more">
-          <button type="button" className="tx-btn" onClick={() => setLimit(limit + PAGE)}>
+          <Button size="sm" variant="ghost" type="button" className="tx-btn" onClick={() => setLimit(limit + PAGE)}>
             Show {Math.min(PAGE, matches.length - limit)} more
-          </button>
+          </Button>
         </div>
       )}
     </div>
@@ -256,7 +267,7 @@ export function ValueMarket({ screen }: { screen: ValueScreen }) {
         </span>
         <span className="tx-dim">Since {dayLabel(index.since)}</span>
       </>
-    ),
+    )
   }));
 
   const lo = Math.min(0, ...factors.map((f) => f.ret5y!));
@@ -290,7 +301,7 @@ export function ValueMarket({ screen }: { screen: ValueScreen }) {
           Worst fall in 5 years <b>{pct(factor.maxDrawdown5y, 1)}</b>
         </span>
       </>
-    ),
+    )
   }));
 
   const cheap = indices.filter((i) => i.percentile <= 20);
@@ -301,28 +312,28 @@ export function ValueMarket({ screen }: { screen: ValueScreen }) {
   return (
     <div className="tx-val-page">
       <div className="tx-val-two">
-        <section className="tx-val-card">
-          <h3>Where each index&apos;s P/E sits in its last 10 years</h3>
-          <p className="tx-val-sub">0 = the cheapest it has been, 100 = the dearest. NSE index valuations via the Market Data Hub{since ? `, since ${dayLabel(since)}` : ""}.</p>
+        <Section title="Index valuations">
+          <Disclosure summary="Details">
+            0 = the cheapest it has been, 100 = the dearest. NSE index valuations via the Market Data Hub
+            {since ? `, since ${dayLabel(since)}` : ""}.
+          </Disclosure>
           {peData.length ? (
             <BarChart data={peData} min={0} max={100} ticks={[0, 25, 50, 75, 100]} format={(v) => String(v)} ariaLabel="Index P/E percentiles over 10 years" />
           ) : (
-            <p className="tx-dim">No index valuations on this day.</p>
+            <EmptyState compact title="No index valuations on this day" />
           )}
-        </section>
-        <section className="tx-val-card">
-          <h3>Which styles paid: 5-year return per year</h3>
-          <p className="tx-val-sub">NSE factor indices, price only (dividends excluded), to {dayLabel(screen.asOf)}. NIFTY 500 in grey for reference.</p>
+        </Section>
+        <Section title="Style returns · 5y">
+          <Disclosure summary="Details">NSE factor indices, price only (dividends excluded), to {dayLabel(screen.asOf)}. NIFTY 500 in grey for reference.</Disclosure>
           {factorData.length ? (
             <BarChart data={factorData} min={factorTicks[0]} max={factorTicks.at(-1)!} ticks={factorTicks} format={(v) => pct(v)} ariaLabel="Factor index returns per year over 5 years" />
           ) : (
-            <p className="tx-dim">No factor index history on this day.</p>
+            <EmptyState compact title="No factor index history on this day" />
           )}
-        </section>
+        </Section>
       </div>
       {(cheap.length > 0 || dear.length > 0 || (bench && best)) && (
-        <section className="tx-val-card">
-          <h3>What it says</h3>
+        <Disclosure summary="Market interpretation">
           <ul className="tx-val-rules">
             {cheap.length > 0 && (
               <li>
@@ -336,12 +347,12 @@ export function ValueMarket({ screen }: { screen: ValueScreen }) {
             )}
             {bench && best && (
               <li>
-                <b>Best style over 5 years:</b> {best.name} made {pct(best.ret5y, 1)} a year against {pct(bench.ret5y, 1)} for NIFTY 500. A style that has just had its run is
-                rarely the cheapest one now.
+                <b>Best style over 5 years:</b> {best.name} made {pct(best.ret5y, 1)} a year against {pct(bench.ret5y, 1)} for NIFTY 500. A style that has just had its run is rarely the cheapest one
+                now.
               </li>
             )}
           </ul>
-        </section>
+        </Disclosure>
       )}
     </div>
   );

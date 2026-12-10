@@ -4,26 +4,23 @@ import { useMemo, useState } from "react";
 import { formatPrice } from "@/core/format";
 import type { MarketRow, SectorStat } from "@/core/screener/screens";
 import type { SectorIndexStat } from "@/core/screener/sectorIndex";
-import { addPresetList, toggleShortlist, updateActiveCell, updateScreener, useTerminal, type SidePanel } from "./store";
-import { loadResultsCalendar, resultsNote, useScreenerFeed, type ResultsEvent } from "@/client/screenerFeed";
+import { addPresetList, toggleShortlist, updateActiveCell, updateScreener, useTerminal, type MarketTab } from "./store";
+import { loadResultsCalendar, refreshScreener, resultsNote, useScreenerFeed, type ResultsEvent } from "@/client/screenerFeed";
 import { openIdea } from "./ideaActions";
 import { SymbolLogo } from "./Watchlist";
 import { Icons } from "./icons";
 import { QuadrantTag, RRG_NOTE, RotationChart, RotationTimeline } from "./SectorRotation";
+import { Button, DivergingBar, EmptyState, InfoTip, Pill, Segmented } from "./kit";
 import { istParts } from "@/core/market/session";
 
 const pct = (value: number, digits = 2) => (Number.isFinite(value) ? `${value >= 0 ? "+" : ""}${value.toFixed(digits)}%` : "—");
 const tone = (value: number) => (value > 0 ? "is-up" : value < 0 ? "is-down" : "");
 
-/** Movers / Sectors / Results: the other sidebar panels (the watchlist is its own component). */
-export function MarketPanel({ panel }: { panel: Exclude<SidePanel, "watchlist" | "alerts" | "options"> }) {
+/** The Market side panel's sub-tabs (#159): Movers, Sectors and the Results calendar. */
+export function MarketPanel({ panel }: { panel: MarketTab }) {
   if (panel === "movers") return <Movers />;
   if (panel === "sectors") return <Sectors />;
   return <Results />;
-}
-
-function PanelState({ children }: { children: React.ReactNode }) {
-  return <div className="tx-empty">{children}</div>;
 }
 
 // ------------------------------------------------------------------ Movers
@@ -37,6 +34,7 @@ const MOVER_TABS = [
 
 function Movers() {
   const market = useScreenerFeed((feed) => feed.data?.market);
+  const failed = useScreenerFeed((feed) => feed.data?.status === "error");
   const universe = useScreenerFeed((feed) => feed.data?.universe?.label);
   const [tab, setTab] = useState<(typeof MOVER_TABS)[number]["id"]>("gainers");
   const rows = market?.[tab] ?? [];
@@ -44,14 +42,8 @@ function Movers() {
   return (
     <>
       <div className="tx-side-sub">
-        <div className="tx-seg tx-seg-wide" role="tablist">
-          {MOVER_TABS.map((entry) => (
-            <button type="button" key={entry.id} role="tab" aria-selected={tab === entry.id} className={tab === entry.id ? "is-active" : ""} onClick={() => setTab(entry.id)}>
-              {entry.label}
-            </button>
-          ))}
-        </div>
-        <span className="tx-side-note">{universe ?? "Screener universe"} · liquid stocks</span>
+        <Segmented label="Market movers" options={MOVER_TABS.map((entry) => ({ value: entry.id, label: entry.label }))} value={tab} onChange={setTab} size="sm" />
+        <span className="tx-side-note">{universe ?? "Screener universe"}</span>
       </div>
       <div className="tx-mk-cols">
         <span>Symbol</span>
@@ -59,8 +51,8 @@ function Movers() {
         <span>{tab === "active" ? "Vol×" : tab === "highs" ? "1M" : "Chg%"}</span>
       </div>
       <div className="tx-wl-list">
-        {!market && <PanelState>Loading the market…</PanelState>}
-        {market && !rows.length && <PanelState>Nothing here right now.</PanelState>}
+        {!market && <EmptyState kind={failed ? "error" : "loading"} title={failed ? "Market movers are unavailable" : "Loading market movers"} onRetry={failed ? () => void refreshScreener() : undefined} />}
+        {market && !rows.length && <EmptyState title="No matching market movers" />}
         {rows.map((row) => (
           <MoverRow key={row.symbol} row={row} value={tab === "active" ? `${row.volRatio.toFixed(1)}×` : tab === "highs" ? pct(row.ret21, 1) : pct(row.changePct)} tone={tab === "active" ? "" : tone(tab === "highs" ? row.ret21 : row.changePct)} />
         ))}
@@ -80,18 +72,19 @@ function MoverRow({ row, value, tone: valueTone }: { row: MarketRow; value: stri
       className={`tx-mk-row ${row.symbol === activeSymbol ? "is-active" : ""}`}
       title={`${row.name} · ${row.industry}`}
       onClick={() => (idea ? openIdea(row.symbol) : updateActiveCell({ symbol: row.symbol, interval: "1d" }))}
-      onKeyDown={(event) => event.key === "Enter" && updateActiveCell({ symbol: row.symbol, interval: "1d" })}
+      onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); if (idea) openIdea(row.symbol); else updateActiveCell({ symbol: row.symbol, interval: "1d" }); } }}
     >
       <span className="tx-wl-symbol">
         <SymbolLogo symbol={row.symbol} />
-        <span className="tx-wl-symbol-text">{row.symbol}</span>
-        {idea && <span className={`tx-wl-setup tx-hz-${idea.best.screen.group}`}>{idea.hits.length}</span>}
+        <span className="tx-wl-symbol-text" title={row.symbol}>{row.symbol}</span>
+        {idea && <Pill>{idea.hits.length}</Pill>}
       </span>
       <span className="tx-wl-num">{formatPrice(row.close)}</span>
       <span className={`tx-wl-num ${valueTone}`}>{value}</span>
       <button
         type="button"
         className={`tx-mk-star tx-star ${listed ? "is-on" : ""}`}
+        aria-label={listed ? "Remove from the open list" : "Add to the open list"}
         title={listed ? "Remove from the open list" : "Add to the open list"}
         onClick={(event) => {
           event.stopPropagation();
@@ -121,6 +114,7 @@ const sortValue = (sector: SectorStat, sort: SectorSort) => (sort === "rs" ? (se
 
 function Sectors() {
   const market = useScreenerFeed((feed) => feed.data?.market);
+  const failed = useScreenerFeed((feed) => feed.data?.status === "error");
   const universe = useScreenerFeed((feed) => feed.data?.universe?.label);
   const [sort, setSort] = useState<SectorSort>("change");
   const [view, setView] = useState<"list" | "rotation">("list");
@@ -141,34 +135,15 @@ function Sectors() {
     <>
       <div className="tx-side-sub">
         <div className="tx-sector-tools">
-          <div className="tx-seg" role="tablist" aria-label="Sort sectors by">
-            {SECTOR_SORTS.map((entry) => (
-              <button
-                type="button"
-                key={entry.id}
-                title={entry.title}
-                className={view === "list" && sort === entry.id ? "is-active" : ""}
-                onClick={() => {
-                  setSort(entry.id);
-                  setView("list");
-                }}
-              >
-                {entry.label}
-              </button>
-            ))}
-          </div>
-          <div className="tx-seg" role="tablist" aria-label="Sector view">
-            <button type="button" className={view === "rotation" ? "is-active" : ""} title={RRG_NOTE} onClick={() => setView(view === "rotation" ? "list" : "rotation")}>
-              Rotation
-            </button>
-          </div>
+          <Segmented label="Sort sectors by" options={SECTOR_SORTS.map((entry) => ({ value: entry.id, label: entry.label, title: entry.title }))} value={sort} onChange={(value) => { setSort(value); setView("list"); }} size="sm" />
+          <Button size="sm" pressed={view === "rotation"} onClick={() => setView(view === "rotation" ? "list" : "rotation")}>Rotation</Button>
+          <InfoTip label="About sector rotation">{RRG_NOTE}</InfoTip>
         </div>
-        <span className="tx-side-note" title="Bars: the median move of the universe's stocks in each sector. Below each: the sector's index from the Market Data Hub, which sector strength ranks on, and its RRG quadrant against NIFTY 500.">
-          {view === "rotation" ? "RRG vs NIFTY 500 · bars: 1M median move" : `Median move${sort === "rs" ? " (1M)" : ""}`} · {universe ?? "universe"}
-        </span>
+        <span className="tx-side-note">{universe ?? "Universe"} · {view === "rotation" ? "NIFTY 500" : "Median move"}</span>
       </div>
       <div className="tx-wl-list">
-        {!market && <PanelState>Loading sectors…</PanelState>}
+        {!market && <EmptyState kind={failed ? "error" : "loading"} title={failed ? "Sector moves are unavailable" : "Loading sector moves"} onRetry={failed ? () => void refreshScreener() : undefined} />}
+        {market && !sectors.length && <EmptyState title="No sector moves available" />}
         {market && view === "rotation" && <RotationChart sectors={sectors} selected={open} onSelect={toggle} />}
         {sectors.map((sector) => (
           <SectorRow key={sector.sector} sector={sector} value={sector[shown]} max={max} open={open === sector.sector} onToggle={() => toggle(sector.sector)} />
@@ -179,26 +154,16 @@ function Sectors() {
 }
 
 function SectorRow({ sector, value, max, open, onToggle }: { sector: SectorStat; value: number; max: number; open: boolean; onToggle: () => void }) {
-  const width = `${Math.min(100, (Math.abs(value) / max) * 100) / 2}%`;
   return (
     <div className={`tx-sector ${open ? "is-open" : ""}`}>
-      <button type="button" className="tx-sector-head" onClick={onToggle}>
-        <span className="tx-sector-name">{sector.sector}</span>
-        <span className="tx-sector-bar" aria-hidden>
-          <i className={value >= 0 ? "is-up" : "is-down"} style={value >= 0 ? { left: "50%", width } : { right: "50%", width }} />
-        </span>
-        <span className={`tx-wl-num ${tone(value)}`}>{pct(value, 1)}</span>
+      <button type="button" className="tx-sector-head" onClick={onToggle} aria-expanded={open}>
+        <span className="tx-sector-name" title={sector.sector}>{sector.sector}</span>
+        <DivergingBar value={value} max={max} label={`${sector.sector}: ${pct(value, 1)}`} valueText={pct(value, 1)} />
       </button>
-      <div className="tx-sector-meta">
-        <span>{sector.count} stocks</span>
-        <span className="tx-breadth" title="Share of the sector up today">
-          <i style={{ width: `${sector.breadth * 100}%` }} />
-        </span>
-        <span>{Math.round(sector.breadth * 100)}% up</span>
-      </div>
-      {sector.index && <SectorIndexLine stat={sector.index} />}
       {open && (
         <div className="tx-sector-body">
+          <div className="tx-sector-meta"><Pill>{sector.count} stocks</Pill><Pill tone={sector.breadth >= 0.5 ? "pos" : "neg"}>{Math.round(sector.breadth * 100)}% up</Pill></div>
+          {sector.index && <SectorIndexLine stat={sector.index} />}
           {sector.index?.rrg && <RotationTimeline rrg={sector.index.rrg} />}
           <div className="tx-sector-chips">
             {sector.symbols.slice(0, 24).map((symbol) => (
@@ -264,30 +229,15 @@ function Results() {
   return (
     <>
       <div className="tx-side-sub">
-        <div className="tx-seg" role="tablist">
-          <button type="button" className={scope === "all" ? "is-active" : ""} onClick={() => setScope("all")}>
-            All
-          </button>
-          <button type="button" className={scope === "list" ? "is-active" : ""} onClick={() => setScope("list")}>
-            Open list
-          </button>
-        </div>
-        <span className="tx-side-note">NSE event calendar · last week → 5 weeks</span>
+        <Segmented label="Results scope" options={[{ value: "all", label: "All" }, { value: "list", label: "Open list" }]} value={scope} onChange={setScope} size="sm" />
+        <InfoTip label="About results calendar">NSE calendar · last week through five weeks ahead. Results screens use price and volume reactions.</InfoTip>
       </div>
       <div className="tx-wl-list">
-        {!results && <PanelState>Loading the results calendar…</PanelState>}
+        {!results && <EmptyState kind="loading" title="Loading results calendar" />}
         {results && !results.available && (
-          <PanelState>
-            NSE&apos;s results calendar couldn&apos;t be reached from the server, so dates aren&apos;t shown.
-            <br />
-            The Results screens still work — they read the price/volume reaction itself.
-            <br />
-            <button type="button" className="tx-btn-outline tx-retry" onClick={() => void loadResultsCalendar(true)}>
-              Try again
-            </button>
-          </PanelState>
+          <EmptyState kind="error" title="Results calendar is unavailable" onRetry={() => void loadResultsCalendar(true)} />
         )}
-        {results?.available && !days.length && <PanelState>No results dates in this window{scope === "list" ? " for the open list" : ""}.</PanelState>}
+        {results?.available && !days.length && <EmptyState title="No matching result dates" />}
         {days.map(([date, events]) => (
           <div key={date} className="tx-cal-day">
             <div className={`tx-cal-date ${date === today ? "is-today" : date < today ? "is-past" : ""}`}>
@@ -316,17 +266,18 @@ function CalendarRow({ event }: { event: ResultsEvent }) {
       className={`tx-mk-row tx-cal-row ${event.symbol === activeSymbol ? "is-active" : ""}`}
       title={event.purpose}
       onClick={() => updateActiveCell({ symbol: event.symbol, interval: "1d" })}
-      onKeyDown={(keyEvent) => keyEvent.key === "Enter" && updateActiveCell({ symbol: event.symbol, interval: "1d" })}
+      onKeyDown={(keyEvent) => { if (keyEvent.target === keyEvent.currentTarget && (keyEvent.key === "Enter" || keyEvent.key === " ")) { keyEvent.preventDefault(); updateActiveCell({ symbol: event.symbol, interval: "1d" }); } }}
     >
       <span className="tx-wl-symbol">
         <SymbolLogo symbol={event.symbol} />
         <span className="tx-wl-symbol-text">{event.symbol}</span>
-        {idea && <span className={`tx-wl-setup tx-hz-${idea.best.screen.group}`}>{idea.hits.length}</span>}
+        {idea && <Pill>{idea.hits.length}</Pill>}
       </span>
       <span className="tx-cal-company">{event.company}</span>
       <button
         type="button"
         className={`tx-mk-star tx-star ${listed ? "is-on" : ""}`}
+        aria-label={listed ? "Remove from the open list" : "Add to the open list"}
         title={listed ? "Remove from the open list" : "Add to the open list"}
         onClick={(clickEvent) => {
           clickEvent.stopPropagation();

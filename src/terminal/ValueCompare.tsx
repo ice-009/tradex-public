@@ -1,5 +1,7 @@
 "use client";
 
+import { Disclosure, IconButton, DataTable, Button, EmptyState, ProgressRing } from "@/terminal/kit";
+
 import { useState } from "react";
 import type { ValueRow } from "@/core/value/types";
 import { MiniSpark } from "./ValueCharts";
@@ -14,17 +16,7 @@ import { LISTS } from "./valueModel";
 
 export const MAX_PINNED = 4;
 
-export function ValueCompare({
-  pinned,
-  rows,
-  onOpen,
-  onPin,
-}: {
-  pinned: string[];
-  rows: Map<string, ValueRow>;
-  onOpen: (symbol: string) => void;
-  onPin: (symbol: string) => void;
-}) {
+export function ValueCompare({ pinned, rows, onOpen, onPin }: { pinned: string[]; rows: Map<string, ValueRow>; onOpen: (symbol: string) => void; onPin: (symbol: string) => void }) {
   const [draft, setDraft] = useState("");
   const stocks = pinned.map((symbol) => rows.get(symbol)).filter((row): row is ValueRow => Boolean(row));
   const missing = pinned.filter((symbol) => !rows.has(symbol));
@@ -63,11 +55,11 @@ export function ValueCompare({
             </option>
           ))}
       </datalist>
-      <button type="submit" className="tx-btn" disabled={full || !rows.has(draft.trim().toUpperCase())}>
+      <Button size="sm" variant="ghost" type="submit" className="tx-btn" disabled={full || !rows.has(draft.trim().toUpperCase())}>
         <Icons.plus size={14} /> Add
-      </button>
+      </Button>
       <span className="tx-val-count">
-        {pinned.length} of {MAX_PINNED} pinned
+        <ProgressRing value={pinned.length} max={MAX_PINNED} label={`${pinned.length} of ${MAX_PINNED} pinned`} />
       </span>
     </form>
   );
@@ -76,10 +68,8 @@ export function ValueCompare({
     return (
       <div className="tx-val-page">
         {addForm}
-        <div className="tx-scr-state" data-testid="value-compare-empty">
-          <Icons.list size={22} />
-          <strong>Nothing to compare yet</strong>
-          <span>Open a stock and press Compare (or add one by symbol above) to pin up to {MAX_PINNED} stocks and see them side by side.</span>
+        <div data-testid="value-compare-empty">
+          <EmptyState title="Nothing to compare yet" />
         </div>
       </div>
     );
@@ -90,15 +80,15 @@ export function ValueCompare({
     ["Value", (r) => r.scores.value],
     ["Quality", (r) => r.scores.quality],
     ["Trend", (r) => r.scores.trend],
-    ["Growth", (r) => (r.financial ? null : r.scores.growth)],
+    ["Growth", (r) => (r.financial ? null : r.scores.growth)]
   ];
 
   return (
     <div className="tx-val-page">
       {addForm}
-      {missing.length > 0 && <p className="tx-val-sub">Not scored on this day: {missing.join(", ")}.</p>}
+      {missing.length > 0 && <Disclosure summary="Details">Not scored on this day: {missing.join(", ")}.</Disclosure>}
       <div className="tx-val-tablewrap">
-        <table className="tx-scr-table tx-val-table tx-val-compare" aria-label="Compare pinned stocks" style={{ ["--cols" as string]: stocks.length }}>
+        <DataTable caption="Compare pinned stocks" className="tx-val-table tx-val-compare">
           <thead>
             <tr>
               <th className="is-left" />
@@ -109,9 +99,7 @@ export function ValueCompare({
                       <b>{row.symbol}</b>
                       <span>{row.name}</span>
                     </button>
-                    <button type="button" className="tx-icon-btn" onClick={() => onPin(row.symbol)} aria-label={`Unpin ${row.symbol}`} title="Unpin">
-                      <Icons.x size={14} />
-                    </button>
+                    <IconButton label={`Unpin ${row.symbol}`} icon={<Icons.x size={14} />} onClick={() => onPin(row.symbol)} />
                   </div>
                   <MiniSpark spark={row.spark} width={120} height={28} />
                   <span className="tx-val-sub">{row.lists.map((id) => LISTS[id].label).join(" · ") || (row.financial ? "Financial" : row.industry || row.sector)}</span>
@@ -133,7 +121,11 @@ export function ValueCompare({
                     <td key={stocks[i].symbol} className={`is-left ${value !== null && value === best ? "is-best" : ""}`}>
                       <span className="tx-val-cmpbar" title={value === null ? "No score" : `${label}: ${Math.round(value * 100)} of 100`}>
                         <i>
-                          <b style={{ width: `${value === null ? 0 : Math.round(value * 100)}%` }} />
+                          <b
+                            style={{
+                              width: `${value === null ? 0 : Math.round(value * 100)}%`
+                            }}
+                          />
                         </i>
                         {value === null ? "–" : Math.round(value * 100)}
                       </span>
@@ -170,9 +162,9 @@ export function ValueCompare({
               ))}
             </tr>
           </tbody>
-        </table>
+        </DataTable>
       </div>
-      <p className="tx-val-sub">● marks the best value in each row among these stocks (lower is better for P/E, P/B and debt). Scores are percentile ranks, 100 = best of the group.</p>
+      <Disclosure summary="Details">● marks the best value in each row among these stocks (lower is better for P/E, P/B and debt). Scores are percentile ranks, 100 = best of the group.</Disclosure>
     </div>
   );
 }

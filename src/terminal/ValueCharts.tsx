@@ -1,5 +1,7 @@
 "use client";
 
+import { EmptyState } from "@/terminal/kit";
+
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { dayLabel, pct } from "./valueModel";
 
@@ -150,7 +152,7 @@ export function Sparkline({ spark, asOf }: { spark: number[]; asOf: number }) {
     return { plotW, x, y, line, area: `${line}L${x(n - 1).toFixed(1)},${SPARK_H - SPAD.bottom}L${x(0).toFixed(1)},${SPARK_H - SPAD.bottom}Z` };
   }, [width, n, spark]);
 
-  if (n < 2) return <p className="tx-dim">No price history.</p>;
+  if (n < 2) return <EmptyState compact title="No price history" />;
   const last = spark[n - 1];
   const onMove = (event: React.PointerEvent<SVGSVGElement>) => {
     if (!geo) return;
@@ -422,7 +424,7 @@ export function LineChart({
     return { x, y, plotW, d, ticks: niceTicks(y0, y1, 3), years };
   }, [width, n, points, reference]);
 
-  if (n < 2) return <p className="tx-dim">Not enough history.</p>;
+  if (n < 2) return <EmptyState compact title="Not enough history" />;
   const onMove = (event: React.PointerEvent<SVGSVGElement>) => {
     if (!geo) return;
     const rect = event.currentTarget.getBoundingClientRect();
