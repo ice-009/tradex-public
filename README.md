@@ -37,11 +37,11 @@
 
 **Exploring the screens**
 - 17 screens in four horizons: **BTST** (overnight), **Swing** (3–10 sessions), **15–30 days** and **Results** (post-earnings drift and gaps). Each cites its sources.
-- Screens with no edge in the 5-year test are hidden by default ("Show all screens" brings them back); each is labelled *works in any market*, *uptrends only* or *no edge in 5-year test*.
+- Screens with no edge in the 5-year test are hidden by default ("More filters" › "Show all screens" brings them back); each carries a mark for *works in any market*, *uptrends only* or *no edge in 5-year test*.
 - Every match comes with a **trade plan** (entry, stop, target, exit rule) and a **100-point setup score** across eight factors: trend, relative strength, accumulation, pattern, reward:risk, stop distance, extension and track record. Penalties apply for results inside the holding period, gaps and falling days.
-- **Live during the session:** setups are re-checked against fresh quotes every ~30–60 s (paced from the remaining API budget, with socket ticks laid over the top). Setups that appear after the opening scan get a **NEW** badge, and the **N new** button sorts them to the top.
+- **Live during the session:** setups are re-checked against fresh quotes every ~30–60 s (paced from the remaining API budget, with socket ticks laid over the top). Setups that appear after the opening scan get a **New** badge, and the **N new** button (under "More filters") sorts them to the top.
 - **Market context:** a regime badge (NIFTY vs its 50/200-day averages plus breadth), sector strength (each sector index's 1-month return, from the hub's index history back to 2012; a clearly labelled synthetic equal-weight basket where no NSE index reaches back that far) and the NSE **F&O ban list** all feed the score. Relative strength is volatility-adjusted (6 and 12 months) with credit for trading near the 52-week high.
-- **Track record** shows how often each screen's past signals hit target before stop. **Compare** ranks a whole watchlist side by side.
+- **Track record** shows how often each screen's past signals hit target before stop. **Compare** ranks a whole watchlist side by side: the plans in columns, and each score factor as a row of dots on one scale.
 - Live watchlists (every F&O stock, grouped by sector), market movers, sector strength and an NSE results calendar.
 - **Alerts that fire with the browser closed:** price levels, % moves, today's sealed buy-stop ideas and your open trades' stops and targets, checked on the server during market hours. Delivered as terminal toasts, to your own Telegram bot and by web push, plus an **08:45 IST pre-market brief**. See [Alerts and the morning brief](#alerts-and-the-morning-brief).
 - An **Options** panel (right sidebar): the charted stock's or index's implied volatility from NSE's F&O archive back to 2001 — near, next and 30-day ATM IV, its rank against the past year, 25-delta skew, the put–call ratio, max pain and the OI walls, the move the ATM straddle prices to expiry, and an IV history chart — plus every underlying that day, sortable by IV rank. Information only: option signals aren't scored until they pass the Signal Lab.
@@ -144,7 +144,7 @@ Tradex gets all its market data from a [Market Data Hub](https://github.com/ice-
    HUB_URL=http://127.0.0.1:8787      # or your hub's HTTPS address
    HUB_KEY=mdh_…
    ```
-4. Restart Tradex. The top bar's meter reads **Hub** with the hub's broker budget; click it for the read-only **Market data** panel: the hub's health and how fresh each dataset is.
+4. Restart Tradex. The top bar's hub dot turns green, with the hub's broker budget in its tooltip; click it for the read-only **Market data** panel: the hub's health and how fresh each dataset is.
 
 Without `HUB_URL` and `HUB_KEY` (or while the hub is unreachable) Tradex shows a **Connect a Market Data Hub** banner, charts draw labelled sample data, and the screener, backtests and plan wait for real data. A hub without a broker login works too: Tradex detects its end-of-day mode (`/v1/status` → `mode`) and behaves as described in [Try Tradex without a broker](#try-tradex-without-a-broker-start-here).
 
@@ -281,7 +281,7 @@ All settings live in `.env`. [`.env.example`](.env.example) documents each one.
 | `METRICS_TOKEN` | Bearer token a Prometheus scraper uses for `/api/metrics` (otherwise a signed-in session is needed) |
 | `TRADEX_PORT`, `TRADEX_BIND`, `TRADEX_URL`, `HUB_REF`, `TRADEX_VERSION`, `FYERS_*` | Docker Compose only: where Tradex is published, which hub to build, which release image to run, and the hub's broker login |
 
-**Why is a number old?** Open **`/health`** (also linked from the top bar's hub meter → Market data panel). It shows the hub connection, how fresh each dataset is (the hub's NSE files and Tradex's own copies), the broker budget, every live socket between the broker and your browser, background jobs and the server's recent warnings and errors, with a plain-language list of what is stale and why. Its **Data quality** card lists what the hub's checks found after each evening import (missing sessions, files for the wrong date, price outliers, broker-vs-NSE closes, lot-size and F&O-list changes); new findings also flash in the terminal.
+**Why is a number old?** Open **`/health`** (also in the account menu, the ⌘K palette, and the top bar's hub dot → Market data panel). It shows the hub connection, how fresh each dataset is (the hub's NSE files and Tradex's own copies), the broker budget, every live socket between the broker and your browser, background jobs and the server's recent warnings and errors, with a plain-language list of what is stale and why. Its **Data quality** card lists what the hub's checks found after each evening import (missing sessions, files for the wrong date, price outliers, broker-vs-NSE closes, lot-size and F&O-list changes); new findings also flash in the terminal.
 
 In the Docker image, `DATABASE_URL` is `file:/data/tradex.db` and `.cache/` points into the `/data` volume.
 

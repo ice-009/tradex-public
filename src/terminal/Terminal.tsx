@@ -9,6 +9,7 @@ import { DrawingToolbar } from "./DrawingToolbar";
 import { IndicatorsDialog } from "./IndicatorsDialog";
 import { LayoutNameDialog, LayoutToast, type LayoutDialogState } from "./LayoutsMenu";
 import { SymbolSearch } from "./SymbolSearch";
+import { CommandPalette, ShortcutsDialog } from "./CommandPalette";
 import { TopBar } from "./TopBar";
 import { HubBanner } from "./HubBanner";
 import { LiveOnly, ReplayBar, TimeMachineBanner } from "./TimeMachine";
@@ -88,6 +89,8 @@ function Workspace() {
   const [indicatorsOpen, setIndicatorsOpen] = useState(false);
   const [guide, setGuide] = useState<"smc" | null>(null);
   const [layoutDialog, setLayoutDialog] = useState<LayoutDialogState | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   useScreenerPolling(useTerminal((state) => state.screener.universe));
   // The Time Machine shows a past day: live-only panels and watchers are off.
   const pastDay = useTimeMachine((state) => state.asOf !== null);
@@ -122,13 +125,15 @@ function Workspace() {
   }, []);
 
   const cellCount = LAYOUTS.find((entry) => entry.id === layout)?.cells ?? 1;
-  const modalOpen = Boolean(search) || indicatorsOpen || Boolean(layoutDialog) || Boolean(guide);
+  const modalOpen = Boolean(search) || indicatorsOpen || Boolean(layoutDialog) || Boolean(guide) || palette || shortcuts;
 
   const ui = useMemo<TerminalUI>(
     () => ({
       openSearch: (options) => setSearch({ query: options?.query ?? "", mode: options?.mode ?? "chart" }),
       openIndicators: () => setIndicatorsOpen(true),
       openGuide: (name) => setGuide(name),
+      openPalette: () => setPalette(true),
+      openShortcuts: () => setShortcuts(true),
     }),
     [],
   );
@@ -136,8 +141,19 @@ function Workspace() {
   const onKeyDown = useCallback(
     (event: KeyboardEvent) => {
       if (modalOpen) return;
+      // ⌘K / Ctrl+K: the command palette, also from inside a field (#146).
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPalette(true);
+        return;
+      }
       const target = event.target as HTMLElement | null;
       if (target && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName))) return;
+      if (event.key === "?" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        setShortcuts(true);
+        return;
+      }
       const engine = engines.get(getState().activeCell);
 
       if (event.key === "Escape") {
@@ -229,6 +245,8 @@ function Workspace() {
         />
       )}
       {indicatorsOpen && <IndicatorsDialog onClose={() => setIndicatorsOpen(false)} />}
+      {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
       {guide === "smc" && <SmcGuide onClose={() => setGuide(null)} />}
       {layoutDialog && <LayoutNameDialog dialog={layoutDialog} onClose={() => setLayoutDialog(null)} />}
       <LayoutToast />

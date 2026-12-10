@@ -38,13 +38,14 @@ test("open a chart: symbol search, interval, legend", async ({ page }) => {
 
 test("run a screen: the screener lists ideas and opens one on the chart", async ({ page }) => {
   await openDockTab(page, "Explore");
-  const rows = page.locator(".tx-scr-table tbody tr");
+  const rows = page.getByRole("table", { name: "Trade ideas" }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeGreaterThan(3);
 
   // Narrow to one horizon, then open the first idea.
-  await page.locator(".tx-scr-tab.tx-hz-swing").click();
-  await expect(page.locator(".tx-scr-tab.tx-hz-swing")).toHaveClass(/is-active/);
+  const swing = page.getByRole("tab", { name: /^Swing/ });
+  await swing.click();
+  await expect(swing).toHaveAttribute("aria-selected", "true");
   await expect(rows.first()).toBeVisible();
   const symbol = (await rows.first().locator(".tx-scr-symbol").textContent())!.trim();
   await rows.first().click();

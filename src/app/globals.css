@@ -729,35 +729,6 @@ select.tx-input option { background: var(--surface-2); color: var(--text); }
   font-weight: var(--fw-semibold);
 }
 
-.tx-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  margin-right: var(--sp-1);
-  padding: 0 var(--sp-2);
-  height: 24px;
-  border-radius: var(--r-sm);
-  color: var(--text-muted);
-  font-size: var(--fs-sm);
-  font-weight: var(--fw-medium);
-  white-space: nowrap;
-}
-.tx-status-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: var(--r-full); background: var(--text-subtle); }
-.tx-status-live .tx-status-dot { background: var(--pos); animation: pulse 2.4s ease-in-out infinite; }
-.tx-status-connecting .tx-status-dot { background: var(--warn); }
-.tx-status-delayed .tx-status-dot { background: var(--warn); }
-.tx-status-offline .tx-status-dot { background: var(--neg); }
-.tx-status-eod .tx-status-dot { background: var(--accent-text); }
-
-/* Broker API usage meter */
-.tx-api-meter { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; margin-right: var(--sp-1); padding: 0 var(--sp-2); color: var(--text-subtle); font-size: var(--fs-xs); font-weight: var(--fw-medium); white-space: nowrap; cursor: default; }
-.tx-api-meter-bar { position: relative; width: 32px; height: 3px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
-.tx-api-meter-bar i { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: var(--text-subtle); }
-.tx-api-meter.is-warn { color: var(--warn); }
-.tx-api-meter.is-warn .tx-api-meter-bar i { background: var(--warn); }
-.tx-api-meter.is-bad { color: var(--neg); }
-.tx-api-meter.is-bad .tx-api-meter-bar i { background: var(--neg); }
 
 /* ---------- Left drawing toolbar ---------- */
 .tx-tools {
@@ -1279,14 +1250,6 @@ select.tx-input option { background: var(--surface-2); color: var(--text); }
 
 /* Symbol details */
 .tx-side-bottom { flex: 0 0 auto; min-height: 80px; overflow-y: auto; scrollbar-width: thin; }
-.tx-details { padding: var(--sp-4) var(--sp-4) var(--sp-4); border-top: 1px solid var(--border); }
-.tx-side-bottom .tx-details { border-top: 1px solid var(--border); }
-.tx-details-symbol { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--fs-xl); font-weight: var(--fw-semibold); letter-spacing: -0.005em; }
-.tx-details-symbol .tx-tag { height: 16px; padding: 0 5px; font-size: var(--fs-2xs); font-weight: var(--fw-semibold); letter-spacing: 0.05em; text-transform: uppercase; }
-.tx-details-name { margin-top: 2px; color: var(--text-subtle); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tx-details-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
-.tx-details-ltp { font-size: var(--fs-3xl); font-weight: var(--fw-semibold); letter-spacing: -0.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.tx-details-chg { font-size: var(--fs-md); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
 .tx-range { margin-top: var(--sp-4); }
 .tx-range-labels { display: flex; justify-content: space-between; color: var(--text-subtle); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
 .tx-range-track { position: relative; height: 3px; margin-top: 6px; border-radius: var(--r-full); background: var(--surface-3); }
@@ -1891,7 +1854,6 @@ select.tx-input option { background: var(--surface-2); color: var(--text); }
 .tx-dock-dot.is-error { background: var(--neg); }
 .tx-dock-hl { display: inline-flex; gap: 6px; font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
 .tx-hl-live { width: 6px; height: 6px; border-radius: var(--r-full); background: var(--pos); }
-.tx-dock-hint { display: inline-flex; align-items: center; gap: 3px; margin-left: var(--sp-2); color: var(--text-subtle); font-size: var(--fs-xs); white-space: nowrap; }
 .tx-dock-btn {
   display: grid;
   place-items: center;
@@ -2195,24 +2157,16 @@ button, a, [role="button"], input, select { touch-action: manipulation; }
   .tx-legend-setup { font-size: 0; gap: 0; padding: 2px 5px; }
 }
 
-/* Top bar gets tight below the 14" width. */
-@media (max-width: 1280px) {
-  .tx-api-meter-bar { display: none; }
-}
 @media (max-width: 900px) {
   .tx-side { display: none; }
   .tx-tb-btn span { display: none; }
   .tx-symbol-btn span { display: inline; }
   .tx-widgetbar { display: none; }
-  .tx-dock-hint { display: none; }
   .tx-symbol-btn { min-width: 112px; }
-  .tx-api-meter { display: none; }
   /* The account menu's avatar is a span too: keep it. */
   .tx-tb-btn span.tx-avatar { display: grid; }
-  /* Room for the theme and account menus at iPad-portrait width: no logo or separators, and
-     the feed status keeps its coloured dot (the words are in its tooltip). */
+  /* Room for the app controls at iPad-portrait width: no logo or separators. */
   .tx-brand, .tx-topbar > .tx-tb-sep { display: none; }
-  .tx-status { gap: 0; font-size: 0; }
 }
 
 /* Sidebar becomes a drawer over the chart when there isn't room for it (iPad portrait). */
@@ -2250,7 +2204,6 @@ button, a, [role="button"], input, select { touch-action: manipulation; }
   .tx-tb-intervals { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .tx-tb-intervals::-webkit-scrollbar { display: none; }
   .tx-tb-intervals > .tx-interval { flex-shrink: 0; }
-  .tx-tm-picker { margin-right: 0; }
 
   .tx-body.has-panel > .tx-tools,
   .tx-body.has-panel > .tx-widgetbar,
@@ -2271,7 +2224,7 @@ button, a, [role="button"], input, select { touch-action: manipulation; }
   .tx-dock { height: calc(42px + env(safe-area-inset-bottom)); }
   .tx-dock-tab { height: 34px; }
   .tx-dock-btn { width: 40px; height: 34px; }
-  .tx-dock-hint, .tx-scr-info ol.tx-scr-rules li:nth-child(2) { display: none; }
+  .tx-scr-info ol.tx-scr-rules li:nth-child(2) { display: none; }
   .tx-scr-tab, .tx-scr-tabs, .tx-scr-head { height: 44px; }
   .tx-scr-chip, .tx-scr-filters .tx-input, .tx-scr-search { height: 34px; }
   .tx-scr-table td { height: 44px; }
@@ -2328,7 +2281,7 @@ button, a, [role="button"], input, select { touch-action: manipulation; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .reveal, .flash-up, .flash-down, .tx-status-live .tx-status-dot, .tx-hl-status.is-live i, .tx-hl-row,
+  .reveal, .flash-up, .flash-down, .tx-hl-status.is-live i, .tx-hl-row,
   .tx-toast, .tx-alert-toast, .tx-menu, .tx-flyout, .tx-modal { animation: none !important; }
 }
 
@@ -2347,8 +2300,6 @@ tr.is-stale:hover > td { opacity: 0.85; }
 .tx-setup-status.is-triggered strong { color: var(--pos); }
 
 /* ---------- Market data panel: provided by your hub (src/terminal/MarketDataDialog.tsx) ---------- */
-button.tx-api-meter { border: 0; background: transparent; font: inherit; cursor: pointer; }
-button.tx-api-meter:hover { background: var(--surface-2); color: var(--text); }
 .tx-mdata { display: flex; flex-direction: column; gap: var(--sp-3, 12px); font-size: var(--fs-sm, 12px); }
 .tx-mdata-intro, .tx-mdata-message { margin: 0; color: var(--text-muted, var(--text-subtle)); line-height: 1.5; }
 .tx-mdata-error { margin: 0; color: var(--neg); }
@@ -2494,12 +2445,7 @@ button.tx-api-meter:hover { background: var(--surface-2); color: var(--text); }
 .tx-regime.is-risk-off i { background: var(--neg); }
 
 /* ---------- Time Machine (src/terminal/TimeMachine.tsx, issue #31) ---------- */
-.tx-status-past { color: var(--warn); }
-.tx-status-past .tx-status-dot { background: var(--warn); }
-.tx-tm-picker { display: flex; align-items: center; gap: 4px; margin-right: var(--sp-2, 8px); }
-.tx-tm-label { font-size: var(--fs-sm, 12px); color: var(--text-subtle); }
 .tx-tm-date { height: 26px; padding: 0 6px; font-size: var(--fs-sm, 12px); color-scheme: dark; }
-.tx-tm-picker.is-on .tx-tm-date { border-color: var(--warn-border); background: var(--warn-soft); }
 .tx-tm-banner { background: var(--warn-soft); border-bottom-color: var(--warn-border); }
 .tx-tm-facts { flex-basis: 100%; margin: 0; padding: 0 0 0 18px; display: grid; gap: 2px; }
 .tx-tm-facts .is-unknown { color: var(--text-subtle); }
@@ -2507,4 +2453,3 @@ button.tx-api-meter:hover { background: var(--surface-2); color: var(--text); }
 .tx-tm-off p { margin: 0; }
 .tx-tm-note { padding: var(--sp-3, 12px); color: var(--text-subtle); font-size: var(--fs-sm, 12px); }
 .tx-tm-chart-note { position: absolute; bottom: 38px; left: 10px; z-index: 2; max-width: 60%; height: 20px; line-height: 20px; padding: 0 var(--sp-2); border: 1px solid var(--warn-border); border-radius: var(--r-sm); background: color-mix(in srgb, var(--bg) 85%, transparent); color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 900px) { .tx-tm-label { display: none; } }
