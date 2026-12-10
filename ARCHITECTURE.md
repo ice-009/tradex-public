@@ -95,6 +95,10 @@ Rules for a section built on the kit (the checklist of #144):
 - **Keyboard**: every control reachable with a visible focus ring; icon-only buttons through `IconButton`. Keep accessible names stable: e2e tests find controls by role and name.
 - Pure helpers (layout maths, formatting, roving focus) go in a `.ts` file with a vitest test next to it, as `kit/logic.ts` does; the components stay thin.
 
+## The shell: top bar, dock, right rail, command palette (issue #146)
+
+The frame around the panels, on the kit. **Top bar** (`TopBar.tsx`): the symbol and intervals, then two labelled groups: *Chart* (chart type, indicators, layout, saved layouts) and *App* (the ⌘K button, the **Live / Replay pill** `ReplayPill.tsx`, the hub's status dot, the icon-only theme button, the account menu with links to `/brief` and `/health`). **Command palette** (`CommandPalette.tsx`, ⌘K / Ctrl+K, also from inside a field): symbols as you type, every dock tab, every side panel, and actions (new alert, replay a day / back to live, toggle theme, indicators, next / previous idea, maximize or close the panel, brief, health, keyboard shortcuts, sign out), with intervals and layouts once you type. `?` opens the **keyboard shortcuts** list (`ShortcutsDialog`). **Dock** (`Dock.tsx`): tabs in two groups, *Trade* (Plan, Paper in a replay, Explore, Compare, Flow, Day High/Low) and *Research* (Backtest, Lab, Value), with a divider; at ≤ 900 px each tab shows an icon and a short name. The previous / next idea arrows show only while Plan or Explore is open or the chart is on an idea (`[` `]` work everywhere). **Right rail** (`SymbolDetails.tsx`): the symbol card is a one-line strip by default (symbol, last, change, the day's range as a bar, a pill when the stock has a setup), so the side panel above gets the full height; a click opens the setup card and the day's numbers, remembered per device (`localStorage` `tradex.symbolCardOpen`). **Pages** (`PageBar.tsx`): `/brief` and `/health` share the terminal's top-bar pattern with a "← Terminal" link, and are built from kit Sections, Stats, Pills, rings and DataTables. Pure helpers (palette matching, quick replay days, feed and hub tones, dock groups) are in `shellModel.ts` with tests; styles in `shell.css` and `pages.css`.
+
 ## Market data: the Market Data Hub
 
 Tradex fetches no market data itself. Everything — candles, quotes, live prices, daily bars with delivery %, open interest, the F&O list, lot sizes, the ban list, results dates, futures contracts, daily option summaries — comes from a [Market Data Hub](https://github.com/ice-009/market-data-hub): a separate service that owns the one broker login, its request budget and live socket, and NSE's daily files, and serves them to every app over HTTP with an API key (`HUB_URL`, `HUB_KEY`). Tradex's key needs only the read scopes `history`, `live` and `fo`; backfills and downloads are run on the hub.
@@ -134,7 +138,7 @@ Without `HUB_URL`/`HUB_KEY`, or while the hub is unreachable, charts draw clearl
 | `selectSources.ts`, `index.ts` | Wiring: `hub, sample` with a hub, `sample` alone without one. Sources are built from factories, so the hub source isn't constructed without its settings. `DATA_SOURCES` from earlier versions is ignored with a warning. |
 | `seriesKey.ts` | Keys of stored candle series (`NSE:SBIN-EQ:D`, `NSE:SBIN26NOVFUT:1`): unchanged from earlier versions, so their stored candles are reused. |
 
-**What the app sees:** charts get `source` (`broker` or `sample`), `sourceId` and a `sourceReason` when sample data answered; quotes carry `source` and `delayed`; ticks carry `source` and `polled`; the top bar shows **Live**, **Delayed** or **Feed offline**, and the hub's meter.
+**What the app sees:** charts get `source` (`broker` or `sample`), `sourceId` and a `sourceReason` when sample data answered; quotes carry `source` and `delayed`; ticks carry `source` and `polled`; the top bar's Live / Replay pill shows **Live**, **Delayed**, **End-of-day** or **Offline**, next to the hub's status dot.
 
 ### Hub client (`src/server/providers/hub`)
 
@@ -229,7 +233,7 @@ Lots and prices meet in `lotInTodayShares`: the daily bars are adjusted to today
 
 ### The Time Machine (`?asOf=YYYY-MM-DD`, issue #31)
 
-The whole terminal as it was at a past day's close, with nothing from after it. The day lives in the URL (`/?asOf=2020-03-23`; the top bar's **As of** picker sets it) and in `src/client/timeMachine.ts`; `src/client/api.ts` adds it to every endpoint that answers as of a day, so no caller can forget it. The server decides what was known: `services/timeMachine.ts` (`pastDay`) snaps the day to the last session on or before it from the hub's calendar (`/v1/calendar`, through `asOf.tradingDays`; without it weekends are skipped and the answer says holidays weren't checked). Today or later is the live terminal.
+The whole terminal as it was at a past day's close, with nothing from after it. The day lives in the URL (`/?asOf=2020-03-23`; the top bar's **Live / Replay** pill sets it: a calendar popover with quick picks, and while replaying an amber "Replaying 13 Jun · Back to live" chip) and in `src/client/timeMachine.ts`; `src/client/api.ts` adds it to every endpoint that answers as of a day, so no caller can forget it. The server decides what was known: `services/timeMachine.ts` (`pastDay`) snaps the day to the last session on or before it from the hub's calendar (`/v1/calendar`, through `asOf.tradingDays`; without it weekends are skipped and the answer says holidays weren't checked). Today or later is the live terminal.
 
 | What | As of day D | How it can't see later |
 |---|---|---|
@@ -268,7 +272,7 @@ The hub enforces the broker's limits (Fyers' Standard plan: 5 calls a second, 50
 - Watchlist quotes may be up to 5 minutes old on Standard; on-screen rows and charts stream live.
 - Screener quotes are refreshed during market hours at a pace worked out from the `refresh` budget left for the session (~35 s for the F&O list on Standard, never under 15 s).
 
-The top bar's meter (`/api/broker/usage`) shows the hub's calls today against its cap; clicking it opens the read-only **Market data** panel (`/api/data/hub`): the hub's health, problems and warnings, and how fresh each dataset is.
+The top bar's hub dot (`/api/broker/usage`) is green, amber past 70 % of the day's broker budget, or red (hub down, rate-limited, past 90 %), with a ring for the share used and the numbers in its tooltip; clicking it opens the read-only **Market data** panel (`/api/data/hub`): the hub's health, problems and warnings, and how fresh each dataset is.
 
 ## Health, logs and metrics
 

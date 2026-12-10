@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { CHART_TYPES } from "@/chart/types";
 import { FAVORITE_INTERVALS, INTERVALS, INTERVAL_META } from "@/core/market/intervals";
@@ -13,17 +13,16 @@ import { LAYOUTS, setLayout, updateActiveCell, useTerminal } from "./store";
 import { Icons, LayoutIcon } from "./icons";
 import { LayoutsMenu, type LayoutDialogState } from "./LayoutsMenu";
 import { Dropdown, useTerminalUI } from "./ui";
-import { TimeMachinePicker } from "./TimeMachine";
+import { ReplayPill } from "./ReplayPill";
+import { hubState } from "./shellModel";
 import { ThemeMenu } from "./ThemeMenu";
-import { useTimeMachine } from "@/client/timeMachine";
 
-const STATUS_LABEL: Record<LiveStatus, string> = {
-  idle: "Idle",
-  connecting: "Connecting",
-  live: "Live",
-  delayed: "Delayed",
-  offline: "Feed offline",
-};
+// The top bar (#146): the symbol and interval, then the chart controls as one
+// group, then the app controls as another: the command palette (⌘K), the Live /
+// Replay pill (the feed's state, and the Time Machine's entry), the hub's status
+// dot, the theme and the account menu.
+
+const noSubscribe = () => () => {};
 
 export function TopBar({ onLayoutDialog }: { onLayoutDialog: (dialog: LayoutDialogState) => void }) {
   const cell = useTerminal((state) => state.cells[state.activeCell]);
@@ -32,7 +31,8 @@ export function TopBar({ onLayoutDialog }: { onLayoutDialog: (dialog: LayoutDial
   const { data: session } = useSession();
   const [status, setStatus] = useState<LiveStatus>(liveHub.status);
   const usage = useApiUsage();
-  const pastDay = useTimeMachine((state) => state.info?.label ?? state.asOf);
+  // "⌘" on Apple devices, "Ctrl " elsewhere (the server and first paint say ⌘).
+  const modKey = useSyncExternalStore(noSubscribe, () => (/Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl "), () => "⌘");
 
   useEffect(() => liveHub.onStatus(setStatus), []);
 
@@ -41,6 +41,12 @@ export function TopBar({ onLayoutDialog }: { onLayoutDialog: (dialog: LayoutDial
   const off = (value: (typeof INTERVALS)[number]["value"]) => endOfDay && INTERVAL_META[value].intraday;
   const moreIntervals = INTERVALS.filter((meta) => !FAVORITE_INTERVALS.includes(meta.value));
   const intervalIsMore = !FAVORITE_INTERVALS.includes(cell.interval);
+  const statusTitle = [
+    endOfDay ? `${END_OF_DAY_LABEL}. ${END_OF_DAY_STATUS_HINT}` : status === "delayed" ? "No live stream from the hub: prices are polled every ~15 s" : "Market data feed",
+    usage ? hubSummary(usage.hub) : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   return (
     <header className="tx-topbar">
@@ -105,122 +111,119 @@ export function TopBar({ onLayoutDialog }: { onLayoutDialog: (dialog: LayoutDial
       <span className="tx-tb-break" aria-hidden />
       <span className="tx-tb-sep" />
 
-      <Dropdown
-        title="Chart type"
-        trigger={
-          <>
-            <Icons.candles size={17} />
-            <Icons.chevronDown size={13} />
-          </>
-        }
-      >
-        {(close) => (
-          <>
-            {CHART_TYPES.map((type) => (
+      {/* Chart controls: what the active chart draws and how the charts are laid out. */}
+      <div className="tx-tb-tools" role="group" aria-label="Chart">
+        <Dropdown
+          title="Chart type"
+          trigger={
+            <>
+              <Icons.candles size={17} />
+              <Icons.chevronDown size={13} />
+            </>
+          }
+        >
+          {(close) => (
+            <>
+              {CHART_TYPES.map((type) => (
+                <button
+                  type="button"
+                  key={type.value}
+                  className={`tx-menu-item ${cell.chartType === type.value ? "is-active" : ""}`}
+                  onClick={() => {
+                    updateActiveCell({ chartType: type.value });
+                    close();
+                  }}
+                >
+                  <span className="tx-check">{cell.chartType === type.value && <Icons.check size={14} />}</span>
+                  {type.label}
+                </button>
+              ))}
+              <div className="tx-menu-sep" />
+              <button type="button" className="tx-menu-item" onClick={() => updateActiveCell({ showVolume: !cell.showVolume })}>
+                <span className="tx-check">{cell.showVolume && <Icons.check size={14} />}</span>Volume
+              </button>
               <button
                 type="button"
-                key={type.value}
-                className={`tx-menu-item ${cell.chartType === type.value ? "is-active" : ""}`}
+                className="tx-menu-item"
+                onClick={() => updateActiveCell({ scaleMode: cell.scaleMode === "log" ? "linear" : "log" })}
+              >
+                <span className="tx-check">{cell.scaleMode === "log" && <Icons.check size={14} />}</span>Log scale
+              </button>
+            </>
+          )}
+        </Dropdown>
+
+        <button type="button" className="tx-tb-btn" onClick={() => ui.openIndicators()} title="Indicators (/)">
+          <Icons.indicators size={17} />
+          <span>Indicators</span>
+        </button>
+
+        <Dropdown title="Layout" trigger={<LayoutIcon layout={layout} />}>
+          {(close) =>
+            LAYOUTS.map((entry) => (
+              <button
+                type="button"
+                key={entry.id}
+                className={`tx-menu-item ${layout === entry.id ? "is-active" : ""}`}
                 onClick={() => {
-                  updateActiveCell({ chartType: type.value });
+                  setLayout(entry.id);
                   close();
                 }}
               >
-                <span className="tx-check">{cell.chartType === type.value && <Icons.check size={14} />}</span>
-                {type.label}
+                <LayoutIcon layout={entry.id} />
+                {entry.label}
               </button>
-            ))}
-            <div className="tx-menu-sep" />
-            <button type="button" className="tx-menu-item" onClick={() => updateActiveCell({ showVolume: !cell.showVolume })}>
-              <span className="tx-check">{cell.showVolume && <Icons.check size={14} />}</span>Volume
-            </button>
-            <button
-              type="button"
-              className="tx-menu-item"
-              onClick={() => updateActiveCell({ scaleMode: cell.scaleMode === "log" ? "linear" : "log" })}
-            >
-              <span className="tx-check">{cell.scaleMode === "log" && <Icons.check size={14} />}</span>Log scale
-            </button>
-          </>
-        )}
-      </Dropdown>
+            ))
+          }
+        </Dropdown>
 
-      <button type="button" className="tx-tb-btn" onClick={() => ui.openIndicators()} title="Indicators (/)">
-        <Icons.indicators size={17} />
-        <span>Indicators</span>
-      </button>
-
-      <span className="tx-tb-sep" />
-
-      <Dropdown title="Layout" trigger={<LayoutIcon layout={layout} />}>
-        {(close) =>
-          LAYOUTS.map((entry) => (
-            <button
-              type="button"
-              key={entry.id}
-              className={`tx-menu-item ${layout === entry.id ? "is-active" : ""}`}
-              onClick={() => {
-                setLayout(entry.id);
-                close();
-              }}
-            >
-              <LayoutIcon layout={entry.id} />
-              {entry.label}
-            </button>
-          ))
-        }
-      </Dropdown>
-
-      <LayoutsMenu onDialog={onLayoutDialog} />
+        <LayoutsMenu onDialog={onLayoutDialog} />
+      </div>
 
       <span className="tx-tb-spacer" />
 
-      <TimeMachinePicker />
+      {/* App controls: commands, live or replay, market data, theme, account. */}
+      <div className="tx-tb-app" role="group" aria-label="App">
+        <button type="button" className="tx-tb-btn tx-cmdk" onClick={() => ui.openPalette()} title={`Command palette (${modKey}K)`} aria-label="Command palette" aria-keyshortcuts="Meta+K Control+K">
+          <Icons.search size={14} />
+          <span>Search</span>
+          <kbd>{modKey}K</kbd>
+        </button>
 
-      <ApiUsageMeter usage={usage} />
+        <ReplayPill status={status} endOfDay={endOfDay} statusTitle={statusTitle} />
 
-      {pastDay ? (
-        <span className="tx-status tx-status-past" title={`Time Machine: the terminal as of ${pastDay}'s close. No live prices.`}>
-          <span className="tx-status-dot" />
-          Time Machine
-        </span>
-      ) : (
-        <span
-          className={`tx-status tx-status-${endOfDay ? "eod" : status}`}
-          title={[
-            endOfDay ? `${END_OF_DAY_LABEL}. ${END_OF_DAY_STATUS_HINT}` : status === "delayed" ? "No live stream from the hub: prices are polled every ~15 s" : "Market data feed",
-            usage ? hubSummary(usage.hub) : "",
-          ]
-            .filter(Boolean)
-            .join("\n")}
+        <HubDot usage={usage} />
+
+        <ThemeMenu />
+
+        <Dropdown
+          title="Account"
+          align="right"
+          trigger={<span className="tx-avatar">{(session?.user?.email ?? "?").slice(0, 1).toUpperCase()}</span>}
         >
-          <span className="tx-status-dot" />
-          {endOfDay ? "End-of-day" : STATUS_LABEL[status]}
-        </span>
-      )}
-
-      <ThemeMenu />
-
-      <Dropdown
-        title="Account"
-        align="right"
-        trigger={<span className="tx-avatar">{(session?.user?.email ?? "?").slice(0, 1).toUpperCase()}</span>}
-      >
-        {() => (
-          <>
-            <div className="tx-menu-note">{session?.user?.email}</div>
-            <button type="button" className="tx-menu-item" onClick={() => signOut({ callbackUrl: "/auth/signin" })}>
-              <Icons.logout size={15} />
-              Sign out
-            </button>
-          </>
-        )}
-      </Dropdown>
+          {() => (
+            <>
+              <div className="tx-menu-note">{session?.user?.email}</div>
+              <a className="tx-menu-item" href="/brief">
+                <Icons.calendar size={15} />
+                Today&rsquo;s brief
+              </a>
+              <a className="tx-menu-item" href="/health">
+                <Icons.realtime size={15} />
+                Health
+              </a>
+              <div className="tx-menu-sep" />
+              <button type="button" className="tx-menu-item" onClick={() => signOut({ callbackUrl: "/auth/signin" })}>
+                <Icons.logout size={15} />
+                Sign out
+              </button>
+            </>
+          )}
+        </Dropdown>
+      </div>
     </header>
   );
 }
-
-const compact = (value: number) => (value >= 10_000 ? `${Math.round(value / 1000)}k` : value >= 1000 ? `${(value / 1000).toFixed(1)}k` : String(value));
 
 /** "Connected via Market Data Hub" and the hub's health, for tooltips. */
 function hubSummary(hub: ApiUsageResponse["hub"]): string {
@@ -233,35 +236,37 @@ function hubSummary(hub: ApiUsageResponse["hub"]): string {
   return `Connected via Market Data Hub (${hub.url}${hub.version ? `, v${hub.version}` : ""})${broker}${feed}${health}${hub.streamOpen ? " · price stream open" : ""}`;
 }
 
-/** The hub's broker calls today against its daily cap; amber past 70 %, red past 90 %, after a 429, or when the hub is down. */
-function ApiUsageMeter({ usage }: { usage: ApiUsageResponse | null }) {
+/**
+ * The Market Data Hub as one dot (#146): green, amber past 70 % of the day's broker
+ * budget, red when the hub is down or rate-limited. The numbers are in its tooltip;
+ * a click opens the Market data panel (the full picture is on /health).
+ */
+function HubDot({ usage }: { usage: ApiUsageResponse | null }) {
   const [open, setOpen] = useState(false);
-  if (!usage) return null;
-  const share = usage.dayCap ? usage.usedToday / usage.dayCap : 0;
-  const hubDown = !usage.hub.reachable || (usage.hub.brokerConnected === false && !usage.hub.endOfDay) || usage.hub.healthy === false;
-  const tone = usage.strikes > 0 || share >= 0.9 || hubDown ? "is-bad" : share >= 0.7 ? "is-warn" : "";
-  const title = [
-    hubSummary(usage.hub),
-    usage.hub.reachable && !usage.hub.endOfDay
-      ? [
-          `The hub's broker (${usage.plan === "prime" ? "Prime" : "Standard"} plan) · data API calls today: ${usage.usedToday.toLocaleString("en-IN")} of ${usage.dayCap.toLocaleString("en-IN")} (limit ${usage.limits.perDay.toLocaleString("en-IN")})`,
-          `Last minute: ${usage.usedThisMinute} of ${usage.minuteCap} (limit ${usage.limits.perMinute})`,
-          `Charts & searches ${usage.byPriority.user} · watchlist & alerts ${usage.byPriority.refresh} · scans ${usage.byPriority.background}`,
-          usage.strikes ? `Rate-limited ${usage.strikes}× today${usage.coolingDown ? " — paused for a minute" : ""}` : "No rate-limit hits today",
-        ].join("\n")
-      : "",
-    "Tradex makes no broker or NSE requests itself: the hub does, for every app connected to it",
-    "Click for the hub's health and data freshness",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const state = hubState(usage);
+  const title = usage
+    ? [
+        hubSummary(usage.hub),
+        usage.hub.reachable && !usage.hub.endOfDay
+          ? [
+              `The hub's broker (${usage.plan === "prime" ? "Prime" : "Standard"} plan) · data API calls today: ${usage.usedToday.toLocaleString("en-IN")} of ${usage.dayCap.toLocaleString("en-IN")} (limit ${usage.limits.perDay.toLocaleString("en-IN")})`,
+              `Last minute: ${usage.usedThisMinute} of ${usage.minuteCap} (limit ${usage.limits.perMinute})`,
+              `Charts & searches ${usage.byPriority.user} · watchlist & alerts ${usage.byPriority.refresh} · scans ${usage.byPriority.background}`,
+              usage.strikes ? `Rate-limited ${usage.strikes}× today${usage.coolingDown ? " — paused for a minute" : ""}` : "No rate-limit hits today",
+            ].join("\n")
+          : "",
+        "Click for the hub's health and data freshness",
+      ]
+        .filter(Boolean)
+        .join("\n")
+    : state.label;
+  const share = usage?.dayCap ? Math.min(1, usage.usedToday / usage.dayCap) : 0;
   return (
     <>
-      <button type="button" className={`tx-api-meter ${tone}`} title={title} onClick={() => setOpen(true)}>
-        <span className="tx-api-meter-bar" aria-hidden>
-          <i style={{ width: `${Math.min(100, share * 100)}%` }} />
+      <button type="button" className={`tx-tb-btn tx-hubdot tone-${state.tone}`} title={title} aria-label={state.label} onClick={() => setOpen(true)} data-testid="hub-dot">
+        <span className="tx-hubdot-ring" style={{ background: `conic-gradient(currentColor ${Math.round(share * 360)}deg, var(--surface-3) 0)` }} aria-hidden="true">
+          <i />
         </span>
-        {!usage.hub.configured ? "No hub" : usage.hub.endOfDay ? "Hub · EOD" : `Hub ${compact(usage.usedToday)}/${compact(usage.dayCap)}`}
       </button>
       {open && <MarketDataDialog onClose={() => setOpen(false)} />}
     </>

@@ -1,0 +1,213 @@
+/* ============================================================
+   The terminal's shell (#146): the top bar's groups, the Live / Replay
+   pill and its popover, the hub dot, the ⌘K palette and the shortcuts
+   list, the dock's groups, and the right rail's symbol strip. Tokens only
+   (kit/logic.test.ts checks this file).
+   ============================================================ */
+
+/* ---------- Top bar groups ---------- */
+.tx-tb-tools, .tx-tb-app { display: flex; flex: none; align-items: center; gap: 2px; }
+.tx-tb-app { gap: var(--sp-1); padding-left: var(--sp-2); border-left: 1px solid var(--border); }
+.tx-topbar a.tx-menu-item, .tx-dropdown a.tx-menu-item { color: var(--text); text-decoration: none; }
+
+.tx-cmdk { gap: var(--sp-2); min-width: 148px; padding: 0 5px 0 var(--sp-2); border: 1px solid var(--border); background: var(--bg); color: var(--text-subtle); font-weight: var(--fw-regular); }
+.tx-cmdk > span { flex: 1; text-align: left; }
+.tx-cmdk:hover > span { color: var(--text-muted); }
+.tx-cmdk kbd, .tx-palette kbd, .tx-keys kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font: var(--fw-medium) var(--fs-2xs) var(--font-ui);
+  white-space: nowrap;
+}
+
+/* ---------- Live / Replay pill ---------- */
+.tx-replaypill {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: stretch;
+  height: var(--h-sm);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-medium);
+}
+.tx-replaypill > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--sp-2) 0 10px;
+  border: 0;
+  border-radius: var(--r-full);
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tx-replaypill > button:hover { background: var(--surface-3); }
+.tx-replaypill-dot { width: 7px; height: 7px; border-radius: var(--r-full); background: var(--text-subtle); }
+.tx-replaypill.tone-pos .tx-replaypill-dot { background: var(--pos); box-shadow: 0 0 0 3px var(--pos-soft); animation: pulse 2.4s ease-in-out infinite; }
+.tx-replaypill.tone-warn .tx-replaypill-dot { background: var(--warn); }
+.tx-replaypill.tone-neg .tx-replaypill-dot { background: var(--neg); }
+.tx-replaypill.tone-accent .tx-replaypill-dot { background: var(--accent-text); }
+.tx-replaypill-caret { color: var(--text-subtle); }
+/* Replaying: unmistakable, in the Time Machine's amber. */
+.tx-replaypill.is-replay { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
+.tx-replaypill.is-replay > button:hover { background: color-mix(in srgb, var(--warn) 18%, transparent); }
+.tx-replaypill.is-replay b { color: var(--text); font-weight: var(--fw-semibold); }
+.tx-replaypill-live { margin-left: 2px; padding: 0 10px !important; border-left: 1px solid var(--warn-border) !important; border-radius: 0 var(--r-full) var(--r-full) 0 !important; color: var(--text) !important; }
+.tx-replaypill-liveicon { display: none; }
+
+.tx-replaypop {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  width: 264px;
+  padding: var(--sp-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+  color: var(--text);
+  animation: tx-pop-in var(--dur) var(--ease);
+}
+.tx-replaypop-head { display: flex; flex-direction: column; gap: 2px; }
+.tx-replaypop-head strong { font-size: var(--fs-md); font-weight: var(--fw-semibold); }
+.tx-replaypop-head span { color: var(--text-subtle); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
+.tx-replaypop-picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-1); }
+.tx-replaypop-picks .tx-btn { padding: 0 var(--sp-1); }
+.tx-replaypop-date { display: flex; align-items: center; gap: var(--sp-2); color: var(--text-subtle); }
+.tx-replaypop-date .tx-input { flex: 1; min-width: 0; height: var(--h-md); }
+.tx-replaypop-actions { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+
+/* ---------- Hub dot: a ring of the day's broker budget around a status dot ---------- */
+.tx-hubdot { width: 30px; padding: 0; justify-content: center; }
+.tx-hubdot .tx-hubdot-ring { display: grid; place-items: center; width: 16px; height: 16px; border-radius: var(--r-full); color: var(--text-subtle); }
+.tx-hubdot-ring i { width: 8px; height: 8px; border: 2px solid var(--surface); border-radius: var(--r-full); background: currentColor; box-sizing: content-box; }
+.tx-hubdot.tone-pos .tx-hubdot-ring { color: var(--pos); }
+.tx-hubdot.tone-warn .tx-hubdot-ring { color: var(--warn); }
+.tx-hubdot.tone-neg .tx-hubdot-ring { color: var(--neg); }
+
+/* ---------- Command palette ---------- */
+.tx-palette { display: flex; flex-direction: column; min-height: 0; }
+.tx-palette-list { max-height: min(420px, 60vh); overflow-y: auto; padding: var(--sp-1); }
+.tx-palette-group { padding: var(--sp-2) var(--sp-2) var(--sp-1); color: var(--text-subtle); font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.tx-palette-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 34px; padding: 0 var(--sp-2); border-radius: var(--r-md); color: var(--text-muted); font-size: var(--fs-md); cursor: pointer; }
+.tx-palette-row.is-cursor { background: var(--accent-soft); color: var(--text); }
+.tx-palette-icon { display: grid; flex: none; place-items: center; width: 20px; color: var(--text-subtle); }
+.tx-palette-row.is-cursor .tx-palette-icon { color: var(--accent-text); }
+.tx-palette-sym { display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text); font-size: var(--fs-2xs); font-weight: var(--fw-semibold); }
+.tx-palette-label { flex: none; font-weight: var(--fw-medium); white-space: nowrap; }
+.tx-palette-sub { flex: 1; min-width: 0; overflow: hidden; color: var(--text-subtle); font-size: var(--fs-sm); white-space: nowrap; text-overflow: ellipsis; }
+.tx-palette-hint { margin-left: auto; }
+.tx-palette-empty { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); padding: var(--sp-6) var(--sp-3); color: var(--text-subtle); font-size: var(--fs-md); }
+.tx-palette-foot { display: flex; gap: var(--sp-4); padding: var(--sp-2) var(--sp-3); border-top: 1px solid var(--border); color: var(--text-subtle); font-size: var(--fs-xs); }
+.tx-palette-foot span { display: inline-flex; align-items: center; gap: 3px; }
+
+/* ---------- Keyboard shortcuts ---------- */
+.tx-keys { display: grid; gap: var(--sp-4); padding: var(--sp-3) var(--sp-4) var(--sp-4); }
+.tx-keys h3 { margin: 0 0 var(--sp-2); color: var(--text-subtle); font-size: var(--fs-xs); font-weight: var(--fw-medium); }
+.tx-keys dl { display: grid; gap: var(--sp-1); margin: 0; }
+.tx-keys dl > div { display: grid; grid-template-columns: 112px 1fr; align-items: center; gap: var(--sp-3); }
+.tx-keys dt { display: flex; gap: 3px; }
+.tx-keys dd { margin: 0; color: var(--text); font-size: var(--fs-md); }
+
+/* ---------- Dock: Trade | Research ---------- */
+.tx-dock-group { display: flex; flex: none; align-items: center; gap: 2px; }
+.tx-dock-divider { width: 1px; height: 16px; margin: 0 var(--sp-2); background: var(--border-strong); }
+.tx-dock-icon, .tx-dock-short { display: none; }
+.tx-dock-steps { display: inline-flex; flex: none; align-items: center; gap: 2px; }
+.tx-dock-steps .tx-btn-icon { color: var(--text-subtle); }
+
+/* Narrow: an icon and a short name per tab. */
+@media (max-width: 900px) {
+  .tx-dock-icon { display: inline-grid; order: -1; place-items: center; color: var(--text-subtle); }
+  .tx-dock-tab.is-active .tx-dock-icon { color: var(--accent-text); }
+  .tx-dock-tab { gap: 5px; padding: 0 var(--sp-2); }
+  .tx-dock-label.has-short { display: none; }
+  .tx-dock-short { display: inline; }
+  .tx-dock-divider { margin: 0 var(--sp-1); }
+}
+
+/* ---------- Right rail: the symbol strip and card ---------- */
+.tx-side-bottom.is-collapsed { flex: none; min-height: 0; overflow: visible; }
+.tx-symstrip {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: var(--fw-medium) var(--fs-md) var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+}
+.tx-symstrip:hover { background: var(--surface-2); }
+.tx-symstrip:focus-visible { outline-offset: -2px; }
+.tx-symstrip-symbol { min-width: 0; overflow: hidden; font-weight: var(--fw-semibold); white-space: nowrap; text-overflow: ellipsis; }
+.tx-symstrip-price { margin-left: auto; white-space: nowrap; }
+.tx-symstrip-chg { font-size: var(--fs-sm); white-space: nowrap; }
+.tx-symstrip-range { position: relative; flex: none; width: 40px; height: 3px; border-radius: var(--r-full); background: var(--surface-3); }
+.tx-symstrip-range i { position: absolute; top: -3px; width: 3px; height: 9px; margin-left: -1.5px; border-radius: var(--r-xs); background: var(--text); }
+.tx-symstrip-chevron { flex: none; color: var(--text-subtle); transform: rotate(180deg); transition: transform var(--dur) var(--ease); }
+.tx-symstrip.is-open .tx-symstrip-chevron { transform: none; }
+.tx-symstrip.is-open { position: sticky; top: 0; z-index: 1; }
+
+.tx-symcard { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border-top: 1px solid var(--border-subtle); }
+.tx-symcard-name { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; color: var(--text-subtle); font-size: var(--fs-sm); }
+.tx-symcard-name > span:first-child { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tx-symcard .tx-range, .tx-symcard .tx-stats { margin-top: 0; }
+.tx-symcard-wait { margin: 0; color: var(--text-subtle); font-size: var(--fs-sm); }
+
+/* ---------- Narrow widths ---------- */
+@media (max-width: 1280px) {
+  .tx-cmdk kbd, .tx-cmdk > span { display: none; }
+  .tx-cmdk { width: 30px; min-width: 0; padding: 0; justify-content: center; background: none; }
+}
+@media (max-width: 900px) {
+  /* iPad portrait: the bar must hold everything up to the account menu, so the interval
+     favourites scroll inside their own strip (as on phones) rather than push it off. */
+  .tx-topbar > .tx-tb-group { flex: 1 1 0; min-width: 0; }
+  .tx-tb-intervals { min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .tx-tb-intervals::-webkit-scrollbar { display: none; }
+  .tx-tb-intervals > .tx-interval { flex-shrink: 0; }
+  .tx-topbar > .tx-tb-spacer { display: none; }
+  .tx-tb-app { gap: 2px; margin-left: auto; padding-left: var(--sp-1); }
+  .tx-cmdk { border-color: transparent; }
+  .tx-replaypill > button { gap: 5px; padding: 0 var(--sp-2); }
+  .tx-replaypill-caret, .tx-replaypill-word, .tx-replaypill-livetext { display: none; }
+  .tx-replaypill-liveicon { display: block; }
+}
+@media (max-width: 640px) {
+  .tx-tb-app { gap: 0; padding-left: 0; border-left: 0; }
+  .tx-tb-tools { gap: 0; }
+  .tx-cmdk { border: 0; }
+  .tx-replaypop { position: fixed; top: 84px; right: var(--sp-2); left: var(--sp-2); width: auto; }
+}
+@media (pointer: coarse) {
+  .tx-replaypill { height: 34px; }
+  .tx-palette-row { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tx-replaypill.tone-pos .tx-replaypill-dot, .tx-replaypop { animation: none; }
+  .tx-symstrip-chevron { transition: none; }
+}

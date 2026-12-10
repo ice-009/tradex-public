@@ -7,12 +7,18 @@ export interface TerminalUI {
   openSearch(options?: { query?: string; mode?: "chart" | "watchlist" }): void;
   openIndicators(): void;
   openGuide(guide: "smc"): void;
+  /** The ⌘K command palette (#146). */
+  openPalette(): void;
+  /** The keyboard shortcuts list (?). */
+  openShortcuts(): void;
 }
 
 export const TerminalUIContext = createContext<TerminalUI>({
   openSearch: () => {},
   openIndicators: () => {},
   openGuide: () => {},
+  openPalette: () => {},
+  openShortcuts: () => {},
 });
 
 export const useTerminalUI = () => useContext(TerminalUIContext);

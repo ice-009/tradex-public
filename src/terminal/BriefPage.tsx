@@ -8,24 +8,38 @@ import type { Brief, BriefReason } from "@/core/alerts/brief";
 import { briefDate } from "@/core/alerts/brief";
 import { formatPrice } from "@/core/format";
 import { api } from "@/client/api";
-import "./alerts.css";
+import { DataTable, EmptyState, Glyph, InfoTip, Pill, Section, cx, signed, toneOf, type Tone } from "./kit";
+import { PageBar } from "./PageBar";
 
 // /brief: today's pre-market brief (issue #35), built by the server when the
 // page opens — the same content the 08:45 IST Telegram / push brief carries:
 // the sealed plan's ideas, open trades and what to do with them, results today
-// for your stocks, F&O ban-list changes and data health.
+// for your stocks, F&O ban-list changes and data health. On the kit (#146):
+// the terminal's page bar, one Section per part, numbers in tables and pills,
+// the explanations behind ⓘ.
 
-const ENTRY_WORDS = { close: "Buy near the close", "buy-stop": "Buy-stop", btst: "BTST at the close" } as const;
+const ENTRY_WORDS = { close: "Near the close", "buy-stop": "Buy-stop", btst: "BTST at the close" } as const;
 const REASON_WORDS: Record<BriefReason, string> = { watchlist: "Watchlist", plan: "In the plan", trade: "Held" };
-const VERDICT_WORDS = { ok: "Data is current", degraded: "Something is stale or failing", down: "No market data" } as const;
-const signed = (value: number, digits = 1) => `${value >= 0 ? "+" : ""}${value.toFixed(digits)}`;
-const time = (at: number) => new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const VERDICT: Record<NonNullable<Brief["health"]>["verdict"], { text: string; tone: Tone }> = {
+  ok: { text: "Data is current", tone: "pos" },
+  degraded: { text: "Something is stale or failing", tone: "warn" },
+  down: { text: "No market data", tone: "neg" },
+};
+const time = (at: number) => new Date(at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit" });
+const pct = (value: number | null) => (value === null ? null : `${signed(value, 1)}%`);
+
+/** "No sealed plan yet: the server seals…" → a short title and the rest for an ⓘ. */
+function splitReason(reason: string): [string, string] {
+  const at = reason.indexOf(":");
+  return at > 0 && at < 60 ? [reason.slice(0, at), reason.slice(at + 1).trim()] : [reason, ""];
+}
 
 export function BriefPage() {
   const { status: session } = useSession();
   const router = useRouter();
   const [brief, setBrief] = useState<Brief | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (session === "unauthenticated") router.push("/auth/signin");
@@ -41,21 +55,35 @@ export function BriefPage() {
     return () => {
       cancelled = true;
     };
-  }, [session]);
+  }, [session, attempt]);
 
   return (
-    <main className="tx-brief">
-      <div className="tx-brief-inner">
-        <header className="tx-brief-head">
-          <h1>Today&rsquo;s brief{brief ? ` · ${briefDate(brief.day)}` : ""}</h1>
-          <Link href="/">Back to the terminal</Link>
-        </header>
-        <p className="tx-brief-note">
-          Sent at 08:45 IST on trading days to your Telegram and push, if you turned them on (Alerts panel → Delivery). Built now from the sealed plan, your journal and the Market Data Hub. Private to this install.
-        </p>
-        {error && <p className="tx-alert-error">Couldn&rsquo;t build the brief: {error}</p>}
-        {!brief && !error && <p className="tx-brief-note">Building…</p>}
-        {brief && <BriefBody brief={brief} />}
+    <main className="tx-page">
+      <PageBar
+        title={<>Today&rsquo;s brief{brief ? ` · ${briefDate(brief.day)}` : ""}</>}
+        status={brief && !brief.tradingDay ? <Pill tone="info" title={brief.calendarKnown ? "NSE holiday or weekend" : "Weekend; the hub's holiday calendar isn't available"}>Market closed</Pill> : null}
+        meta={
+          <>
+            {brief && <>Built {time(brief.generatedAt)}</>}
+            <InfoTip label="About the brief">
+              Sent at 08:45 IST on trading days to your Telegram and push, if you turned them on (Alerts panel → Delivery). Built now from the sealed plan, your journal and the Market Data Hub. Private to this install.
+            </InfoTip>
+          </>
+        }
+      />
+      <div className="tx-page-body is-narrow">
+        {error ? (
+          <EmptyState kind="error" title="Couldn't build the brief" onRetry={() => {
+              setError(null);
+              setAttempt((n) => n + 1);
+            }}>
+            {error}
+          </EmptyState>
+        ) : !brief ? (
+          <EmptyState kind="loading" title="Building the brief" />
+        ) : (
+          <BriefBody brief={brief} />
+        )}
       </div>
     </main>
   );
@@ -63,172 +91,206 @@ export function BriefPage() {
 
 function BriefBody({ brief }: { brief: Brief }) {
   const plan = brief.plan;
+  const [missingTitle, missingWhy] = plan.status === "missing" ? splitReason(plan.reason) : ["", ""];
   return (
     <>
-      {!brief.tradingDay && <p className="tx-brief-note">Not a trading day{brief.calendarKnown ? " (NSE holiday or weekend)" : " (weekend; the hub's holiday calendar isn't available)"}.</p>}
-
-      <section className="tx-brief-card" aria-label="Plan">
-        <h2>Plan</h2>
+      <Section
+        title="Plan"
+        meta={
+          plan.status === "ok" ? (
+            <>
+              <Pill tone={plan.current ? "neutral" : "warn"} title={plan.current ? undefined : "Not the latest session: is the server sealing?"}>
+                {plan.kind} · {briefDate(plan.day)} · {time(plan.sealedAt)}
+              </Pill>
+              {plan.state && (
+                <Pill tone={plan.state === "up" ? "pos" : "neg"} title={`NIFTY ${plan.state === "up" ? "above" : "below"} its 200-day average`}>
+                  NIFTY {plan.state === "up" ? "▲" : "▼"} 200d
+                </Pill>
+              )}
+              <code title="The sealed record's hash">{plan.hash.slice(0, 12)}</code>
+            </>
+          ) : null
+        }
+      >
         {plan.status === "missing" ? (
-          <p>{plan.reason}</p>
-        ) : (
+          <EmptyState compact icon={<Glyph.clock size={20} />} title={missingTitle}>
+            {missingWhy && <InfoTip label="Why it's missing">{missingWhy}</InfoTip>}
+          </EmptyState>
+        ) : plan.ideas.length ? (
           <>
-            <p>
-              Sealed {plan.kind} plan of {briefDate(plan.day)} at {time(plan.sealedAt)}
-              {plan.state ? ` · NIFTY ${plan.state === "up" ? "above" : "below"} its 200-day average` : ""} · hash <code>{plan.hash.slice(0, 12)}</code>
-              {!plan.current && " · not the latest session: is the server sealing?"}
-            </p>
-            {plan.ideas.length ? (
-              <div className="tx-brief-table-wrap">
-                <table className="tx-brief-table">
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Stock</th>
-                      <th>Entry</th>
-                      <th className="num">Price</th>
-                      <th className="num">Stop</th>
-                      <th className="num">Target</th>
-                      <th className="num">Exp. R</th>
-                      <th>Screen</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {plan.ideas.map((idea) => (
-                      <tr key={`${idea.symbol}-${idea.rank}`}>
-                        <td>{idea.rank}</td>
-                        <td>
-                          <strong>{idea.symbol}</strong>
-                        </td>
-                        <td>{ENTRY_WORDS[idea.entryKind]}</td>
-                        <td className="num">{formatPrice(idea.entry)}</td>
-                        <td className="num">{formatPrice(idea.stop)}</td>
-                        <td className="num">{idea.target === null ? "—" : formatPrice(idea.target)}</td>
-                        <td className="num">{signed(idea.expectedR, 2)}</td>
-                        <td>{idea.screenName}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p>No ideas today.</p>
-            )}
-            {plan.more > 0 && <p>+{plan.more} more in the Plan tab.</p>}
-          </>
-        )}
-      </section>
-
-      <section className="tx-brief-card" aria-label="Open trades">
-        <h2>Open trades</h2>
-        {!brief.trades.length ? (
-          <p>None.</p>
-        ) : (
-          <div className="tx-brief-table-wrap">
-            <table className="tx-brief-table">
+            <DataTable caption="The sealed ideas">
               <thead>
                 <tr>
+                  <th className="is-num">#</th>
                   <th>Stock</th>
-                  <th className="num">R</th>
-                  <th className="num">Last close</th>
-                  <th className="num">Stop</th>
-                  <th className="num">Target</th>
-                  <th>Today</th>
+                  <th>Entry</th>
+                  <th className="is-num">Price</th>
+                  <th className="is-num">Stop</th>
+                  <th className="is-num">Target</th>
+                  <th className="is-num">Exp. R</th>
+                  <th>Screen</th>
                 </tr>
               </thead>
               <tbody>
-                {brief.trades.map((trade) => (
-                  <tr key={`${trade.symbol}-${trade.entryPrice}`}>
+                {plan.ideas.map((idea) => (
+                  <tr key={`${idea.symbol}-${idea.rank}`}>
+                    <td className="is-num">{idea.rank}</td>
                     <td>
-                      <strong>{trade.symbol}</strong>
+                      <strong>{idea.symbol}</strong>
                     </td>
-                    <td className="num">{signed(trade.r, 2)}</td>
-                    <td className="num">{trade.lastClose === null ? "—" : formatPrice(trade.lastClose)}</td>
-                    <td className="num">
-                      {formatPrice(trade.stop)}
-                      {trade.toStopPct !== null && ` (${signed(trade.toStopPct)}%)`}
-                    </td>
-                    <td className="num">
-                      {trade.target === null ? "—" : formatPrice(trade.target)}
-                      {trade.toTargetPct !== null && ` (${signed(trade.toTargetPct)}%)`}
-                    </td>
-                    <td className={trade.urgent ? "tx-brief-urgent" : ""}>{trade.action}</td>
+                    <td>{ENTRY_WORDS[idea.entryKind]}</td>
+                    <td className="is-num">{formatPrice(idea.entry)}</td>
+                    <td className="is-num">{formatPrice(idea.stop)}</td>
+                    <td className="is-num">{idea.target === null ? "—" : formatPrice(idea.target)}</td>
+                    <td className={cx("is-num tx-tone", `tone-${toneOf(idea.expectedR)}`)}>{signed(idea.expectedR, 2)}</td>
+                    <td>{idea.screenName}</td>
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
-      <section className="tx-brief-card" aria-label="Results today">
-        <h2>Results today</h2>
-        {brief.results === null ? (
-          <p>The results calendar isn&rsquo;t available.</p>
-        ) : !brief.results.length ? (
-          <p>None of your stocks (watchlist, plan or open trades) report today.</p>
+            </DataTable>
+            {plan.more > 0 && <p className="tx-page-small">+{plan.more} more in the Plan tab</p>}
+          </>
         ) : (
-          <ul>
+          <EmptyState compact title="No ideas today" />
+        )}
+      </Section>
+
+      <Section title="Open trades" meta={brief.trades.length ? <Pill>{brief.trades.length}</Pill> : null}>
+        {!brief.trades.length ? (
+          <EmptyState compact title="No open trades" />
+        ) : (
+          <DataTable caption="Open trades">
+            <thead>
+              <tr>
+                <th>Stock</th>
+                <th className="is-num">R</th>
+                <th className="is-num">Last close</th>
+                <th className="is-num">Stop</th>
+                <th className="is-num">Target</th>
+                <th>Today</th>
+              </tr>
+            </thead>
+            <tbody>
+              {brief.trades.map((trade) => (
+                <tr key={`${trade.symbol}-${trade.entryPrice}`}>
+                  <td>
+                    <strong>{trade.symbol}</strong>
+                  </td>
+                  <td className={cx("is-num tx-tone", `tone-${toneOf(trade.r)}`)}>{signed(trade.r, 2)}</td>
+                  <td className="is-num">{trade.lastClose === null ? "—" : formatPrice(trade.lastClose)}</td>
+                  <td className="is-num">
+                    {formatPrice(trade.stop)}
+                    {pct(trade.toStopPct) && <span className="tx-page-sub">{pct(trade.toStopPct)}</span>}
+                  </td>
+                  <td className="is-num">
+                    {trade.target === null ? "—" : formatPrice(trade.target)}
+                    {pct(trade.toTargetPct) && <span className="tx-page-sub">{pct(trade.toTargetPct)}</span>}
+                  </td>
+                  <td className="is-wrap">{trade.urgent ? <Pill tone="warn">{trade.action}</Pill> : trade.action}</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        )}
+      </Section>
+
+      <Section title="Results today" className="is-half" meta={brief.results?.length ? <Pill tone="accent">{brief.results.length}</Pill> : null}>
+        {brief.results === null ? (
+          <EmptyState compact title="Calendar unavailable" />
+        ) : !brief.results.length ? (
+          <EmptyState compact title="None of your stocks report">
+            <InfoTip label="Whose results">Your watchlist, plan and open trades.</InfoTip>
+          </EmptyState>
+        ) : (
+          <ul className="tx-page-issues">
             {brief.results.map((result) => (
               <li key={result.symbol}>
-                <strong>{result.symbol}</strong> {result.company && `· ${result.company} `}
-                {result.why.map((why) => (
-                  <span key={why} className="tx-brief-tag">
-                    {REASON_WORDS[why]}
+                <span className="tx-page-dot tone-info" aria-hidden="true" />
+                <span>
+                  <strong>{result.symbol}</strong>
+                  {result.company && <span className="tx-page-sub">{result.company}</span>}
+                  <span className="tx-page-pills">
+                    {result.why.map((why) => (
+                      <Pill key={why}>{REASON_WORDS[why]}</Pill>
+                    ))}
+                    {result.purpose && <span className="tx-page-sub">{result.purpose}</span>}
                   </span>
-                ))}
-                {result.purpose}
+                </span>
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </Section>
 
-      <section className="tx-brief-card" aria-label="F&O ban list">
-        <h2>F&amp;O ban list</h2>
+      <Section
+        title="F&O ban list"
+        className="is-half"
+        meta={
+          brief.ban.known ? (
+            brief.ban.added.length || brief.ban.removed.length ? (
+              <>
+                {brief.ban.added.length > 0 && <Pill tone="neg">+{brief.ban.added.length} new</Pill>}
+                {brief.ban.removed.length > 0 && <Pill tone="pos">−{brief.ban.removed.length} out</Pill>}
+              </>
+            ) : (
+              <span title="No change from the previous session (or its list isn't known)">No change</span>
+            )
+          ) : null
+        }
+      >
         {!brief.ban.known ? (
-          <p>The ban list isn&rsquo;t available.</p>
+          <EmptyState compact title="Ban list unavailable" />
         ) : (
           <>
-            <p>{brief.ban.current.length ? brief.ban.current.join(", ") : "Empty."}</p>
-            <p>
-              {brief.ban.added.length || brief.ban.removed.length
-                ? [brief.ban.added.length ? `New: ${brief.ban.added.join(", ")}` : "", brief.ban.removed.length ? `Out: ${brief.ban.removed.join(", ")}` : ""].filter(Boolean).join(" · ")
-                : "No change from the previous session (or its list isn't known)."}
-            </p>
-            {brief.ban.yours.length > 0 && <p className="tx-brief-urgent">In your plan or trades: {brief.ban.yours.join(", ")}</p>}
+            <div className="tx-page-ban">
+              {brief.ban.current.length ? (
+                brief.ban.current.map((symbol) => (
+                  <Pill key={symbol} tone={brief.ban.yours.includes(symbol) ? "neg" : brief.ban.added.includes(symbol) ? "warn" : "neutral"} title={brief.ban.yours.includes(symbol) ? "In your plan or trades" : brief.ban.added.includes(symbol) ? "New today" : undefined}>
+                    {symbol}
+                  </Pill>
+                ))
+              ) : (
+                <span className="tx-page-small">Empty</span>
+              )}
+            </div>
+            {brief.ban.removed.length > 0 && <p className="tx-page-small">Out: {brief.ban.removed.join(", ")}</p>}
+            {brief.ban.yours.length > 0 && (
+              <p className="tx-page-error">
+                <Glyph.warning size={13} /> Yours: {brief.ban.yours.join(", ")}
+              </p>
+            )}
           </>
         )}
-      </section>
+      </Section>
 
       {brief.flow && (
-        <section className="tx-brief-card" aria-label="Flow">
-          <h2>Flow, previous session</h2>
-          <p>{brief.flow}</p>
-        </section>
+        <Section title="Flow, previous session">
+          <p className="tx-page-small">{brief.flow}</p>
+        </Section>
       )}
 
-      <section className="tx-brief-card" aria-label="Data health">
-        <h2>Data health</h2>
+      <Section
+        title="Data health"
+        meta={brief.health ? <Pill tone={VERDICT[brief.health.verdict].tone} dot>{VERDICT[brief.health.verdict].text}</Pill> : null}
+        actions={
+          <Link href="/health" className="tx-btn tx-btn-sm">
+            Open Health
+          </Link>
+        }
+      >
         {!brief.health ? (
-          <p>Unknown.</p>
-        ) : (
-          <>
-            <p className={`tx-brief-verdict is-${brief.health.verdict}`}>{VERDICT_WORDS[brief.health.verdict]}</p>
-            {brief.health.issues.length > 0 && (
-              <ul>
-                {brief.health.issues.map((issue) => (
-                  <li key={issue}>{issue}</li>
-                ))}
-              </ul>
-            )}
-            <p>
-              <Link href="/health">Open the health page</Link>
-            </p>
-          </>
-        )}
-      </section>
-      <p className="tx-brief-note">Built {time(brief.generatedAt)}.</p>
+          <EmptyState compact title="Health unknown" />
+        ) : brief.health.issues.length > 0 ? (
+          <ul className="tx-page-issues">
+            {brief.health.issues.map((issue) => (
+              <li key={issue}>
+                <span className={cx("tx-page-dot", `tone-${VERDICT[brief.health!.verdict].tone}`)} aria-hidden="true" />
+                <span>{issue}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Section>
     </>
   );
 }

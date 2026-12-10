@@ -1,0 +1,85 @@
+/* ============================================================
+   The terminal's own pages (#146): the page bar, and the layouts of
+   /brief and /health built from kit Sections, Stats and DataTables.
+   Tokens only (kit/logic.test.ts checks this file).
+   ============================================================ */
+
+.tx-page { min-height: 100vh; background: var(--bg-2); color: var(--text); font-family: var(--font-ui); font-size: var(--fs-md); font-variant-numeric: tabular-nums; }
+
+/* ---------- Page bar ---------- */
+.tx-pagebar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 48px;
+  padding: 0 var(--sp-3) 0 var(--sp-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.tx-pagebar-back { display: inline-flex; flex: none; align-items: center; gap: var(--sp-2); height: var(--h-md); padding: 0 var(--sp-2) 0 var(--sp-1); border-radius: var(--r-md); color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); text-decoration: none; }
+.tx-pagebar-back:hover { background: var(--surface-3); color: var(--text); }
+.tx-pagebar-back .tx-brand { margin: 0; }
+.tx-pagebar-sep { flex: none; width: 1px; height: 20px; background: var(--border-strong); }
+.tx-pagebar-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); min-width: 0; }
+.tx-pagebar-title h1 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+.tx-pagebar-spacer { flex: 1; }
+.tx-pagebar-meta { display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--text-subtle); font-size: var(--fs-sm); white-space: nowrap; }
+
+/* ---------- Body ---------- */
+.tx-page-body { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--sp-3); max-width: 1180px; margin: 0 auto; padding: var(--sp-4) var(--sp-4) var(--sp-8); }
+.tx-page-body.is-narrow { max-width: 900px; }
+.tx-page-body > * { grid-column: span 12; }
+.tx-page-body > .is-half { grid-column: span 6; }
+.tx-page-body > .is-third { grid-column: span 4; }
+.tx-page-body .tx-section { display: flex; flex-direction: column; gap: var(--sp-2); }
+.tx-page-body .tx-section-head { margin-bottom: 0; }
+.tx-page-small { margin: 0; color: var(--text-subtle); font-size: var(--fs-xs); line-height: var(--lh-normal); overflow-wrap: anywhere; }
+.tx-page-small code, .tx-page code { font-family: var(--font-mono); font-size: var(--fs-xs); }
+.tx-page-error { margin: 0; color: var(--neg); font-size: var(--fs-sm); line-height: var(--lh-normal); }
+.tx-page-pills { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.tx-page-sub { display: block; color: var(--text-subtle); font-size: var(--fs-xs); white-space: normal; }
+/* Two-line cells (a name over its source): rows grow; short columns hug their content. */
+.tx-page-body .tx-table td { height: auto; min-height: 34px; padding-top: 7px; padding-bottom: 7px; line-height: var(--lh-normal); }
+.tx-page-body .tx-table :is(th, td):not(.is-wrap) { width: 1%; }
+.tx-page-body .tx-table td.is-wrap { min-width: 160px; }
+.tx-page-body .tx-table tr.is-note > td { width: auto; padding-top: 0; padding-bottom: var(--sp-2); color: var(--text-muted); font-size: var(--fs-sm); white-space: normal; }
+.tx-page-body .tx-table tr.has-note > td { border-bottom: 0; }
+
+/* A list of issues: a coloured dot and one line each. */
+.tx-page-issues { display: flex; flex-direction: column; gap: var(--sp-2); margin: 0; padding: 0; list-style: none; }
+.tx-page-issues li { display: flex; align-items: baseline; gap: var(--sp-2); line-height: var(--lh-normal); }
+.tx-page-dot { flex: none; width: 7px; height: 7px; border-radius: var(--r-full); background: var(--text-subtle); transform: translateY(-1px); }
+.tx-page-dot.tone-neg { background: var(--neg); }
+.tx-page-dot.tone-warn { background: var(--warn); }
+.tx-page-dot.tone-pos { background: var(--pos); }
+.tx-page-dot.tone-info { background: var(--info); }
+
+/* Health: the request budget as rings. */
+.tx-page-rings { display: flex; flex-wrap: wrap; gap: var(--sp-4); }
+.tx-page-ring { display: flex; align-items: center; gap: var(--sp-2); }
+
+/* Health: broker → hub → Tradex → browsers, one node per link. */
+.tx-page-chain { position: relative; display: flex; flex-direction: column; gap: var(--sp-3); margin: 0; padding: 0; list-style: none; }
+.tx-page-chain li { position: relative; display: grid; grid-template-columns: 14px 1fr; gap: 2px var(--sp-2); }
+.tx-page-chain li::before { content: ""; position: absolute; top: 14px; bottom: calc(-1 * var(--sp-3)); left: 6px; width: 1px; background: var(--border-strong); }
+.tx-page-chain li:last-child::before { display: none; }
+.tx-page-chain .tx-page-dot { margin-top: 5px; transform: none; }
+.tx-page-chain strong { font-weight: var(--fw-medium); }
+.tx-page-chain .tx-page-sub { grid-column: 2; }
+
+/* Brief: a ban list as pills. */
+.tx-page-ban { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+
+@media (max-width: 1000px) {
+  .tx-page-body > .is-third { grid-column: span 6; }
+}
+@media (max-width: 720px) {
+  .tx-page-body { padding: var(--sp-3) var(--sp-2) var(--sp-6); }
+  .tx-page-body > .is-half, .tx-page-body > .is-third { grid-column: span 12; }
+  .tx-pagebar { flex-wrap: wrap; row-gap: 0; padding: var(--sp-1) var(--sp-2); }
+  .tx-pagebar-back .tx-brand { display: none; }
+  .tx-pagebar-meta { order: 10; flex-basis: 100%; padding: 0 0 var(--sp-1) var(--sp-1); }
+}
