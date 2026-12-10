@@ -43,7 +43,7 @@ test("open the terminal as it was on a past day: banner, chart ending that day, 
   // The screener ran on that day's close (the terminal asked for it on load).
   await openDockTab(page, "Explore");
   await expect(page.getByTestId("screener-as-of")).toContainText("As of 13 Jun 2025 close");
-  const rows = page.locator(".tx-scr-table tbody tr");
+  const rows = page.getByRole("table", { name: "Trade ideas" }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   const ready = await (await page.request.get(`/api/screener?universe=fno&asOf=${ASKED}`)).json();
   expect(ready.status).toBe("ready");

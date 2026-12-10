@@ -14,10 +14,10 @@ import { ReceiptLink } from "./Receipt";
 import { useFactorReceipts, useScoreGate, useScreenReceipts } from "./useReceipts";
 import type { Receipt } from "@/core/lab/receipt";
 import type { FactorKey } from "@/core/screener/score";
-import type { SetupScore } from "@/core/screener/score";
+import { grade, type SetupScore } from "@/core/screener/score";
 import { ResultsBadge } from "./MarketPanel";
 import { Icons } from "./icons";
-import { PriceCells, useVisibleLiveTick } from "./LivePrice";
+import { useVisibleLiveTick } from "./LivePrice";
 import { isBuyStop, planStatus } from "@/core/screener/planStatus";
 import { isNewSetup } from "@/core/screener/fresh";
 import { BTST_WINDOW, mutedReason } from "@/core/screener/btstAlerts";
@@ -27,15 +27,43 @@ import { requestAlertPermission } from "./Alerts";
 import type { LiveRecordResponse, ScreenerResponse, TrackResult } from "@/contracts/api";
 import { useEvidenceScreens } from "@/client/planFeed";
 import { VERDICT_LABEL, signedR, type ScreenEvidence } from "@/core/plan/evidence";
+import {
+  Button,
+  DataTable,
+  Disclosure,
+  EmptyState,
+  Glyph,
+  IconButton,
+  InfoTip,
+  PanelHeader,
+  Pill,
+  Section,
+  Select,
+  Stat,
+  StatRow,
+  TabPanel,
+  Tabs,
+  cx,
+  type Tone,
+} from "./kit";
+import { gradeTone, planBar, regimeTone, scoreFill, verdictMark } from "./exploreModel";
+import "./explore.css";
+
+// Explore (the screener), on the UI kit (#148): a PanelHeader whose tabs are the
+// horizons, one filter row (search, sector, R:R, "More filters"), and a
+// DataTable whose cells are small graphics: a setup pill with its horizon
+// marker, a risk/reward bar, a score bar. Every explanation sits behind an ⓘ or
+// the "How this works" side panel.
 
 const UNIVERSES = [
-  { id: "nifty50", label: "Nifty 50" },
-  { id: "nifty200", label: "Nifty 200" },
-  { id: "fno", label: "F&O stocks" },
-  { id: "nifty500", label: "Nifty 500" },
+  { value: "nifty50", label: "Nifty 50" },
+  { value: "nifty200", label: "Nifty 200" },
+  { value: "fno", label: "F&O stocks" },
+  { value: "nifty500", label: "Nifty 500" },
 ];
 
 const MIN_RR_OPTIONS = [0, 1.5, 2, 3];
+const TABS_ID = "explore-views";
 
 type SortKey = "setups" | "score" | "setupScore" | "symbol" | "changePct" | "volRatio" | "deliveryPct" | "rsi14" | "rsRank" | "rr" | "track" | "since" | "sector";
 
@@ -54,23 +82,20 @@ function formatDay(time: number) {
 /** Screens with a tested edge in at least one market state (the rest are hidden unless "Show all screens" is on). */
 const hasEdge = (evidence?: ScreenEvidence) => evidence?.verdict === "any" || evidence?.verdict === "uptrend" || evidence?.verdict === "downtrend";
 
-/** "works in any market" / "uptrends only" / "no edge in 5-year test", from the evidence engine. */
-function VerdictTag({ evidence }: { evidence?: ScreenEvidence }) {
-  if (!evidence) return null;
-  const short = { any: "any market", uptrend: "uptrends only", downtrend: "downtrends only", none: "no edge", few: "too few" }[evidence.verdict];
-  return (
-    <span className={`tx-plan-verdict is-${evidence.verdict}`} title={`${VERDICT_LABEL[evidence.verdict]}: ${signedR(evidence.up.mean)} a trade with NIFTY above its 200-day average (${evidence.up.n} trades), ${signedR(evidence.down.mean)} below it (${evidence.down.n}).`}>
-      {short}
-    </span>
-  );
-}
+const evidenceTitle = (evidence: ScreenEvidence) =>
+  `${VERDICT_LABEL[evidence.verdict]}: ${signedR(evidence.up.mean)} a trade with NIFTY above its 200-day average (${evidence.up.n} trades), ${signedR(evidence.down.mean)} below it (${evidence.down.n}).`;
+
+const trackTone = (tone: TrackRecord["tone"]): Tone => (tone === "good" ? "pos" : tone === "bad" ? "neg" : tone === "flat" ? "warn" : "neutral");
 
 function TrackCell({ record }: { record?: TrackRecord }) {
-  if (!record) return <span className="tx-dim">…</span>;
-  if (!record.signals) return <span className="tx-dim">—</span>;
+  if (!record) return <span className="ex-dim">…</span>;
+  if (!record.signals) return <span className="ex-dim">—</span>;
   const share = record.winShare !== null ? `${Math.round(record.winShare * 100)}%` : `${(record.avgR ?? 0) >= 0 ? "+" : ""}${(record.avgR ?? 0).toFixed(2)}R`;
   return (
-    <span className={`tx-track tx-tone-${record.tone}`} title={`${record.verdict} ${record.signals} past signals: ${record.target} target first, ${record.stop} stop first, ${record.open} still open. Avg ${(record.avgR ?? 0).toFixed(2)} R.`}>
+    <span
+      className={`tx-tone tone-${trackTone(record.tone)}`}
+      title={`${record.verdict} ${record.signals} past signals: ${record.target} target first, ${record.stop} stop first, ${record.open} still open. Avg ${(record.avgR ?? 0).toFixed(2)} R.`}
+    >
       {share}
     </span>
   );
@@ -174,7 +199,7 @@ export function ScreenerPanel() {
   // Publish the visible order so [ / ] can step through it from anywhere.
   useEffect(() => setIdeaOrder(lines.map((line) => line.symbol)), [lines]);
 
-  // Keep the active row in view while stepping.
+  // Keep the active row in view while stepping (block "nearest" scrolls only the table).
   useEffect(() => {
     tableRef.current?.querySelector("tr.is-active")?.scrollIntoView({ block: "nearest" });
   }, [activeSymbol]);
@@ -187,6 +212,8 @@ export function ScreenerPanel() {
   };
 
   const onTableKey = (event: React.KeyboardEvent) => {
+    // Keys on a row's own buttons (Enter, Space) are theirs.
+    if (event.target instanceof HTMLElement && event.target.closest("button, a")) return;
     const key = event.key.toLowerCase();
     const current = lines.find((line) => line.symbol === activeSymbol);
     if (key === "arrowdown" || key === "j") step(1);
@@ -201,6 +228,7 @@ export function ScreenerPanel() {
 
   const setSortKey = (key: SortKey) =>
     setSort((current) => (current.key === key ? { key, dir: current.dir === 1 ? -1 : 1 } : { key, dir: key === "symbol" ? 1 : -1 }));
+  const toggleSort = (key: "sector" | "since") => setSort(sort.key === key ? { key: "setupScore", dir: -1 } : { key, dir: -1 });
 
   const onResizeStart = (event: React.PointerEvent) => {
     dragRef.current = { startY: event.clientY, startHeight: prefs.height };
@@ -213,25 +241,16 @@ export function ScreenerPanel() {
     updateScreener({ height });
   };
 
-  const header = (key: SortKey, label: string, align: "left" | "right" = "right", title?: string, className = "") => (
-    <th className={`${align === "left" ? "is-left" : ""} ${className}`} title={title}>
-      <button type="button" onClick={() => setSortKey(key)}>
+  const header = (key: SortKey, label: string, className = "is-num", title?: string) => (
+    <th className={className} title={title} aria-sort={sort.key === key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+      <button type="button" className="ex-sort" onClick={() => setSortKey(key)}>
         {label}
-        {sort.key === key ? (sort.dir === 1 ? " ▲" : " ▼") : ""}
+        {sort.key === key && <span aria-hidden="true">{sort.dir === 1 ? "▲" : "▼"}</span>}
       </button>
     </th>
   );
 
   const progress = data?.progress;
-  const syncing = data?.status === "syncing" || data?.syncing;
-  const status =
-    data?.status === "error"
-      ? "No data"
-      : data?.status === "syncing"
-        ? `${progress?.message ?? "Syncing"} ${progress?.total ? `${progress.done}/${progress.total}` : ""}`
-        : data?.asOf
-          ? `${data.universe?.covered}/${data.universe?.count} stocks · EOD ${formatDay(data.asOf.eodDate)}${liveStatus(data.asOf)}${data.syncing ? " · updating…" : ""}`
-          : "Loading…";
 
   // New setups: appeared after the day's first scan, within the last 30 minutes.
   const now = data?.asOf?.computedAt ?? 0;
@@ -242,292 +261,281 @@ export function ScreenerPanel() {
   const newCount = lines.filter(({ idea, row }) => idea.hits.some((entry) => isNewSetup(entry.row.firstSeenAt, firstScanAt, now)) || isNewSetup(row.firstSeenAt, firstScanAt, now)).length;
 
   const groupCount = (id: string) => [...ideas.values()].filter((idea) => idea.hits.some((hit) => hit.screen.group === id && visible.has(hit.screen.id))).length;
+  const allCount = [...ideas.values()].filter((idea) => idea.hits.some((hit) => visible.has(hit.screen.id))).length;
   const filtersActive = Boolean(query || prefs.sector || prefs.minRR || prefs.watchlistOnly);
+  const clearFilters = () => {
+    setQuery("");
+    updateScreener({ sector: "", minRR: 0, watchlistOnly: false });
+  };
+  const moreOn = [sort.key === "sector", sort.key === "since", prefs.btstAlerts, prefs.showAllScreens && Boolean(evidence), prefs.watchlistOnly].filter(Boolean).length;
+  const tab = allView ? "all" : group.id;
+  const hiddenScreens = evidence ? SCREENS.length - SCREENS.filter((entry) => hasEdge(evidence[entry.id])).length : 0;
+
+  let body: React.ReactNode;
+  if (!data) body = <EmptyState kind="loading" title="Loading ideas" />;
+  else if (data.status === "error")
+    body = (
+      <EmptyState kind="error" title="No screener data yet" onRetry={loading ? undefined : refreshScreener}>
+        {data.error}
+      </EmptyState>
+    );
+  else if (data.status === "syncing")
+    body = (
+      <EmptyState kind="loading" title="Building daily history">
+        {progress?.queued ? `Hub downloading ${progress.queued} symbol${progress.queued === 1 ? "" : "s"}` : progress?.total ? `${progress.done} of ${progress.total} stocks` : "Five years of daily bars"}
+      </EmptyState>
+    );
+  else if (!lines.length)
+    body = filtersActive ? (
+      <EmptyState
+        title="Nothing matches"
+        action={
+          <Button size="sm" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        }
+      />
+    ) : (
+      <EmptyState title="No setups right now">{`No ${data.universe?.label ?? "stock"} ${allView ? "matches a screen" : "passes every rule"}.`}</EmptyState>
+    );
+  else
+    body = (
+      <div className="ex-table" ref={tableRef} tabIndex={0} onKeyDown={onTableKey} aria-label="Trade ideas: ↑/↓ to step, W to shortlist, P to plan">
+        <DataTable caption="Trade ideas">
+          <thead>
+            <tr>
+              {header("symbol", "Symbol", "is-sticky")}
+              <th className="is-num ex-col-price">Price</th>
+              {header("changePct", "Chg%")}
+              {allView ? (
+                header("setups", "Setups", "", "How many screens this stock matches, then how well its best setup has done")
+              ) : (
+                <>
+                  {header("volRatio", screen.id === "pos-base-breakout" ? "Vol×50D" : "Vol×20D", "is-num ex-col-extra")}
+                  {header("deliveryPct", "Deliv%", "is-num ex-col-extra")}
+                  {header("rsi14", "RSI", "is-num ex-col-extra")}
+                  {header("rsRank", "RS", "is-num ex-col-extra")}
+                  <th className="ex-col-signals">Signals</th>
+                </>
+              )}
+              <th className="is-num">Entry</th>
+              <th className="is-num">Stop</th>
+              <th className="is-num">Target</th>
+              {header("rr", "R:R", "ex-col-rr", "Risk (red) against reward (green), and reward ÷ risk")}
+              {header("setupScore", "Score", "ex-col-score", "Setup score out of 100: trend, relative strength, accumulation, pattern, reward:risk, stop distance, extension, track record, minus penalties")}
+              {header("track", "Track", "is-num ex-col-track", "Past signals of this setup: share that hit the target before the stop (or avg R for trailing exits)")}
+              <th className="ex-col-actions">
+                <span className="tx-sr-only">Actions</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {lines.map(({ symbol, idea, hit, row }) => (
+              <ScreenerRowView
+                key={symbol}
+                symbol={symbol}
+                idea={idea}
+                hit={hit}
+                row={row}
+                allView={allView}
+                active={symbol === activeSymbol}
+                score={scores.get(`${symbol}:${hit.screen.id}`) ?? null}
+                factorReceipts={factorReceipts}
+                receipt={screenReceipts?.[hit.screen.id] ?? null}
+                record={records?.[hit.screen.id]}
+                shortlisted={shortlisted.has(symbol)}
+                firstScanAt={firstScanAt}
+                now={now}
+              />
+            ))}
+          </tbody>
+        </DataTable>
+      </div>
+    );
 
   return (
-    <section className="tx-scr" style={{ height: prefs.maximized ? undefined : `min(${prefs.height}px, 42vh)` }}>
+    <section className="tx-scr ex-panel" aria-label="Explore" style={{ height: prefs.maximized ? undefined : `min(${prefs.height}px, 42vh)` }}>
       <div className="tx-scr-resize" onPointerDown={onResizeStart} onPointerMove={onResizeMove} onPointerUp={() => (dragRef.current = null)} />
 
-      <header className="tx-scr-head">
-        <div className="tx-scr-tabs" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={allView}
-            className={`tx-scr-tab ${allView ? "is-active" : ""}`}
-            onClick={() => updateScreener({ group: "all" })}
-            title="Every setup from every screen, one row per stock"
-          >
-            All setups
-            <span className="tx-scr-count">{ideas.size ? [...ideas.values()].filter((idea) => idea.hits.some((hit) => visible.has(hit.screen.id))).length : "–"}</span>
-          </button>
-          {SCREEN_GROUPS.map((entry) => (
-            <button
-              type="button"
-              role="tab"
-              key={entry.id}
-              aria-selected={!allView && entry.id === group.id}
-              className={`tx-scr-tab tx-hz-${entry.id} ${!allView && entry.id === group.id ? "is-active" : ""}`}
-              onClick={() =>
-                updateScreener({
-                  group: entry.id,
-                  screenId:
-                    screen.group === entry.id
-                      ? screen.id
-                      : (SCREENS.find((s) => s.group === entry.id && visible.has(s.id)) ?? SCREENS.find((s) => s.group === entry.id))?.id ?? prefs.screenId,
-                })
-              }
-            >
-              <span className="tx-hz-dot" />
-              {entry.label}
-              <span className="tx-scr-horizon">{entry.horizon}</span>
-              <span className="tx-scr-count">{ideas.size ? groupCount(entry.id) : "–"}</span>
-            </button>
-          ))}
-        </div>
-        <select
-          className="tx-input tx-scr-universe"
-          value={prefs.universe}
-          onChange={(event) => updateScreener({ universe: event.target.value })}
-          aria-label="Universe"
-        >
-          {UNIVERSES.map((universe) => (
-            <option key={universe.id} value={universe.id}>
-              {universe.label}
-            </option>
-          ))}
-        </select>
-        {data?.regime && (
-          <span
-            className={`tx-regime is-${data.regime.state}`}
-            title={[
-              `Market regime: ${data.regime.label}`,
-              ...data.regime.reasons,
-              data.regime.state === "healthy" ? "Long setups get no penalty." : `Long setups lose ${data.regime.state === "risk-off" ? 10 : 4} points.`,
-              data.ban ? (data.ban.available ? `F&O ban today: ${data.ban.symbols.length ? data.ban.symbols.join(", ") : "none"}` : "F&O ban list: not available from the hub yet") : "",
-            ]
-              .filter(Boolean)
-              .join("\n")}
-          >
-            <i aria-hidden />
-            Market: {data.regime.label}
-          </span>
-        )}
-        <span className={`tx-scr-status ${data?.status === "error" || data?.asOf?.stale ? "is-error" : ""}`} title={data?.asOf?.stale ? "Market is open but no live prices are arriving from the Market Data Hub (its broker is disconnected or today's budget is used up): the screens show the last close." : progress?.message}>
-          {syncing && <span className="tx-spinner tx-spinner-sm" />}
-          {status}
-        </span>
-        {data?.timeMachine && (
-          <span className="tx-scr-status tx-tm-scr" title={data.timeMachine.notes.join("\n")} data-testid="screener-as-of">
-            As of {dayLabel(data.timeMachine.day)} close{data.timeMachine.notes.length ? ` · ${data.timeMachine.notes.length} note${data.timeMachine.notes.length === 1 ? "" : "s"}` : ""}
-          </span>
-        )}
-        <span className="tx-tb-spacer" />
-        <button type="button" className={`tx-icon-btn ${prefs.showInfo ? "is-on" : ""}`} title="Rules, track record & sources" onClick={() => updateScreener({ showInfo: !prefs.showInfo })}>
-          <Icons.gear size={15} />
-        </button>
-        <button type="button" className="tx-icon-btn" title="Refresh" disabled={loading} onClick={refreshScreener}>
-          <Icons.reset size={15} />
-        </button>
-      </header>
+      <PanelHeader
+        title="Explore"
+        tabs={
+          <Tabs
+            id={TABS_ID}
+            label="Horizons"
+            items={[
+              { value: "all", label: "All setups", count: ideas.size ? allCount : null },
+              ...SCREEN_GROUPS.map((entry) => ({ value: entry.id as string, label: entry.label, count: ideas.size ? groupCount(entry.id) : null })),
+            ]}
+            value={tab}
+            onChange={(value) => {
+              if (value === "all") return updateScreener({ group: "all" });
+              updateScreener({
+                group: value,
+                screenId:
+                  screen.group === value ? screen.id : ((SCREENS.find((s) => s.group === value && visible.has(s.id)) ?? SCREENS.find((s) => s.group === value))?.id ?? prefs.screenId),
+              });
+            }}
+          />
+        }
+        actions={
+          <>
+            <Select label="Universe" hideLabel size="sm" className="ex-universe" options={UNIVERSES} value={prefs.universe} onChange={(universe) => updateScreener({ universe })} />
+            {data?.regime && (
+              <Pill
+                tone={regimeTone(data.regime.state)}
+                dot
+                className="ex-regime"
+                title={[
+                  `Market regime: ${data.regime.label}`,
+                  ...data.regime.reasons,
+                  data.regime.state === "healthy" ? "Long setups get no penalty." : `Long setups lose ${data.regime.state === "risk-off" ? 10 : 4} points.`,
+                  data.ban ? (data.ban.available ? `F&O ban today: ${data.ban.symbols.length ? data.ban.symbols.join(", ") : "none"}` : "F&O ban list: not available from the hub yet") : "",
+                ]
+                  .filter(Boolean)
+                  .join("\n")}
+              >
+                <span className="ex-pill-text">{data.regime.label}</span>
+              </Pill>
+            )}
+            <Freshness data={data} />
+            {data?.timeMachine && (
+              <span data-testid="screener-as-of" className="ex-asof" title={data.timeMachine.notes.join("\n")}>
+                <Pill tone="accent" icon={<Glyph.clock size={12} />}>
+                  As of {dayLabel(data.timeMachine.day)} close{data.timeMachine.notes.length ? ` · ${data.timeMachine.notes.length}` : ""}
+                </Pill>
+              </span>
+            )}
+            <IconButton size="sm" label="How this works" icon={<Glyph.book size={15} />} pressed={prefs.showInfo} onClick={() => updateScreener({ showInfo: !prefs.showInfo })} />
+            <IconButton size="sm" label="Refresh" icon={<Glyph.refresh size={15} />} disabled={loading} onClick={refreshScreener} />
+          </>
+        }
+      />
 
       {data?.status === "syncing" && progress?.total ? (
-        <div className="tx-scr-progress">
+        <div className="ex-progress" role="progressbar" aria-label="Sync progress" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
           <div style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
         </div>
       ) : null}
 
-      <div className="tx-scr-chips">
-        {!allView &&
-          SCREENS.filter((entry) => entry.group === group.id && (visible.has(entry.id) || entry.id === screen.id)).map((entry) => {
-            const count = data?.results?.[entry.id]?.length;
-            return (
-              <button
-                type="button"
-                key={entry.id}
-                className={`tx-scr-chip ${entry.id === screen.id ? "is-active" : ""}`}
-                onClick={() => updateScreener({ screenId: entry.id })}
-                title={entry.summary}
-              >
-                {entry.name}
-                <VerdictTag evidence={evidence?.[entry.id]} />
-                <span className="tx-scr-count">{count ?? "–"}</span>
-              </button>
-            );
-          })}
-        <div className="tx-scr-filters">
-          <label className="tx-scr-search">
+      <div className="ex-bar tx-toolbar">
+        {!allView && (
+          <div className="ex-screens tx-toolbar" role="group" aria-label="Screen">
+            {SCREENS.filter((entry) => entry.group === group.id && (visible.has(entry.id) || entry.id === screen.id)).map((entry) => {
+              const count = data?.results?.[entry.id]?.length;
+              const verdict = evidence?.[entry.id];
+              const mark = verdict ? verdictMark(verdict.verdict) : null;
+              return (
+                <Button
+                  key={entry.id}
+                  size="sm"
+                  className="ex-screen"
+                  pressed={entry.id === screen.id}
+                  onClick={() => updateScreener({ screenId: entry.id })}
+                  title={`${entry.summary}${verdict ? `\n\n${evidenceTitle(verdict)}` : ""}`}
+                >
+                  {entry.name}
+                  {mark && (
+                    <span className={`ex-verdict tx-tone tone-${mark.tone}`} aria-label={mark.short}>
+                      {mark.mark}
+                    </span>
+                  )}
+                  <span className="tx-tab-count">{count ?? "–"}</span>
+                </Button>
+              );
+            })}
+          </div>
+        )}
+        <div className="ex-filters tx-toolbar">
+          <label className="ex-search">
             <Icons.search size={13} />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Filter symbol or name" aria-label="Filter symbol or name" />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Symbol or name" aria-label="Filter symbol or name" />
           </label>
-          <select className="tx-input" value={prefs.sector} onChange={(event) => updateScreener({ sector: event.target.value })} aria-label="Sector">
-            <option value="">All sectors</option>
-            {sectors.map((sector) => (
-              <option key={sector} value={sector}>
-                {sector}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className={`tx-btn-outline tx-scr-new ${sort.key === "sector" ? "is-on" : ""}`}
-            title="Sort by sector strength: stocks in the strongest sectors (their sector index's 1-month return, ranked) first. Context only: sector momentum showed no edge after costs in the Signal Lab (issue #30)."
-            onClick={() => setSort(sort.key === "sector" ? { key: "setupScore", dir: -1 } : { key: "sector", dir: -1 })}
-          >
-            Strong sectors
-          </button>
-          <select className="tx-input" value={prefs.minRR} onChange={(event) => updateScreener({ minRR: Number(event.target.value) })} aria-label="Minimum reward to risk">
-            {MIN_RR_OPTIONS.map((value) => (
-              <option key={value} value={value}>
-                {value ? `R:R ≥ ${value}` : "Any R:R"}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            className={`tx-btn-outline tx-scr-new ${sort.key === "since" ? "is-on" : ""}`}
-            disabled={!newCount && sort.key !== "since"}
-            title="Setups that appeared in the last 30 minutes (not the ones from the open). Click to sort newest first."
-            onClick={() => setSort(sort.key === "since" ? { key: "setupScore", dir: -1 } : { key: "since", dir: -1 })}
-          >
-            {newCount ? `${newCount} new` : "Newest"}
-          </button>
-          <button
-            type="button"
-            className={`tx-scr-chip ${prefs.btstAlerts ? "is-active" : ""}`}
-            title={btstAlertsTitle(track, liveRecord)}
-            onClick={() => {
-              if (!prefs.btstAlerts) requestAlertPermission();
-              updateScreener({ btstAlerts: !prefs.btstAlerts });
-            }}
-          >
-            <Icons.bell size={13} />
-            BTST alerts
-          </button>
-          {evidence && (
-            <button
-              type="button"
-              className={`tx-scr-chip ${prefs.showAllScreens ? "is-active" : ""}`}
-              onClick={() => updateScreener({ showAllScreens: !prefs.showAllScreens })}
-              title={`Also list the ${SCREENS.length - SCREENS.filter((entry) => hasEdge(evidence[entry.id])).length} screens that showed no edge (or too few signals) in the 5-year test`}
-            >
-              Show all screens
-            </button>
-          )}
-          <button
-            type="button"
-            className={`tx-scr-chip ${prefs.watchlistOnly ? "is-active" : ""}`}
-            onClick={() => updateScreener({ watchlistOnly: !prefs.watchlistOnly })}
-            title="Only stocks you've shortlisted (your watchlist)"
-          >
-            <Icons.star size={13} filled={prefs.watchlistOnly} />
-            Shortlist
-          </button>
+          <Select label="Sector" size="sm" className="ex-sector" options={[{ value: "", label: "All" }, ...sectors.map((sector) => ({ value: sector, label: sector }))]} value={prefs.sector} onChange={(sector) => updateScreener({ sector })} />
+          <Select
+            label="Minimum reward to risk"
+            shortLabel="R:R"
+            size="sm"
+            options={MIN_RR_OPTIONS.map((value) => ({ value, label: value ? `≥ ${value}` : "Any" }))}
+            value={prefs.minRR}
+            onChange={(minRR) => updateScreener({ minRR })}
+          />
           {filtersActive && (
-            <button
-              type="button"
-              className="tx-scr-clear"
-              onClick={() => {
-                setQuery("");
-                updateScreener({ sector: "", minRR: 0, watchlistOnly: false });
-              }}
-            >
+            <Button size="sm" variant="ghost" onClick={clearFilters}>
               Clear
-            </button>
+            </Button>
           )}
+          {allView && (
+            <span className="ex-legend" aria-label="Horizon colours">
+              {SCREEN_GROUPS.map((entry) => (
+                <span key={entry.id} className={`ex-legend-item tx-hz-${entry.id}`}>
+                  {entry.label}
+                </span>
+              ))}
+            </span>
+          )}
+          <Disclosure
+            className="ex-more"
+            summary={
+              <>
+                More filters
+                {moreOn > 0 && <span className="tx-tab-count">{moreOn}</span>}
+              </>
+            }
+          >
+            <div className="tx-toolbar">
+              <Button
+                size="sm"
+                pressed={sort.key === "sector"}
+                title="Sort by sector strength: stocks in the strongest sectors (their sector index's 1-month return, ranked) first. Context only: sector momentum showed no edge after costs in the Signal Lab (issue #30)."
+                onClick={() => toggleSort("sector")}
+              >
+                Strong sectors
+              </Button>
+              <Button
+                size="sm"
+                pressed={sort.key === "since"}
+                disabled={!newCount && sort.key !== "since"}
+                title="Setups that appeared in the last 30 minutes (not the ones from the open). Click to sort newest first."
+                onClick={() => toggleSort("since")}
+              >
+                {newCount ? `${newCount} new` : "Newest"}
+              </Button>
+              <Button
+                size="sm"
+                icon={<Icons.bell size={13} />}
+                pressed={prefs.btstAlerts}
+                title={btstAlertsTitle(track, liveRecord)}
+                onClick={() => {
+                  if (!prefs.btstAlerts) requestAlertPermission();
+                  updateScreener({ btstAlerts: !prefs.btstAlerts });
+                }}
+              >
+                BTST alerts
+              </Button>
+              {evidence && (
+                <Button
+                  size="sm"
+                  pressed={prefs.showAllScreens}
+                  onClick={() => updateScreener({ showAllScreens: !prefs.showAllScreens })}
+                  title={`Also list the ${hiddenScreens} screens that showed no edge (or too few signals) in the 5-year test`}
+                >
+                  Show all screens
+                </Button>
+              )}
+              <Button size="sm" icon={<Icons.star size={13} filled={prefs.watchlistOnly} />} pressed={prefs.watchlistOnly} title="Only stocks you've shortlisted (your watchlist)" onClick={() => updateScreener({ watchlistOnly: !prefs.watchlistOnly })}>
+                Shortlist
+              </Button>
+            </div>
+          </Disclosure>
         </div>
       </div>
 
-      <div className="tx-scr-body">
-        <div className="tx-scr-table-wrap" ref={tableRef} tabIndex={0} onKeyDown={onTableKey} aria-label="Screener results — ↑/↓ to step through">
-          <table className="tx-scr-table">
-            <thead>
-              <tr>
-                {header("symbol", "Symbol", "left")}
-                <th className="col-price">Price</th>
-                {header("changePct", "Chg%")}
-                {allView ? (
-                  header("setups", "Setups", "left", "How many screens this stock matches, then how well its best setup has done")
-                ) : (
-                  <>
-                    {header("volRatio", screen.id === "pos-base-breakout" ? "Vol×50D" : "Vol×20D", "right", undefined, "col-extra")}
-                    {header("deliveryPct", "Deliv%", "right", undefined, "col-extra")}
-                    {header("rsi14", "RSI", "right", undefined, "col-extra")}
-                    {header("rsRank", "RS", "right", undefined, "col-extra")}
-                    <th className="is-left col-signals">Signals</th>
-                  </>
-                )}
-                <th>Entry</th>
-                <th>Stop</th>
-                <th>Target</th>
-                {header("rr", "R:R")}
-                {header("setupScore", "Score", "right", "Setup score out of 100: trend, relative strength, accumulation, pattern, reward:risk, stop distance, extension, track record, minus penalties")}
-                {header("track", "Track", "right", "Past signals of this setup: share that hit the target before the stop (or avg R for trailing exits)", "col-track")}
-                <th className="col-actions" aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {lines.map(({ symbol, idea, hit, row }) => (
-                <ScreenerRowView
-                  key={symbol}
-                  symbol={symbol}
-                  idea={idea}
-                  hit={hit}
-                  row={row}
-                  allView={allView}
-                  active={symbol === activeSymbol}
-                  score={scores.get(`${symbol}:${hit.screen.id}`) ?? null}
-                  factorReceipts={factorReceipts}
-                  receipt={screenReceipts?.[hit.screen.id] ?? null}
-                  record={records?.[hit.screen.id]}
-                  shortlisted={shortlisted.has(symbol)}
-                  firstScanAt={firstScanAt}
-                  now={now}
-                />
-              ))}
-            </tbody>
-          </table>
-          {data?.status === "ready" && lines.length === 0 && (
-            <div className="tx-scr-state">
-              {filtersActive
-                ? "Nothing matches these filters."
-                : allView
-                  ? `No stocks in ${data.universe?.label} match any screen right now.`
-                  : `No stocks in ${data.universe?.label} match every rule right now.`}
-            </div>
-          )}
-          {data?.status === "syncing" && (
-            <div className="tx-scr-state">
-              <span className="tx-spinner" />
-              <strong>Building the daily history</strong>
-              <span>{data.progress?.queued ? `The Market Data Hub is downloading ${data.progress.queued} symbol${data.progress.queued === 1 ? "" : "s"} it didn't hold yet; Tradex asks again every 30 s.` : "Reading 5 years of daily bars for this universe from the Market Data Hub (one request), then they're kept on disk."}</span>
-            </div>
-          )}
-          {data?.status === "error" && (
-            <div className="tx-scr-state is-error">
-              <Icons.screener size={22} />
-              <strong>The screener has no data yet</strong>
-              <span>{data.error}</span>
-              <span className="tx-dim">It tries again every 30 seconds.</span>
-              <button type="button" className="tx-btn-small" onClick={refreshScreener} disabled={loading}>
-                Retry now
-              </button>
-            </div>
-          )}
-          {!data && (
-            <div className="tx-scr-skeleton" aria-label="Loading">
-              {Array.from({ length: 6 }, (_, i) => (
-                <div key={i} />
-              ))}
-            </div>
-          )}
-        </div>
-
+      <TabPanel tabsId={TABS_ID} value={tab} className="ex-body">
+        <div className="ex-main">{body}</div>
         {prefs.showInfo && (
-          <aside className="tx-scr-info">
-            <button type="button" className="tx-icon-btn tx-scr-info-close" title="Close" onClick={() => updateScreener({ showInfo: false })}>
-              <Icons.x size={15} />
-            </button>
+          <aside className="ex-info" aria-label="How this works">
+            <IconButton size="sm" className="ex-info-close" label="Close" icon={<Glyph.close size={14} />} onClick={() => updateScreener({ showInfo: false })} />
             {allView ? (
               <AllInfo records={records} sessions={track?.sessions} live={liveRecord} />
             ) : (
@@ -535,12 +543,51 @@ export function ScreenerPanel() {
             )}
           </aside>
         )}
-      </div>
+      </TabPanel>
     </section>
   );
 }
 
-/** One screener row. It follows the live price while on screen and checks the plan against it. */
+/** How fresh the screen is, as one pill: live, last close, end of day, syncing or no data. The detail is in its tooltip. */
+function Freshness({ data }: { data: ScreenerResponse | null }) {
+  if (!data) return null;
+  if (data.status === "error") return <Pill tone="neg">No data</Pill>;
+  if (data.status === "syncing") {
+    const progress = data.progress;
+    return (
+      <Pill tone="neutral" icon={<span className="tx-spinner tx-spinner-sm" aria-hidden="true" />} title={progress?.message}>
+        Syncing{progress?.total ? ` ${progress.done}/${progress.total}` : ""}
+      </Pill>
+    );
+  }
+  if (!data.asOf) return null;
+  const asOf = data.asOf;
+  const stocks = `${data.universe?.covered}/${data.universe?.count} stocks · EOD ${formatDay(asOf.eodDate)}`;
+  const updating = data.syncing ? <span className="tx-spinner tx-spinner-sm" aria-hidden="true" /> : undefined;
+  if (asOf.stale)
+    return (
+      <Pill
+        tone="warn"
+        dot
+        icon={updating}
+        title={`${stocks}\nMarket is open but no live prices are arriving from the Market Data Hub (its broker is disconnected or today's budget is used up): the screens show the last close.`}
+      >
+        <span className="ex-pill-text">Last close</span>
+      </Pill>
+    );
+  if (asOf.live && asOf.quotesAt)
+    return (
+      <Pill tone="pos" dot icon={updating} title={`${stocks}${liveStatus(asOf)}`}>
+        <span className="ex-pill-text">Live</span>
+      </Pill>
+    );
+  return (
+    <Pill tone="neutral" icon={updating} title={stocks}>
+      EOD {formatDay(asOf.eodDate)}
+    </Pill>
+  );
+}
+
 /** Compact tag for the entry cell (the full explanation is in the cell's tooltip). */
 function shortStatus(status: Exclude<ReturnType<typeof planStatus>, { kind: "ok" }>): string {
   switch (status.kind) {
@@ -554,6 +601,8 @@ function shortStatus(status: Exclude<ReturnType<typeof planStatus>, { kind: "ok"
       return `${status.pct >= 0 ? "+" : ""}${status.pct.toFixed(1)}%`;
   }
 }
+
+const STATUS_TONE: Record<Exclude<ReturnType<typeof planStatus>, { kind: "ok" }>["kind"], Tone> = { "stop-broken": "neg", triggered: "pos", far: "warn", moved: "warn" };
 
 const clock = (minutes: number) => `${Math.floor(minutes / 60) - 12}:${String(minutes % 60).padStart(2, "0")}`;
 
@@ -571,24 +620,43 @@ function btstAlertsTitle(track: TrackResult | null, live: LiveRecordResponse | n
   ].join("\n");
 }
 
-/** NEW badge for a setup that appeared in the last 30 minutes (not one that was there at the open); the time is in the tooltip. */
-function NewBadge({ firstSeenAt, firstScanAt, now }: { firstSeenAt?: number; firstScanAt: number; now: number }) {
-  if (!firstSeenAt || !isNewSetup(firstSeenAt, firstScanAt, now)) return null;
-  const time = new Date(firstSeenAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+/** "· live · quotes 40 s old, refresh ~1 min" for the freshness pill's tooltip. */
+function liveStatus(asOf: NonNullable<ScreenerResponse["asOf"]>): string {
+  if (!asOf.live || !asOf.quotesAt) return "";
+  const age = Math.max(0, Math.round((asOf.computedAt - asOf.quotesAt) / 1000));
+  const pace = asOf.paceMs ? (asOf.paceMs >= 60_000 ? `${Math.round(asOf.paceMs / 60_000)} min` : `${Math.round(asOf.paceMs / 1000)} s`) : null;
+  return `\nLive quotes ${age} s old${pace ? `, refresh ~${pace}` : ""}${asOf.fromTicks ? ` · ${asOf.fromTicks} on ticks` : ""}`;
+}
+
+/** Risk (red) against reward (green) on one bar, then reward ÷ risk. */
+function PlanBarCell({ plan, rr }: { plan: ScreenerRow["plan"]; rr: number | null }) {
+  const bar = planBar(plan);
+  const text = rr !== null ? rr.toFixed(1) : "—";
+  if (!bar) return <span className="ex-dim">{text}</span>;
   return (
-    <span className="tx-new-badge" title={`New setup: first matched at ${time}`}>
-      NEW
+    <span className="ex-rr">
+      <span className="ex-rr-bar" role="img" aria-label={bar.rr !== null ? `Reward ${bar.rr.toFixed(1)} times the risk` : "Trailing exit: risk only"}>
+        <i className="is-risk" style={{ flexGrow: bar.risk }} />
+        {bar.reward > 0 ? <i className="is-reward" style={{ flexGrow: bar.reward }} /> : <i className="is-trail" style={{ flexGrow: 1.5 }} />}
+      </span>
+      <span className="ex-rr-value">{text}</span>
     </span>
   );
 }
 
-/** "· prices 40 s old · refresh ~1 min" (or a warning when live prices aren't arriving). */
-function liveStatus(asOf: NonNullable<ScreenerResponse["asOf"]>): string {
-  if (asOf.stale) return " · ⚠ no live prices — showing the last close";
-  if (!asOf.live || !asOf.quotesAt) return "";
-  const age = Math.max(0, Math.round((asOf.computedAt - asOf.quotesAt) / 1000));
-  const pace = asOf.paceMs ? (asOf.paceMs >= 60_000 ? `${Math.round(asOf.paceMs / 60_000)} min` : `${Math.round(asOf.paceMs / 1000)} s`) : null;
-  return ` · live · quotes ${age} s old${pace ? `, refresh ~${pace}` : ""}${asOf.fromTicks ? ` · ${asOf.fromTicks} on ticks` : ""}`;
+/** The score as a bar coloured by its grade, then the grade chip (its tooltip lists the points). */
+function ScoreCell({ score, receipts, receipt }: { score: SetupScore | null; receipts: Record<FactorKey, Receipt> | null; receipt: Receipt | null }) {
+  return (
+    <span className="ex-score">
+      {score && (
+        <span className="ex-score-bar" aria-hidden="true">
+          <i className={`tone-${gradeTone(grade(score.total).tone)}`} style={{ width: `${scoreFill(score.total) * 100}%` }} />
+        </span>
+      )}
+      <ScoreChip score={score} receipts={receipts} />
+      {receipt && <ReceiptLink receipt={receipt} />}
+    </span>
+  );
 }
 
 function ScreenerRowView({
@@ -627,41 +695,56 @@ function ScreenerRowView({
   const status = tick ? planStatus(row.plan, row.close, tick.ltp, row.facts?.atr14 ?? NaN) : ({ kind: "ok" } as const);
   const newest = Math.max(0, ...idea.hits.map((entry) => entry.row.firstSeenAt ?? 0), row.firstSeenAt ?? 0) || undefined;
   const isNew = isNewSetup(newest, firstScanAt, now);
+  const price = tick?.ltp ?? idea.close;
+  const change = tick ? tick.chp : idea.changePct;
+  const stale = status.kind === "stop-broken" || status.kind === "moved" || status.kind === "far";
+  const more = idea.hits.length - 1;
   return (
-    <tr ref={ref} className={`${active ? "is-active" : ""} ${status.kind === "stop-broken" || status.kind === "moved" || status.kind === "far" ? "is-stale" : ""}`} onClick={() => openIdea(symbol, hit.screen.id)}>
-      <td className="is-left" title={`${idea.name}${idea.industry ? ` · ${idea.industry}` : ""}`}>
+    <tr ref={ref} className={cx("is-clickable", active && "is-active", stale && "ex-stale")} onClick={() => openIdea(symbol, hit.screen.id)}>
+      <td className="is-sticky ex-sym" title={`${idea.name}${idea.industry ? ` · ${idea.industry}` : ""}`}>
         <span className="tx-scr-symbol">{symbol}</span>
-        <NewBadge firstSeenAt={newest} firstScanAt={firstScanAt} now={now} />
+        {isNew && newest ? (
+          <Pill tone="accent" title={`New setup: first matched at ${new Date(newest).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" })}`}>
+            New
+          </Pill>
+        ) : null}
         <ResultsBadge symbol={symbol} compact />
         {row.warnings?.length ? (
-          <span className="tx-warn-dot" title={row.warnings.join("\n")}>
-            !
+          <span className="ex-warn" role="img" aria-label="Warnings" title={row.warnings.join("\n")}>
+            <Glyph.warning size={13} />
           </span>
         ) : null}
-        {idea.live && !isNew && <span className="tx-tag tx-tag-index">live</span>}
+        {idea.live && !isNew && (
+          <Pill tone="pos" dot title="Includes today's live candle">
+            Live
+          </Pill>
+        )}
         <SymbolJumpChip symbol={symbol} compact />
       </td>
-      <PriceCells tick={tick} close={idea.close} changePct={idea.changePct} priceClassName="col-price" />
+      <td className="is-num ex-col-price" title={tick ? `Live · ${new Date(tick.ts).toLocaleTimeString("en-IN", { hour12: false })}` : "From the last screener scan"}>
+        {formatPrice(price)}
+      </td>
+      <td className={`is-num tx-tone tone-${change > 0 ? "pos" : change < 0 ? "neg" : "neutral"}`}>
+        {change >= 0 ? "+" : ""}
+        {change.toFixed(2)}%
+      </td>
       {allView ? (
-        <td className="is-left" title={idea.hits.map((entry) => `${GROUP_LABEL[entry.screen.group]} · ${entry.screen.name}`).join("\n")}>
-          <span className="tx-confluence">
-            <span className={`tx-confluence-n is-${Math.min(idea.hits.length, 4)}`}>{idea.hits.length}</span>
-            <span className={`tx-confluence-name tx-hz-${hit.screen.group}`}>{hit.screen.name}</span>
-            <span className="tx-confluence-dots">
-              {idea.groups.map((groupId) => (
-                <span key={groupId} className={`tx-hz-dot tx-hz-${groupId}`} />
-              ))}
+        <td className="ex-col-setups" title={idea.hits.map((entry) => `${GROUP_LABEL[entry.screen.group]} · ${entry.screen.name}`).join("\n")}>
+          <span className="ex-setups">
+            <span className={`ex-setup tx-hz-${hit.screen.group}`}>
+              <span className="ex-setup-name">{hit.screen.name}</span>
             </span>
+            {more > 0 && <span className="ex-setup-more">+{more}</span>}
           </span>
         </td>
       ) : (
         <>
-          <td className="col-extra">{Number.isFinite(row.volRatio) ? `${row.volRatio.toFixed(1)}×` : "—"}</td>
-          <td className="col-extra">{row.deliveryPct !== null ? `${row.deliveryPct.toFixed(0)}%` : "—"}</td>
-          <td className="col-extra">{Number.isFinite(row.rsi14) ? row.rsi14.toFixed(0) : "—"}</td>
-          <td className="col-extra">{Number.isFinite(row.rsRank) ? row.rsRank : "—"}</td>
-          <td className="is-left col-signals">
-            <span className="tx-scr-tags">
+          <td className="is-num ex-col-extra">{Number.isFinite(row.volRatio) ? `${row.volRatio.toFixed(1)}×` : "—"}</td>
+          <td className="is-num ex-col-extra">{row.deliveryPct !== null ? `${row.deliveryPct.toFixed(0)}%` : "—"}</td>
+          <td className="is-num ex-col-extra">{Number.isFinite(row.rsi14) ? row.rsi14.toFixed(0) : "—"}</td>
+          <td className="is-num ex-col-extra">{Number.isFinite(row.rsRank) ? row.rsRank : "—"}</td>
+          <td className="ex-col-signals">
+            <span className="ex-tags">
               {row.tags.map((tag) => (
                 <span key={tag} className="tx-tag">
                   {tag}
@@ -673,120 +756,148 @@ function ScreenerRowView({
           </td>
         </>
       )}
-      <td title={status.kind === "ok" ? (buyStop ? "Buy-stop: enter only on a break above this price" : "Enter at the close") : status.detail}>
-        {buyStop && <span className="tx-dim tx-plan-dir">↑ </span>}
-        {formatPrice(row.plan.entry)}
-        {status.kind !== "ok" && <span className={`tx-plan-status is-${status.kind}`} aria-label={status.detail}>{shortStatus(status)}</span>}
+      <td className="is-num" title={status.kind === "ok" ? (buyStop ? "Buy-stop: enter only on a break above this price" : "Enter at the close") : status.detail}>
+        <span className="ex-entry">
+          {status.kind !== "ok" && (
+            <Pill tone={STATUS_TONE[status.kind]} className="ex-plan-status">
+              {shortStatus(status)}
+            </Pill>
+          )}
+          {buyStop && (
+            <span className="ex-dim ex-buystop" aria-label="Buy-stop">
+              ↑
+            </span>
+          )}
+          {formatPrice(row.plan.entry)}
+        </span>
       </td>
-      <td className="is-down">{formatPrice(row.plan.stop)}</td>
-      <td className="is-up">{row.plan.target !== null ? formatPrice(row.plan.target) : "trail"}</td>
-      <td>{rr !== null ? rr.toFixed(1) : "—"}</td>
-      <td className="col-score">
-        <ScoreChip score={score} receipts={factorReceipts} />
-        {receipt && <ReceiptLink receipt={receipt} />}
+      <td className="is-num tx-tone tone-neg">{formatPrice(row.plan.stop)}</td>
+      <td className="is-num tx-tone tone-pos">{row.plan.target !== null ? formatPrice(row.plan.target) : "trail"}</td>
+      <td className="ex-col-rr">
+        <PlanBarCell plan={row.plan} rr={rr} />
       </td>
-      <td className="col-track">
+      <td className="ex-col-score">
+        <ScoreCell score={score} receipts={factorReceipts} receipt={receipt} />
+      </td>
+      <td className="is-num ex-col-track">
         <TrackCell record={record} />
       </td>
-      <td className="tx-scr-actions">
-        <button
-          type="button"
-          className="col-plan"
-          title="Save this plan on the chart as a Long Position (P)"
-          onClick={(event) => {
-            event.stopPropagation();
-            drawPlanOnChart(hit);
-          }}
-        >
-          <Icons.long size={15} />
-        </button>
-        <button
-          type="button"
-          className={`tx-star ${shortlisted ? "is-on" : ""}`}
-          title={shortlisted ? "Remove from shortlist (W)" : "Shortlist (W)"}
-          aria-pressed={shortlisted}
-          onClick={(event) => {
-            event.stopPropagation();
-            toggleShortlist(symbol);
-          }}
-        >
-          <Icons.star size={15} filled={shortlisted} />
-        </button>
+      <td className="ex-col-actions">
+        <span className="ex-actions">
+          <IconButton
+            size="sm"
+            className="ex-plan-btn"
+            label="Save this plan on the chart as a Long Position (P)"
+            icon={<Icons.long size={15} />}
+            onClick={(event) => {
+              event.stopPropagation();
+              drawPlanOnChart(hit);
+            }}
+          />
+          <IconButton
+            size="sm"
+            className="ex-star"
+            label={shortlisted ? "Remove from shortlist (W)" : "Shortlist (W)"}
+            pressed={shortlisted}
+            icon={<Icons.star size={15} filled={shortlisted} />}
+            onClick={(event) => {
+              event.stopPropagation();
+              toggleShortlist(symbol);
+            }}
+          />
+        </span>
       </td>
     </tr>
   );
 }
 
+const meanTone = (mean: number | null): Tone => (mean === null ? "neutral" : mean > 0 ? "pos" : "neg");
+const pctText = (share: number | null | undefined) => (share !== null && share !== undefined ? `${Math.round(share * 100)}%` : "—");
+const rText = (value: number | null | undefined) => (value !== null && value !== undefined ? `${value >= 0 ? "+" : ""}${value.toFixed(2)}` : "—");
+
 function AllInfo({ records, sessions, live }: { records?: Record<string, TrackRecord>; sessions?: number; live: LiveRecordResponse | null }) {
   return (
-    <>
-      <div className="tx-scr-info-name">Finding a trade</div>
-      <ol className="tx-scr-rules">
-        <li>
-          Start with stocks that match <strong>more than one screen</strong> — they sort to the top.
-        </li>
-        <li>
-          Step through with <kbd>↑</kbd>/<kbd>↓</kbd> here, or <kbd>[</kbd>/<kbd>]</kbd> anywhere. The chart shows the entry, stop and target.
-        </li>
-        <li>Prefer setups whose rules have a good <strong>track record</strong> and R:R ≥ 1.5.</li>
-        <li>Size it in the sidebar card so a stop-out costs only what you chose to risk.</li>
-      </ol>
-      <div className="tx-section-label">Track record · last {sessions ?? "…"} sessions</div>
-      <table className="tx-scr-track">
-        <thead>
-          <tr>
-            <th className="is-left">Screen</th>
-            <th>Signals</th>
-            <th title="Target first, of the signals that hit a side">Win</th>
-            <th>Avg R</th>
-          </tr>
-        </thead>
-        <tbody>
-          {SCREENS.map((screen) => {
-            const record = records?.[screen.id];
-            return (
-              <tr key={screen.id} title={record?.verdict}>
-                <td className="is-left">
-                  <span className={`tx-hz-dot tx-hz-${screen.group}`} /> {screen.name}
-                </td>
-                <td>{record ? record.signals : "…"}</td>
-                <td className={record ? `tx-tone-${record.tone}` : ""}>
-                  {record?.winShare !== null && record?.winShare !== undefined ? `${Math.round(record.winShare * 100)}%` : "—"}
-                </td>
-                <td className={record ? `tx-tone-${record.tone}` : ""}>
-                  {record?.avgR !== null && record?.avgR !== undefined ? `${record.avgR >= 0 ? "+" : ""}${record.avgR.toFixed(2)}` : "—"}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <p className="tx-scr-note">
-        Each past signal&apos;s plan is walked forward on daily bars: a bar touching both stop and target counts as the stop, gaps fill at the open, and trades
-        still open after the holding period are marked to the close. Method adapted from the Day Trader skill&apos;s Time Machine. Today&apos;s index members, so
-        survivorship bias applies. Not a prediction, not advice.
-      </p>
+    <div className="tx-stack">
+      <Section title="Finding a trade" variant="plain">
+        <ol className="ex-steps">
+          <li>
+            Start with stocks on <strong>several screens</strong>
+          </li>
+          <li>
+            Step with <kbd>↑</kbd>/<kbd>↓</kbd> here, <kbd>[</kbd>/<kbd>]</kbd> anywhere
+          </li>
+          <li>
+            Prefer a good <strong>track record</strong>, R:R ≥ 1.5
+          </li>
+          <li>Size it in the sidebar card</li>
+        </ol>
+      </Section>
+      <Section
+        title="Track record"
+        variant="plain"
+        meta={`${sessions ?? "…"} sessions`}
+        info="Each past signal's plan is walked forward on daily bars: a bar touching both stop and target counts as the stop, gaps fill at the open, and trades still open after the holding period are marked to the close. Method adapted from the Day Trader skill's Time Machine. Today's index members, so survivorship bias applies. Not a prediction, not advice."
+      >
+        <DataTable dense caption="Track record by screen">
+          <thead>
+            <tr>
+              <th>Screen</th>
+              <th className="is-num">Signals</th>
+              <th className="is-num" title="Target first, of the signals that hit a side">
+                Win
+              </th>
+              <th className="is-num">Avg R</th>
+            </tr>
+          </thead>
+          <tbody>
+            {SCREENS.map((screen) => {
+              const record = records?.[screen.id];
+              const tone = record ? trackTone(record.tone) : "neutral";
+              return (
+                <tr key={screen.id} title={record?.verdict}>
+                  <td className="ex-info-screen">
+                    <span className={`ex-setup tx-hz-${screen.group}`}>
+                      <span className="ex-setup-name">{screen.name}</span>
+                    </span>
+                  </td>
+                  <td className="is-num">{record ? record.signals : "…"}</td>
+                  <td className={`is-num tx-tone tone-${tone}`}>{pctText(record?.winShare)}</td>
+                  <td className={`is-num tx-tone tone-${tone}`}>{rText(record?.avgR)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </DataTable>
+      </Section>
       <LiveRecordTable live={live} />
-    </>
+    </div>
   );
 }
 
-const liveTone = (record?: LiveScreenRecord) => (record?.avgNetPct === null || record?.avgNetPct === undefined ? "none" : record.avgNetPct > 0 ? "good" : "bad");
+const liveTone = (record?: LiveScreenRecord): Tone => (record?.avgNetPct === null || record?.avgNetPct === undefined ? "neutral" : record.avgNetPct > 0 ? "pos" : "neg");
 
 /** The BTST live record next to (and apart from) the backtested track record. */
 function LiveRecordTable({ live }: { live: LiveRecordResponse | null }) {
   const screens = SCREENS.filter((screen) => screen.exit === "next-open");
   const since = Math.min(...screens.map((screen) => live?.screens[screen.id]?.since ?? Infinity));
   return (
-    <>
-      <div className="tx-section-label">Live record · BTST{Number.isFinite(since) ? ` · since ${formatDay(since)}` : ""}</div>
-      <table className="tx-scr-track">
+    <Section
+      title="Live record · BTST"
+      variant="plain"
+      meta={Number.isFinite(since) ? `since ${formatDay(since)}` : undefined}
+      info={`Recorded by the server from the screener's live runs: every BTST match seen 3:10–3:25 PM, bought at the last price seen by 3:25 and sold at the next session's open, net of costs${live ? ` (${live.costs.label})` : ""}. Nothing is replayed afterwards, so there's no hindsight — but it only covers the days the server was running the screener in that window.`}
+    >
+      <DataTable dense caption="BTST live record">
         <thead>
           <tr>
-            <th className="is-left">Screen</th>
-            <th>Trades</th>
-            <th title="Share of settled trades with a positive net return">Win</th>
-            <th title="Average return after costs, % of the entry">Avg net</th>
+            <th>Screen</th>
+            <th className="is-num">Trades</th>
+            <th className="is-num" title="Share of settled trades with a positive net return">
+              Win
+            </th>
+            <th className="is-num" title="Average return after costs, % of the entry">
+              Avg net
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -795,23 +906,20 @@ function LiveRecordTable({ live }: { live: LiveRecordResponse | null }) {
             const tone = liveTone(record);
             return (
               <tr key={screen.id} title={live ? liveRecordLine(record) : "Live record not loaded"}>
-                <td className="is-left">
-                  <span className={`tx-hz-dot tx-hz-${screen.group}`} /> {screen.name}
+                <td className="ex-info-screen">
+                  <span className={`ex-setup tx-hz-${screen.group}`}>
+                    <span className="ex-setup-name">{screen.name}</span>
+                  </span>
                 </td>
-                <td>{record ? record.trades : "…"}</td>
-                <td className={`tx-tone-${tone}`}>{record?.winShare !== null && record?.winShare !== undefined ? `${Math.round(record.winShare * 100)}%` : "—"}</td>
-                <td className={`tx-tone-${tone}`}>{record?.avgNetPct !== null && record?.avgNetPct !== undefined ? signedPct(record.avgNetPct) : "—"}</td>
+                <td className="is-num">{record ? record.trades : "…"}</td>
+                <td className={`is-num tx-tone tone-${tone}`}>{pctText(record?.winShare)}</td>
+                <td className={`is-num tx-tone tone-${tone}`}>{record?.avgNetPct !== null && record?.avgNetPct !== undefined ? signedPct(record.avgNetPct) : "—"}</td>
               </tr>
             );
           })}
         </tbody>
-      </table>
-      <p className="tx-scr-note">
-        Recorded by the server from the screener&apos;s live runs: every BTST match seen 3:10–3:25 PM, bought at the last price seen by 3:25 and sold at the next
-        session&apos;s open, net of costs{live ? ` (${live.costs.label})` : ""}. Nothing is replayed afterwards, so there&apos;s no hindsight — but it only covers the days the
-        server was running the screener in that window.
-      </p>
-    </>
+      </DataTable>
+    </Section>
   );
 }
 
@@ -819,94 +927,117 @@ function LiveRecordTable({ live }: { live: LiveRecordResponse | null }) {
 function ScreenLiveRecord({ screenId, live }: { screenId: string; live: LiveRecordResponse | null }) {
   const record = live?.screens[screenId];
   const recent = (live?.recent ?? []).filter((trade) => trade.screenId === screenId).slice(0, 8);
+  const tone = liveTone(record);
   return (
-    <>
-      <div className="tx-section-label">Live record · no hindsight</div>
-      <div className={`tx-scr-verdict tx-tone-${liveTone(record)}`}>
-        {live ? liveRecordLine(record) : "Live record: not loaded"}.
-        {record?.avgGrossPct !== null && record?.avgGrossPct !== undefined && ` Avg gross ${signedPct(record.avgGrossPct)}.`}
-        {record?.gapStops ? ` ${record.gapStops} opened through the stop.` : ""}
-      </div>
+    <Section title="Live record" variant="plain" meta="no hindsight" info={`${live ? liveRecordLine(record) : "Live record: not loaded"}.${record?.gapStops ? ` ${record.gapStops} opened through the stop.` : ""}`}>
+      <StatRow className="ex-stats">
+        <Stat size="sm" label="Trades" value={record ? record.trades : "…"} />
+        <Stat size="sm" label="Win" value={pctText(record?.winShare)} tone={tone} />
+        <Stat size="sm" label="Avg net" value={record?.avgNetPct !== null && record?.avgNetPct !== undefined ? signedPct(record.avgNetPct) : "—"} tone={tone} />
+        {record?.avgGrossPct !== null && record?.avgGrossPct !== undefined && <Stat size="sm" label="Avg gross" value={signedPct(record.avgGrossPct)} />}
+      </StatRow>
       {recent.length > 0 && (
-        <table className="tx-scr-track">
+        <DataTable dense caption="Latest BTST trades" className="ex-info-table">
           <thead>
             <tr>
-              <th className="is-left">Day</th>
-              <th className="is-left">Stock</th>
-              <th title="Last price seen by 3:25 PM">Entry</th>
-              <th title="Next session's open">Open</th>
-              <th title="After costs">Net</th>
+              <th>Day</th>
+              <th>Stock</th>
+              <th className="is-num" title="Last price seen by 3:25 PM">
+                Entry
+              </th>
+              <th className="is-num" title="Next session's open">
+                Open
+              </th>
+              <th className="is-num" title="After costs">
+                Net
+              </th>
             </tr>
           </thead>
           <tbody>
             {recent.map((trade) => (
               <tr key={`${trade.day}:${trade.symbol}`} title={trade.settled?.gapStop ? "Opened at or below the stop" : undefined}>
-                <td className="is-left">{formatDay(trade.day)}</td>
-                <td className="is-left">{trade.symbol}</td>
-                <td>{formatPrice(trade.entryPrice)}</td>
-                <td>{trade.settled ? formatPrice(trade.settled.exitPrice) : "—"}</td>
-                <td className={trade.settled ? `tx-tone-${trade.settled.netPct > 0 ? "good" : "bad"}` : ""}>{trade.settled ? signedPct(trade.settled.netPct) : "—"}</td>
+                <td>{formatDay(trade.day)}</td>
+                <td>{trade.symbol}</td>
+                <td className="is-num">{formatPrice(trade.entryPrice)}</td>
+                <td className="is-num">{trade.settled ? formatPrice(trade.settled.exitPrice) : "—"}</td>
+                <td className={`is-num tx-tone tone-${trade.settled ? (trade.settled.netPct > 0 ? "pos" : "neg") : "neutral"}`}>{trade.settled ? signedPct(trade.settled.netPct) : "—"}</td>
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       )}
-    </>
+    </Section>
   );
 }
 
 function ScreenInfo({ screenId, record, sessions, live, evidence }: { screenId: string; record?: TrackRecord; sessions?: number; live: LiveRecordResponse | null; evidence?: ScreenEvidence }) {
   const screen = SCREEN_MAP[screenId];
   const group = SCREEN_GROUPS.find((entry) => entry.id === screen.group) ?? SCREEN_GROUPS[0];
+  const mark = evidence ? verdictMark(evidence.verdict) : null;
   return (
-    <>
-      <div className="tx-scr-info-name">{screen.name}</div>
-      <div className="tx-scr-info-horizon">
-        {screen.horizon} · {screen.basis === "eod" ? "last completed session" : "includes today's live candle in market hours"}
-      </div>
-      <p>{screen.summary}</p>
-      {evidence && (
-        <>
-          <div className="tx-section-label">5-year test · net of costs</div>
-          <div className={`tx-scr-verdict tx-tone-${hasEdge(evidence) ? "good" : evidence.verdict === "few" ? "none" : "bad"}`}>
-            <strong>{VERDICT_LABEL[evidence.verdict]}.</strong> NIFTY above its 200-day average: {signedR(evidence.up.mean)} a trade over {evidence.up.n} trades
-            {evidence.up.t !== null && ` (t ${evidence.up.t.toFixed(1)})`}; below it: {signedR(evidence.down.mean)} over {evidence.down.n}. Last 12 months {signedR(evidence.all.recent.mean)}.
-            {evidence.all.score && ` The score ${evidence.all.score.ranks ? "does" : "doesn't"} pick better trades.`}
-          </div>
-        </>
-      )}
-      {record && screen.exit === "next-open" && <div className="tx-section-label">Track record · backtest, last {sessions} sessions</div>}
-      {record && (
-        <div className={`tx-scr-verdict tx-tone-${record.tone}`}>
-          <strong>{record.verdict}</strong> {record.signals} signals in the last {sessions} sessions: {record.target} target, {record.stop} stop, {record.open} open.
-          {record.avgR !== null && ` Avg ${record.avgR >= 0 ? "+" : ""}${record.avgR.toFixed(2)} R.`}
-          {record.winShare !== null && record.breakEven !== null &&
-            ` Target first ${Math.round(record.winShare * 100)}% vs ${Math.round(record.breakEven * 100)}% needed at ${record.planR}R.`}
+    <div className="tx-stack">
+      <div className="ex-info-head">
+        <h3>{screen.name}</h3>
+        <div className="ex-info-pills">
+          <span className={`ex-setup tx-hz-${screen.group}`}>
+            <span className="ex-setup-name">{screen.horizon}</span>
+          </span>
+          <Pill title={screen.basis === "eod" ? "Last completed session" : "Includes today's live candle in market hours"}>{screen.basis === "eod" ? "End of day" : "Live candle"}</Pill>
+          <InfoTip label={`About ${screen.name}`}>{screen.summary}</InfoTip>
         </div>
+      </div>
+      {evidence && mark && (
+        <Section
+          title="5-year test"
+          variant="plain"
+          meta={<Pill tone={mark.tone}>{VERDICT_LABEL[evidence.verdict]}</Pill>}
+          info={`Net of costs. NIFTY above its 200-day average: ${signedR(evidence.up.mean)} a trade over ${evidence.up.n} trades${evidence.up.t !== null ? ` (t ${evidence.up.t.toFixed(1)})` : ""}; below it: ${signedR(evidence.down.mean)} over ${evidence.down.n}. Last 12 months ${signedR(evidence.all.recent.mean)}.${evidence.all.score ? ` The score ${evidence.all.score.ranks ? "does" : "doesn't"} pick better trades.` : ""}`}
+        >
+          <StatRow className="ex-stats">
+            <Stat size="sm" label="NIFTY > 200D" value={signedR(evidence.up.mean)} sub={`${evidence.up.n} trades`} tone={meanTone(evidence.up.mean)} />
+            <Stat size="sm" label="NIFTY < 200D" value={signedR(evidence.down.mean)} sub={`${evidence.down.n} trades`} tone={meanTone(evidence.down.mean)} />
+            <Stat size="sm" label="Last 12 mo" value={signedR(evidence.all.recent.mean)} tone={meanTone(evidence.all.recent.mean)} />
+          </StatRow>
+        </Section>
+      )}
+      {record && (
+        <Section
+          title="Track record"
+          variant="plain"
+          meta={`${sessions ?? "…"} sessions${screen.exit === "next-open" ? " · backtest" : ""}`}
+          info={`${record.verdict} ${record.signals} signals: ${record.target} target, ${record.stop} stop, ${record.open} open.${record.winShare !== null && record.breakEven !== null ? ` Target first ${Math.round(record.winShare * 100)}% vs ${Math.round(record.breakEven * 100)}% needed at ${record.planR}R.` : ""}`}
+        >
+          <StatRow className="ex-stats">
+            <Stat size="sm" label="Signals" value={record.signals} sub={`${record.target} ✓ · ${record.stop} ✕ · ${record.open} open`} />
+            <Stat size="sm" label="Target first" value={pctText(record.winShare)} sub={record.breakEven !== null ? `needs ${Math.round(record.breakEven * 100)}%` : undefined} tone={trackTone(record.tone)} />
+            <Stat size="sm" label="Avg R" value={rText(record.avgR)} tone={trackTone(record.tone)} />
+          </StatRow>
+        </Section>
       )}
       {screen.exit === "next-open" && <ScreenLiveRecord screenId={screenId} live={live} />}
-      <div className="tx-section-label">Rules (all must pass)</div>
-      <ul className="tx-scr-rules">
-        {screen.rules.map((rule) => (
-          <li key={rule.label}>{rule.label}</li>
-        ))}
-      </ul>
-      <p className="tx-scr-note">{group.note}</p>
-      <div className="tx-section-label">Sources</div>
-      <ul className="tx-scr-sources">
-        {screen.sources.map((source) => (
-          <li key={source.label}>
-            {source.url ? (
-              <a href={source.url} target="_blank" rel="noreferrer">
-                {source.label}
-              </a>
-            ) : (
-              source.label
-            )}
-          </li>
-        ))}
-      </ul>
-      <p className="tx-scr-note">Educational screens, not investment advice. Levels are mechanical starting points — check the chart.</p>
-    </>
+      <Section title="Rules" variant="plain" meta="all must pass" info={group.note}>
+        <ul className="ex-rules">
+          {screen.rules.map((rule) => (
+            <li key={rule.label}>{rule.label}</li>
+          ))}
+        </ul>
+      </Section>
+      <Disclosure summary="Sources">
+        <ul className="ex-sources">
+          {screen.sources.map((source) => (
+            <li key={source.label}>
+              {source.url ? (
+                <a href={source.url} target="_blank" rel="noreferrer">
+                  {source.label}
+                </a>
+              ) : (
+                source.label
+              )}
+            </li>
+          ))}
+        </ul>
+        <p className="ex-fine">Educational screens, not advice. Levels are mechanical: check the chart.</p>
+      </Disclosure>
+    </div>
   );
 }

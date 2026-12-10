@@ -32,7 +32,7 @@ test("candles", async ({ page }) => {
 
 test("trade-plan overlay", async ({ page }) => {
   await openDockTab(page, "Explore");
-  const row = page.locator(".tx-scr-table tbody tr").first();
+  const row = page.getByRole("table", { name: "Trade ideas" }).locator("tbody tr").first();
   await expect(row).toBeVisible();
   const symbol = (await row.locator(".tx-scr-symbol").textContent())!.trim();
   await row.click();
@@ -82,7 +82,7 @@ test.describe("light theme", () => {
 
   test("trade-plan overlay", async ({ page }) => {
     await openDockTab(page, "Explore");
-    const row = page.locator(".tx-scr-table tbody tr").first();
+    const row = page.getByRole("table", { name: "Trade ideas" }).locator("tbody tr").first();
     await expect(row).toBeVisible();
     const symbol = (await row.locator(".tx-scr-symbol").textContent())!.trim();
     await row.click();
