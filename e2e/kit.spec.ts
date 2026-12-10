@@ -62,7 +62,8 @@ for (const scheme of ["dark", "light"] as const) {
       // InfoTip: opens a popover under its button, Escape closes it.
       const tip = panel.getByRole("button", { name: "Why unproven" });
       await tip.click();
-      const pop = page.locator(".tx-infotip-pop:popover-open");
+      // data-side is set once the popover has been placed under its button.
+      const pop = page.locator(".tx-infotip-pop:popover-open[data-side=\"below\"]");
       await expect(pop).toContainText("The research gate has not passed");
       const [button, popover] = [await tip.boundingBox(), await pop.boundingBox()];
       expect(popover!.y).toBeGreaterThan(button!.y);
@@ -88,7 +89,7 @@ test.describe("phone", () => {
     const widths = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, window: window.innerWidth }));
     expect(widths.page).toBeLessThanOrEqual(widths.window);
     // The header's tabs drop to their own row; the actions stay on screen.
-    const replay = await page.getByRole("button", { name: "Replay" }).boundingBox();
+    const replay = await page.getByRole("button", { name: "Replay", exact: true }).boundingBox();
     expect(replay!.x + replay!.width).toBeLessThanOrEqual(390);
   });
 });
