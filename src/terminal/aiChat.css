@@ -1,0 +1,59 @@
+/* ✦ Ask anything (#165): the side sheet. Kit components inside (IconButton,
+   Button, Pill, EmptyState); this file only places them. Tokens only
+   (kit/logic.test.ts). Non-modal: the terminal stays usable beside it. */
+
+.tx-aichat {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  width: min(400px, 100vw);
+  border-left: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-2);
+}
+
+.tx-aichat-head { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 0 var(--sp-2) 0 var(--sp-4); border-bottom: 1px solid var(--border); }
+.tx-aichat-head h2 { margin: 0; font-size: var(--fs-lg); font-weight: var(--fw-semibold); }
+.tx-aichat-grow { flex: 1; }
+
+.tx-aichat-log { flex: 1; min-height: 0; overflow-y: auto; padding: var(--sp-4); display: flex; flex-direction: column; gap: var(--sp-3); overscroll-behavior: contain; }
+
+.tx-aichat-start { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); margin-top: auto; }
+
+.tx-aichat-q {
+  align-self: flex-end;
+  max-width: 85%;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-lg);
+  background: var(--surface-3);
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tx-aichat-a { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); color: var(--text); line-height: var(--lh-normal); overflow-wrap: anywhere; }
+.tx-aichat-a p { margin: 0; }
+.tx-aichat-a ul { margin: 0; padding-left: var(--sp-4); list-style: disc; }
+.tx-aichat-a li + li { margin-top: var(--sp-1); }
+.tx-aichat-a li::marker { color: var(--text-subtle); }
+.tx-aichat-a b { font-weight: var(--fw-semibold); }
+.tx-aichat-log .tx-empty-state.is-compact { padding: var(--sp-3) 0; }
+
+.tx-aichat-meta { margin: 0; color: var(--text-subtle); font-size: var(--fs-xs); line-height: var(--lh-normal); }
+.tx-aichat-meta .tx-pill { margin-right: var(--sp-1); vertical-align: 1px; }
+
+.tx-aichat-form { display: flex; align-items: flex-end; gap: var(--sp-2); padding: var(--sp-3); border-top: 1px solid var(--border); }
+.tx-aichat-form textarea.tx-aichat-input { flex: 1; min-height: var(--h-md); max-height: 120px; resize: none; field-sizing: content; }
+
+/* The top bar hides its buttons' text spans at ≤ 900 px (globals.css): keep the ✦. */
+.tx-tb-btn span.tx-ai-spark { display: inline; }
+
+/* Phones: the sheet takes the whole screen. */
+@media (max-width: 640px) {
+  .tx-aichat { width: 100vw; border-left: 0; }
+}

@@ -1470,3 +1470,34 @@ export type AiExplainResponse =
   | { status: "capped"; usedToday: number; cap: number }
   | { status: "error"; error: string };
 
+
+// ── Ask anything (#165): POST /api/ai/chat, a grounded chat over Tradex data ──
+//
+// The conversation lives only in the browser tab: each question sends the
+// earlier turns as plain text, and the server keeps nothing but token usage.
+// The answer streams back as Server-Sent Events (one AiChatEvent per `data:`).
+
+/** One earlier turn, as the browser shows it. */
+export interface AiChatTurn {
+  role: "user" | "assistant";
+  text: string;
+}
+
+/** The conversation so far, ending with the new question (a user turn). */
+export interface AiChatRequest {
+  messages: AiChatTurn[];
+}
+
+/** What a chat answer read: one entry per tool call, in order. */
+export type AiChatSource = "plan" | "positions" | "journal" | "flow" | "quotes" | "setup" | "screener" | "value" | "evidence" | "regime" | "results";
+
+export type AiChatEvent =
+  /** Claude is reading Tradex data (a tool call), e.g. "Reading today's plan". */
+  | { type: "tool"; source: AiChatSource; label: string }
+  /** The next piece of the answer's text. */
+  | { type: "text"; text: string }
+  /** The answer is complete. `asOf`: when the data was read; `sources`: what it read; `unverified`: numbers in the answer found in none of it. */
+  | { type: "done"; asOf: number; sources: AiChatSource[]; unverified: string[]; cutOff: boolean; usedToday: number; cap: number }
+  | { type: "off" }
+  | { type: "capped"; usedToday: number; cap: number }
+  | { type: "error"; error: string };
