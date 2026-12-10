@@ -7,21 +7,23 @@ import { useFlowRequest } from "@/client/useFlowRequest";
 import { useLotSize } from "@/client/lotsFeed";
 import type { TradeDto } from "@/contracts/api";
 import type { FlowBoard, FlowLadder, FlowRow, IntradaySetup } from "@/core/flow/types";
-import { FLOW_DEFAULTS } from "@/core/flow/types";
 import type { Bar } from "@/core/types";
 import { istParts } from "@/core/market/session";
 import { usePrefs } from "./uiPrefs";
 import { updateActiveCell, updateScreener } from "./store";
-import { dayText, istTime, num, pct, price, SIDE_LABEL, statusCell } from "./flowModel";
+import { Button, Callout, Checks, EmptyState, Field, Glyph, IconButton, InfoTip, Pill, ProgressRing, Section, Stat, StatRow, passedCount } from "./kit";
+import { dayText, istTime, ladderLayout, lastPrice, num, pct, price, setupChecks, SIDE_LABEL, statusCell } from "./flowModel";
 import { flowSize } from "./flowSize";
 import "./flowSetup.css";
 
-// The setup sheet for one Flow board row (#131): the 5-minute chart with its
-// blocks and ladder, the checks, the size at Plan risk, and the actions —
-// log it in the real trade journal (a Trade with source "flow", long or short,
-// cash shares or futures lots, out by 3:15 PM) and set a price alert at the
-// entry Z. Notes once kept only in this browser (before #131) are shown and
-// carried into the journal entry, then removed once it is saved.
+// The setup sheet for one Flow board row (#131), on the UI kit (#145): the
+// 5-minute chart with its blocks and levels next to a vertical price ladder
+// (Z, S1, T1–T3 and the last price on one scale), the size at Plan risk, the
+// checks as pass / hold icons, and the actions: log it in the real trade
+// journal (a Trade with source "flow", long or short, cash shares or futures
+// lots, out by 3:15 PM) and set a price alert at the entry Z. Notes once kept
+// only in this browser (before #131) are shown and carried into the journal
+// entry, then removed once it is saved.
 
 export function FlowSetup({ row, board, historical, onClose }: { row: FlowRow; board: FlowBoard; historical: boolean; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -30,10 +32,7 @@ export function FlowSetup({ row, board, historical, onClose }: { row: FlowRow; b
     el?.showModal();
     return () => el?.close();
   }, []);
-  const request = useCallback(
-    (signal: AbortSignal) => api.flowSetup(row.symbol, board.asOf, board.instrument, signal),
-    [row.symbol, board.asOf, board.instrument],
-  );
+  const request = useCallback((signal: AbortSignal) => api.flowSetup(row.symbol, board.asOf, board.instrument, signal), [row.symbol, board.asOf, board.instrument]);
   const { data, error } = useFlowRequest(request);
   const detail = data?.status === "ready" ? data : null;
   const setup = detail?.setup ?? row.setup;
@@ -42,27 +41,20 @@ export function FlowSetup({ row, board, historical, onClose }: { row: FlowRow; b
   const capital = usePrefs((p) => p.capital);
   const leverage = usePrefs((p) => p.maxLeverage);
   const { lot } = useLotSize(row.symbol);
-  const loss = ladder ? Math.abs(ladder.z - ladder.s1) + ladder.z * ladder.costPct : 0;
   // Today's lot size doesn't apply to an earlier day's snapshot.
   const sizeLot = historical && board.day !== istParts().day ? null : lot;
   const size = flowSize({ instrument: board.instrument, ladder: ladder ?? null, budget, capital, leverage, lot: sizeLot });
   const riskSize = board.instrument === "futures" && !sizeLot && ladder ? "Lot size unavailable for this snapshot" : size.text;
   const reasons = row.status.kind === "watch" ? row.status.reasons : [];
   const status = statusCell(row, board.mode);
-  const check = (id: string) => (reasons.some((r) => r.code === id) ? "Held" : "Clear");
-  const tests = [
-    ["Opening range complete", check("before_start")],
-    ["Daily history", check("thin_history")],
-    ["Event risk", check("event")],
-    ["Opening gap", check("news_gap")],
-    ["Active zone", setup?.active?.state ?? "Missing"],
-    ["Net R:R ≥ " + FLOW_DEFAULTS.minRr, ladder?.rr1 == null ? "Unknown" : ladder.rr1 >= FLOW_DEFAULTS.minRr ? "Pass" : "Low"],
-    ["Rank and sector cap", reasons.find((r) => r.code === "sector_cap" || r.code === "outside_top")?.text ?? "Clear"],
-  ];
+  const checks = setupChecks(row, setup ?? null);
   const pick = board.picksToday.find((p) => p.symbol === row.symbol && p.blockId === setup?.active?.id);
+  const bars = detail?.bars.filter((b) => istParts(b.time).day === board.day && b.time + 300000 <= board.asOf) ?? [];
+  const last = bars.length ? bars[bars.length - 1].close : lastPrice(row);
+  const sideTone = row.side === "bull" ? "pos" : "neg";
   return (
     <dialog
-      className="flow-sheet tx-flow"
+      className="flow-sheet"
       ref={dialog}
       aria-label={row.symbol + " setup"}
       onCancel={(e) => {
@@ -70,94 +62,66 @@ export function FlowSetup({ row, board, historical, onClose }: { row: FlowRow; b
         onClose();
       }}
     >
-      <header className="flow-head">
-        <div>
-          <h2>{row.symbol}</h2>
-          <small>
-            {SIDE_LABEL[row.side]} · {row.sector} · {dayText(board.day)} · {istTime(board.asOf)} IST
-          </small>
-        </div>
-        <button onClick={onClose}>Close</button>
+      <header className="flow-sheet-head">
+        <h2>{row.symbol}</h2>
+        <Pill tone={sideTone}>{SIDE_LABEL[row.side]}</Pill>
+        <span className="flow-sheet-meta">
+          {row.sector} · {dayText(board.day)} · {istTime(board.asOf)} IST
+        </span>
+        <IconButton className="flow-sheet-close" label="Close" icon={<Glyph.close size={16} />} onClick={onClose} />
       </header>
-      <div className="flow-scroll">
-        <h3>Five-minute structure</h3>
-        {detail ? (
-          <SetupChart bars={detail.bars.filter((b) => istParts(b.time).day === board.day && b.time + 300000 <= board.asOf)} setup={detail.setup} />
-        ) : (
-          <p role="status">{error ?? (data?.status === "unavailable" ? data.reason : data?.status === "error" ? data.error : "Loading candles…")}</p>
-        )}
-        <div className="flow-market">
-          <section className="flow-card">
-            <h3>Price ladder</h3>
-            {ladder ? (
-              <>
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Level</th>
-                      <th>Price ₹</th>
-                      <th>Net R:R</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td>Entry Z</td>
-                      <td>{price(ladder.z)}</td>
-                      <td>—</td>
-                    </tr>
-                    <tr>
-                      <td>Stop S1</td>
-                      <td>{price(ladder.s1)}</td>
-                      <td>—</td>
-                    </tr>
-                    {ladder.targets.map((t, i) => (
-                      <tr key={i}>
-                        <td>
-                          T{i + 1} · {t.label}
-                        </td>
-                        <td>{price(t.price)}</td>
-                        <td>{num((Math.abs(t.price - ladder.z) - ladder.z * ladder.costPct) / loss)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <p>
-                  {board.instrument} · {pct(ladder.costPct)} round trip
-                </p>
-                <p>
-                  Size at Plan risk · <strong>{riskSize}</strong>
-                </p>
-                <small>₹{price(budget)} risk budget before existing positions. Levels use the cash chart.</small>
-              </>
+      <div className="flow-sheet-body">
+        <div className="flow-sheet-grid">
+          <Section title="5-minute structure" variant="plain">
+            {detail ? (
+              <SetupChart bars={bars} setup={detail.setup} />
             ) : (
-              <p>No entry ladder for this snapshot.</p>
+              <EmptyState compact kind={error || data?.status === "error" ? "error" : data ? "empty" : "loading"} title={data || error ? "No chart" : "Loading candles"}>
+                {error ?? (data?.status === "unavailable" ? data.reason : data?.status === "error" ? data.error : undefined)}
+              </EmptyState>
             )}
-          </section>
-          <section className="flow-card">
-            <h3>Setup checks</h3>
-            {tests.map(([label, value]) => (
-              <div className="flow-line" key={label}>
-                <span>{label}</span>
-                <b>{value}</b>
-              </div>
-            ))}
-            <p>
-              {status.label}
-              {reasons.length > 1 &&
-                " · " +
-                  reasons
-                    .slice(1)
-                    .map((r) => r.text)
-                    .join(" · ")}
-            </p>
-          </section>
+          </Section>
+          <Section title="Price ladder" variant="plain" meta={ladder ? `${board.instrument} · ${pct(ladder.costPct)} round trip` : undefined}>
+            {ladder ? <PriceLadder ladder={ladder} last={last} /> : <EmptyState compact title="No entry ladder" />}
+          </Section>
         </div>
-        <p>
-          Daily averages ·{" "}
-          {Object.entries(row.tags.dailyTrend)
-            .map(([key, above]) => key.slice(5) + "d " + (above === null ? "unknown" : above ? "above" : "below"))
-            .join(" · ")}
-        </p>
+        <StatRow className="flow-sheet-stats">
+          <Stat label="Size at Plan risk" value={size.quantity ? riskSize : "None"} sub={size.quantity ? undefined : riskSize} />
+          <Stat label="Risk budget" value={`₹${price(budget)}`} sub="before open positions" />
+          <Stat
+            label="Daily averages"
+            value={
+              <span className="flow-trend">
+                {Object.entries(row.tags.dailyTrend).map(([key, above]) => (
+                  <Pill key={key} tone={above === null ? "neutral" : above ? "pos" : "neg"} title={`${key.slice(5)}-day average: ${above === null ? "unknown" : above ? "price above" : "price below"}`}>
+                    {key.slice(5)}d {above === null ? "–" : above ? "▲" : "▼"}
+                  </Pill>
+                ))}
+              </span>
+            }
+          />
+        </StatRow>
+        <Section
+          title="Checks"
+          variant="plain"
+          meta={
+            <>
+              <ProgressRing value={passedCount(checks)} max={checks.length} label={`${passedCount(checks)} of ${checks.length} checks pass`} tone={passedCount(checks) === checks.length ? "pos" : "warn"} />
+              {status.kind === "pick" ? (
+                <Pill tone={board.mode === "picks" ? sideTone : "accent"} solid={board.mode === "picks"} title={status.title}>
+                  {status.label}
+                </Pill>
+              ) : (
+                <span title={status.title}>
+                  {status.label}
+                  {reasons.length > 1 && " · " + reasons.slice(1).map((r) => r.text).join(" · ")}
+                </span>
+              )}
+            </>
+          }
+        >
+          <Checks items={checks} label="Setup checks" />
+        </Section>
         <FlowJournal
           key={pick?.id ?? setup?.active?.id ?? row.symbol}
           reference={pick?.id ?? [board.day, board.instrument, row.symbol, setup?.active?.id ?? row.side].join("-")}
@@ -167,9 +131,10 @@ export function FlowSetup({ row, board, historical, onClose }: { row: FlowRow; b
           quantity={size.quantity}
           lot={sizeLot}
         />
-        <div className="flow-controls">
-          {!historical && (
-            <button
+        {!historical && (
+          <div className="tx-toolbar">
+            <Button
+              icon={<Glyph.chart size={14} />}
               onClick={() => {
                 updateActiveCell({ symbol: row.symbol, interval: "5m" });
                 updateScreener({ open: false, maximized: false });
@@ -177,12 +142,53 @@ export function FlowSetup({ row, board, historical, onClose }: { row: FlowRow; b
               }}
             >
               Open five-minute chart
-            </button>
-          )}
-          <small>Paper trading: the Paper ledger takes daily Plan ideas in a Time Machine replay, not intraday entries, so a Flow setup can&apos;t be paper-traded there. Every pick&apos;s fill is scored in the Flow forward record instead.</small>
-        </div>
+            </Button>
+            <InfoTip label="Paper trading">Paper trading: the Paper ledger takes daily Plan ideas in a Time Machine replay, not intraday entries, so a Flow setup can&apos;t be paper-traded there. Every pick&apos;s fill is scored in the Flow forward record instead.</InfoTip>
+          </div>
+        )}
       </div>
     </dialog>
+  );
+}
+
+/** The vertical price ladder: Z, S1 and the targets on one price scale, risk and reward bands, and the last price. */
+function PriceLadder({ ladder, last }: { ladder: FlowLadder; last: number | null }) {
+  const { marks, lastY } = ladderLayout(ladder, last);
+  const at = (key: string) => marks.find((m) => m.key === key);
+  const z = at("z")!;
+  const s1 = at("s1")!;
+  const t1 = at("t1");
+  const band = (a: number, b: number) => ({ top: `${Math.min(a, b) * 100}%`, height: `${Math.abs(a - b) * 100}%` });
+  const summary = [`Entry Z ${price(ladder.z)}`, `stop S1 ${price(ladder.s1)}`, ...ladder.targets.map((t, i) => `T${i + 1} ${price(t.price)}`), ...(last !== null ? [`last ${price(last)}`] : [])].join(", ");
+  return (
+    <div className="flow-ladder" role="img" aria-label={`Price ladder: ${summary}`}>
+      <div className="flow-ladder-scale">
+        <span className="flow-ladder-rail">
+          {t1 && <span className="flow-ladder-band is-reward" style={band(z.y, t1.y)} />}
+          <span className="flow-ladder-band is-risk" style={band(z.y, s1.y)} />
+          {marks.map((m) => (
+            <span key={m.key} className={`flow-ladder-tick is-${m.kind}`} style={{ top: `${m.y * 100}%` }} />
+          ))}
+          {lastY !== null && last !== null && (
+            <>
+              <span className="flow-ladder-now" style={{ top: `${lastY * 100}%` }} />
+              <span className="flow-ladder-last" style={{ top: `${lastY * 100}%` }}>
+                {price(last)}
+              </span>
+            </>
+          )}
+        </span>
+        <span className="flow-ladder-labels">
+          {marks.map((m) => (
+            <span key={m.key} className={`flow-ladder-label is-${m.kind}`} style={{ top: `${m.labelY * 100}%` }}>
+              <b>{m.name}</b>
+              <span className="flow-ladder-price">{price(m.price)}</span>
+              <small>{m.kind === "target" ? `${m.detail}${m.rr === null ? "" : ` · ${num(m.rr, 1)}R`}` : m.detail}</small>
+            </span>
+          ))}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -305,57 +311,64 @@ function FlowJournalForm({ reference, row, board, ladder, quantity, lot, email }
   }
 
   return (
-    <section className="flow-card flow-journal" aria-label="Trade journal">
-      <h3>Trade journal</h3>
+    <Section
+      title="Trade journal"
+      className="flow-journal"
+      meta={
+        logged ? (
+          <Pill tone="pos" icon={<Glyph.check size={11} />}>
+            Logged
+          </Pill>
+        ) : (
+          <span>
+            {side} {cash ? "cash shares" : "futures lots"} · out by 3:15 PM
+          </span>
+        )
+      }
+      info="A Flow setup is logged as a real trade in your journal (source Flow), tracked under Open trades in the Plan tab. One entry per setup."
+    >
       {legacy && (
-        <div className="flow-legacy">
-          <small>Earlier note saved only in this browser (kept until you log the setup):</small>
-          <blockquote>{legacy}</blockquote>
-        </div>
+        <Callout kind="warning" title="Earlier note saved only in this browser">
+          <span className="flow-legacy">{legacy}</span>
+        </Callout>
       )}
       {logged ? (
-        <p>
+        <p className="flow-lede">
           In your journal: {logged.side} {cash ? logged.quantity + " shares" : logged.lots + " lot" + (logged.lots === 1 ? "" : "s")} at {price(logged.entryPrice)}, stop {price(logged.stop)}
           {logged.target !== null ? ", target " + price(logged.target) : ""} · {logged.status}. Track or close it in the Plan tab.
         </p>
       ) : (
-        <>
-          <p>
-            {SIDE_LABEL[row.side]} setup · {side} {cash ? "cash shares" : "futures lots"} · stop {ladder ? price(ladder.s1) : "—"} · target T1 {target === null ? "—" : price(target)} · out by 3:15 PM.
-          </p>
-          <div className="flow-journal-fields">
-            <label>
-              Your fill ₹
-              <input type="number" step="0.05" min="0" value={fill} onChange={(e) => setFill(e.target.value)} disabled={!!blocked} />
-            </label>
-            <label>
-              {cash ? "Shares" : "Lots of " + (lot ?? "—")}
-              <input type="number" step="1" min="1" value={qty} onChange={(e) => setQty(e.target.value)} disabled={!!blocked} />
-            </label>
-          </div>
-          <label className="flow-journal-note">
-            Note
-            <textarea value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} disabled={!!blocked} />
-          </label>
-        </>
+        <div className="flow-journal-fields">
+          <Field label="Your fill ₹">
+            <input className="tx-input tx-input-num" type="number" step="0.05" min="0" value={fill} onChange={(e) => setFill(e.target.value)} disabled={!!blocked} />
+          </Field>
+          <Field label={cash ? "Shares" : "Lots of " + (lot ?? "—")}>
+            <input className="tx-input tx-input-num" type="number" step="1" min="1" value={qty} onChange={(e) => setQty(e.target.value)} disabled={!!blocked} />
+          </Field>
+          <Field label="Note" className="flow-journal-note">
+            <textarea className="tx-input" rows={2} value={note} maxLength={4000} onChange={(e) => setNote(e.target.value)} disabled={!!blocked} />
+          </Field>
+        </div>
       )}
-      <div className="flow-journal-actions">
+      <div className="tx-toolbar flow-journal-actions">
         {!logged && (
-          <button disabled={!!blocked || busy !== null || !(Number(fill) > 0) || !(Number(qty) >= 1)} onClick={() => void log()}>
-            {busy === "journal" ? "Logging…" : "Log in journal"}
-          </button>
+          <Button variant="primary" icon={<Glyph.book size={14} />} busy={busy === "journal"} disabled={!!blocked || busy !== null || !(Number(fill) > 0) || !(Number(qty) >= 1)} onClick={() => void log()}>
+            Log in journal
+          </Button>
         )}
-        <button disabled={!email || !ladder || !today || busy !== null} onClick={() => void alertAtZ()}>
-          {busy === "alert" ? "Setting…" : "Set alert at Z" + (ladder ? " " + price(ladder.z) : "")}
-        </button>
-        <span role="status">{message || (!logged && blocked) || ""}</span>
+        <Button icon={<Glyph.bell size={14} />} busy={busy === "alert"} disabled={!email || !ladder || !today || busy !== null} onClick={() => void alertAtZ()}>
+          {"Set alert at Z" + (ladder ? " " + price(ladder.z) : "")}
+        </Button>
+        <span role="status" className="flow-journal-status">
+          {message || (!logged && blocked) || ""}
+        </span>
       </div>
-    </section>
+    </Section>
   );
 }
 
 function SetupChart({ bars, setup }: { bars: Bar[]; setup: IntradaySetup }) {
-  if (!bars.length) return <p>No completed five-minute candles for this snapshot.</p>;
+  if (!bars.length) return <EmptyState compact title="No completed candles" />;
   const ladder = setup.ladder,
     vwap = setup.vwap;
   const levels = [
@@ -367,18 +380,14 @@ function SetupChart({ bars, setup }: { bars: Bar[]; setup: IntradaySetup }) {
           { name: "−1σ", value: vwap.lower },
         ].map((l) => ({ ...l, group: "vwap" }))
       : []),
-    ...(ladder
-      ? [{ name: "Z", value: ladder.z }, { name: "S1", value: ladder.s1 }, ...ladder.targets.map((t, i) => ({ name: "T" + (i + 1), value: t.price }))].map(
-          (l) => ({ ...l, group: "ladder" }),
-        )
-      : []),
+    ...(ladder ? [{ name: "Z", value: ladder.z }, { name: "S1", value: ladder.s1 }, ...ladder.targets.map((t, i) => ({ name: "T" + (i + 1), value: t.price }))].map((l) => ({ ...l, group: "ladder" })) : []),
   ];
   const max = Math.max(...bars.map((b) => b.high), ...levels.map((l) => l.value)),
     min = Math.min(...bars.map((b) => b.low), ...levels.map((l) => l.value));
   const y = (v: number) => 192 - ((v - min) / (max - min || 1)) * 165;
   const start = bars[0].time,
     end = bars[bars.length - 1].time + 300000;
-  const x = (t: number) => 15 + ((t - start) / (end - start)) * 590;
+  const x = (t: number) => 15 + ((t - start) / (end - start)) * 620;
   const w = Math.min(9, (x(start + 300000) - x(start)) * 0.65);
   return (
     <svg className="flow-chart" viewBox="0 0 690 220" role="img" aria-label="Five-minute candlesticks, order blocks, liquidity, snapshot VWAP and trade levels">
@@ -389,7 +398,7 @@ function SetupChart({ bars, setup }: { bars: Bar[]; setup: IntradaySetup }) {
           y={y(b.top)}
           width={Math.max(1, x(b.brokenAt ?? end) - Math.max(10, x(b.formedAt)))}
           height={Math.max(1, y(b.bottom) - y(b.top))}
-          fill={b.side === "bull" ? "var(--pos-soft)" : "var(--neg-soft)"}
+          className={b.side === "bull" ? "flow-chart-block-bull" : "flow-chart-block-bear"}
         >
           <title>
             {b.side} block · {b.state} · {price(b.bottom)}–{price(b.top)}
@@ -401,23 +410,16 @@ function SetupChart({ bars, setup }: { bars: Bar[]; setup: IntradaySetup }) {
           <title>
             {l.name} · {price(l.value)}
           </title>
-          <line
-            x1="15"
-            x2="605"
-            y1={y(l.value)}
-            y2={y(l.value)}
-            stroke={l.group === "vwap" ? "var(--info)" : l.group === "ladder" ? "var(--accent-text)" : "var(--border-strong)"}
-            strokeDasharray={l.group === "ladder" ? "5 3" : "2 4"}
-          />
+          <line x1="15" x2="640" y1={y(l.value)} y2={y(l.value)} className={`flow-chart-level is-${l.group}`} />
           {l.group === "ladder" && (
-            <text x="610" y={y(l.value)} fontSize="10" fill="currentColor">
-              {l.name} {price(l.value)}
+            <text x="644" y={y(l.value) + 3} className="flow-chart-label">
+              {l.name}
             </text>
           )}
         </g>
       ))}
       {bars.map((b) => (
-        <g key={b.time} fill={b.close >= b.open ? "var(--pos)" : "var(--neg)"}>
+        <g key={b.time} className={b.close >= b.open ? "flow-chart-up" : "flow-chart-down"}>
           <title>
             {istTime(b.time)} · O {price(b.open)} H {price(b.high)} L {price(b.low)} C {price(b.close)}
           </title>
@@ -425,11 +427,11 @@ function SetupChart({ bars, setup }: { bars: Bar[]; setup: IntradaySetup }) {
           <rect x={x(b.time) - w / 2} y={y(Math.max(b.open, b.close))} width={w} height={Math.max(1, Math.abs(y(b.open) - y(b.close)))} />
         </g>
       ))}
-      <g fill="currentColor" fontSize="11">
+      <g className="flow-chart-axis">
         <text x="10" y="214">
           {istTime(start)}
         </text>
-        <text x="565" y="214">
+        <text x="640" y="214" textAnchor="end">
           {istTime(end)} IST
         </text>
       </g>

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { FlowBoard, FlowRow } from "@/core/flow/types";
+import { Button, DataTable, Disclosure, DivergingBar, EmptyState, Pill, Section, Select, Sparkline, type Tone } from "./kit";
 import {
   BLOCK_LABEL,
   BUILTIN_VIEWS,
@@ -11,16 +12,27 @@ import {
   boardSectors,
   currentView,
   filterRows,
+  filtersActive,
   istTime,
   num,
+  outcomePill,
   pct,
+  price,
   rowTags,
   sanitizeViews,
+  signedStrength,
   statusCell,
+  strengthMax,
   times,
   upsertView,
+  type BlockCell,
   type FlowView,
 } from "./flowModel";
+
+// The Flow tab's Rankings and Market views (#130), on the UI kit (#145): the
+// filters on one compact row, each board a table whose strength is a bar from
+// one centre line (bull right, bear left, one scale for both boards), states
+// as pills, and the Market view's sector flow as the same diverging bars.
 
 const VIEW_KEY = "tradex.flow.views.v1";
 function loadViews() {
@@ -30,6 +42,9 @@ function loadViews() {
     return [];
   }
 }
+
+const BLOCK_TONE: Record<BlockCell, Tone> = { fresh: "accent", tested: "info", broken: "neg", none: "neutral", no_bars: "neutral" };
+
 export function FlowRankings({ board, onSelect }: { board: FlowBoard; onSelect: (row: FlowRow) => void }) {
   const [filters, setFilters] = useState(DEFAULT_FLOW_FILTERS);
   const [views, setViews] = useState<FlowView[]>(loadViews);
@@ -50,159 +65,213 @@ export function FlowRankings({ board, onSelect }: { board: FlowBoard; onSelect: 
       setNotice("This browser could not save the view.");
     }
   }
+  const allViews = [...BUILTIN_VIEWS, ...views];
+  const scale = strengthMax(board);
   return (
     <>
-      <div className="flow-controls">
-        <label>
-          View{" "}
-          <select
-            value={currentView(filters, views)?.name ?? ""}
-            onChange={(e) => {
-              const selected = [...BUILTIN_VIEWS, ...views].find((v) => v.name === e.target.value);
-              if (selected) setFilters(selected.filters);
-            }}
-          >
-            <option value="" disabled>
-              Custom
-            </option>
-            {[...BUILTIN_VIEWS, ...views].map((v) => (
-              <option key={v.name}>{v.name}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Sector{" "}
-          <select value={filters.sector} onChange={(e) => setFilters({ ...filters, sector: e.target.value })}>
-            <option value="">All sectors</option>
-            {boardSectors(board).map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Minimum R:R{" "}
-          <select value={filters.minRr} onChange={(e) => setFilters({ ...filters, minRr: Number(e.target.value) })}>
-            {RR_STEPS.map((n) => (
-              <option key={n} value={n}>
-                {n || "Any"}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <input type="checkbox" checked={filters.hideEvents} onChange={(e) => setFilters({ ...filters, hideEvents: e.target.checked })} /> Hide event risks
-        </label>
-        <details>
-          <summary>Context and saved views</summary>
-          <div className="flow-controls">
+      <div className="flow-filters tx-toolbar">
+        <Select
+          label="View"
+          size="sm"
+          placeholder="Custom"
+          options={allViews.map((v) => ({ value: v.name, label: v.name }))}
+          value={currentView(filters, views)?.name ?? ""}
+          onChange={(value) => {
+            const picked = allViews.find((v) => v.name === value);
+            if (picked) setFilters(picked.filters);
+          }}
+        />
+        <Select label="Sector" size="sm" options={[{ value: "", label: "All" }, ...boardSectors(board).map((s) => ({ value: s, label: s }))]} value={filters.sector} onChange={(sector) => setFilters({ ...filters, sector })} />
+        <Select
+          label="Minimum R:R"
+          shortLabel="Min R:R"
+          size="sm"
+          options={RR_STEPS.map((n) => ({ value: n, label: n ? `≥ ${n}` : "Any" }))}
+          value={filters.minRr}
+          onChange={(minRr) => setFilters({ ...filters, minRr })}
+        />
+        <Button size="sm" pressed={filters.hideEvents} onClick={() => setFilters({ ...filters, hideEvents: !filters.hideEvents })}>
+          Hide event risks
+        </Button>
+        {filtersActive(filters) && (
+          <Button size="sm" variant="ghost" onClick={() => setFilters(DEFAULT_FLOW_FILTERS)}>
+            Clear
+          </Button>
+        )}
+        <Disclosure
+          className="flow-more"
+          summary={
+            <>
+              Context and saved views{filters.tags.length > 0 && <span className="tx-tab-count">{filters.tags.length}</span>}
+            </>
+          }
+        >
+          <div className="tx-toolbar">
             {TAG_FILTERS.map((t) => (
-              <label key={t.id} title={t.title}>
-                <input
-                  type="checkbox"
-                  checked={filters.tags.includes(t.id)}
-                  onChange={(e) => setFilters({ ...filters, tags: e.target.checked ? [...filters.tags, t.id] : filters.tags.filter((id) => id !== t.id) })}
-                />
+              <Button
+                key={t.id}
+                size="sm"
+                title={t.title}
+                pressed={filters.tags.includes(t.id)}
+                onClick={() => setFilters({ ...filters, tags: filters.tags.includes(t.id) ? filters.tags.filter((id) => id !== t.id) : [...filters.tags, t.id] })}
+              >
                 {t.label}
-              </label>
+              </Button>
             ))}
-            <input aria-label="View name" placeholder="View name" value={name} maxLength={48} onChange={(e) => setName(e.target.value)} />
-            <button disabled={!name.trim()} onClick={save}>
-              Save view
-            </button>
-            <span role="status">{notice}</span>
           </div>
-        </details>
+          <div className="tx-toolbar flow-save">
+            <input className="tx-input" aria-label="View name" placeholder="View name" value={name} maxLength={48} onChange={(e) => setName(e.target.value)} />
+            <Button size="sm" disabled={!name.trim()} onClick={save}>
+              Save view
+            </Button>
+            <span role="status" className="flow-notice">
+              {notice}
+            </span>
+          </div>
+        </Disclosure>
       </div>
       {(["bull", "bear"] as const).map((side) => {
         const rows = filterRows(board[side], filters);
         return (
-          <section key={side} className={"flow-card " + side}>
-            <h3>
-              {SIDE_LABEL[side]} board{" "}
-              <small>
-                {rows.length} of {board[side].length}
-              </small>
-            </h3>
+          <Section key={side} title={`${SIDE_LABEL[side]} board`} tone={side === "bull" ? "pos" : "neg"} meta={`${rows.length} of ${board[side].length}`}>
             {rows.length ? (
-              <div className="flow-table">
-                <table>
-                  <thead>
-                    <tr>
-                      {["Rank", "Symbol", "Day path", "Move", "Strength", "Percentile", "Block", "Distance to Z", "R:R", "Context", "Status"].map((h) => (
-                        <th key={h}>{h}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => {
-                      const block = BLOCK_LABEL[blockCell(row)],
-                        status = statusCell(row, board.mode);
-                      return (
-                        <tr key={row.symbol}>
-                          <td>{row.strength.rank}</td>
-                          <td>
-                            <button className="flow-symbol" onClick={() => onSelect(row)}>
-                              {row.symbol}
-                            </button>
-                            <small>{row.sector}</small>
-                          </td>
-                          <td>
-                            <DayPath values={row.spark} />
-                          </td>
-                          <td>{pct(row.strength.movePct, 2, true)}</td>
-                          <td>{times(row.strength.strength)}</td>
-                          <td>{num(row.strength.percentile, 0)}</td>
-                          <td title={block.title}>{block.label}</td>
-                          <td>{num(row.distToZAtr)} ATR</td>
-                          <td>{num(row.setup?.ladder?.rr1)}</td>
-                          <td>
+              <DataTable caption={`${SIDE_LABEL[side]} board`}>
+                <thead>
+                  <tr>
+                    <th className="is-num">#</th>
+                    <th className="is-sticky">Symbol</th>
+                    <th>Day path</th>
+                    <th className="is-num">Move</th>
+                    <th className="flow-col-strength">Strength</th>
+                    <th>Block</th>
+                    <th className="is-num">To Z</th>
+                    <th className="is-num">R:R</th>
+                    <th>Context</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row) => {
+                    const cell = blockCell(row);
+                    const block = BLOCK_LABEL[cell];
+                    const status = statusCell(row, board.mode);
+                    const move = row.strength.movePct;
+                    const reasons = row.status.kind === "watch" ? row.status.reasons.length : 0;
+                    return (
+                      <tr key={row.symbol} className="is-clickable" onClick={() => onSelect(row)}>
+                        <td className="is-num flow-rank">{row.strength.rank}</td>
+                        <td className="is-sticky flow-symbol-cell">
+                          <button
+                            type="button"
+                            className="flow-symbol"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelect(row);
+                            }}
+                          >
+                            {row.symbol}
+                          </button>
+                          <small>{row.sector}</small>
+                        </td>
+                        <td>
+                          <Sparkline values={row.spark} label="Five-minute closes" tone={side === "bull" ? "pos" : "neg"} />
+                        </td>
+                        <td className={`is-num tx-tone tone-${move > 0 ? "pos" : move < 0 ? "neg" : "neutral"}`}>{pct(move, 2, true)}</td>
+                        <td className="flow-col-strength">
+                          <DivergingBar
+                            value={signedStrength(row)}
+                            max={scale}
+                            valueText={times(row.strength.strength)}
+                            label={`Strength ${times(row.strength.strength)}${row.strength.percentile === null ? "" : `, ${num(row.strength.percentile, 0)}th percentile`}`}
+                          />
+                        </td>
+                        <td title={block.title}>{cell === "no_bars" ? <span className="flow-dim">—</span> : <Pill tone={BLOCK_TONE[cell]}>{block.label}</Pill>}</td>
+                        <td className="is-num">{row.distToZAtr === null ? <span className="flow-dim">–</span> : `${num(row.distToZAtr)} ATR`}</td>
+                        <td className="is-num">{num(row.setup?.ladder?.rr1)}</td>
+                        <td>
+                          <span className="flow-tags">
                             {rowTags(row).map((t) => (
                               <span className="flow-tag" key={t.id} title={t.title}>
                                 {t.label}
                               </span>
                             ))}
-                          </td>
-                          <td title={status.title}>{status.label}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </span>
+                        </td>
+                        <td title={status.title}>
+                          {status.kind === "pick" ? (
+                            <Pill tone={board.mode === "picks" ? (side === "bull" ? "pos" : "neg") : "accent"} solid={board.mode === "picks"}>
+                              {status.label}
+                            </Pill>
+                          ) : (
+                            <span className="flow-reason">
+                              <span className="flow-reason-text">{status.label}</span>
+                              {reasons > 1 && <span className="flow-more-reasons">+{reasons - 1}</span>}
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </DataTable>
             ) : (
-              <p>No matching {SIDE_LABEL[side].toLowerCase()} rows.</p>
+              <EmptyState
+                compact
+                title={board[side].length ? `No matching ${SIDE_LABEL[side].toLowerCase()} rows` : `No ${SIDE_LABEL[side].toLowerCase()} rows yet`}
+                action={
+                  board[side].length && filtersActive(filters) ? (
+                    <Button size="sm" variant="ghost" onClick={() => setFilters(DEFAULT_FLOW_FILTERS)}>
+                      Clear filters
+                    </Button>
+                  ) : undefined
+                }
+              />
             )}
-          </section>
+          </Section>
         );
       })}
-      <section className="flow-card">
-        <h3>{board.mode === "picks" ? "Today’s picks" : "Today’s top setups (unproven)"}</h3>
-        {board.mode === "watch" && <p className="flow-note">Logged by the same rules as picks so the forward record builds up. Not buy signals until the research gate passes.</p>}
+      <Section
+        title={board.mode === "picks" ? "Today’s picks" : "Today’s top setups"}
+        meta={board.mode === "watch" ? <Pill tone="warn">Unproven</Pill> : `${board.picksToday.length}`}
+        info={board.mode === "watch" ? "Logged by the same rules as picks so the forward record builds up. Not buy signals until the research gate passes." : "Scored after the close (15:35): filled or not, and the result in R."}
+      >
         {board.picksToday.length ? (
-          <ol>
-            {board.picksToday.map((p) => (
-              <li key={p.id}>
-                {istTime(p.pickedAt)} · {p.symbol} · {SIDE_LABEL[p.side]} · entry {p.z.toFixed(2)} · stop {p.s1.toFixed(2)} · {p.outcome?.result ?? "awaiting the 15:35 score"}
-              </li>
-            ))}
-          </ol>
+          <DataTable dense caption="Today’s setups">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Symbol</th>
+                <th>Side</th>
+                <th className="is-num">Entry</th>
+                <th className="is-num">Stop</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {board.picksToday.map((p) => {
+                const outcome = outcomePill(p.outcome);
+                return (
+                  <tr key={p.id}>
+                    <td>{istTime(p.pickedAt)}</td>
+                    <td className="flow-strong">{p.symbol}</td>
+                    <td>
+                      <Pill tone={p.side === "bull" ? "pos" : "neg"}>{SIDE_LABEL[p.side]}</Pill>
+                    </td>
+                    <td className="is-num">{price(p.z)}</td>
+                    <td className="is-num">{price(p.s1)}</td>
+                    <td>
+                      <Pill tone={outcome.tone}>{outcome.label}</Pill>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </DataTable>
         ) : (
-          <p>None yet today.</p>
+          <p className="flow-dim flow-none">None yet today.</p>
         )}
-      </section>
+      </Section>
     </>
-  );
-}
-
-function DayPath({ values }: { values: number[] }) {
-  if (values.length < 2) return <>—</>;
-  const min = Math.min(...values),
-    extent = Math.max(...values) - min;
-  const points = values.map((v, i) => `${(i * 62) / (values.length - 1)},${extent ? 21 - (19 * (v - min)) / extent : 10}`).join(" ");
-  return (
-    <svg width="64" height="24" role="img" aria-label="Five-minute closes">
-      <polyline points={points} fill="none" stroke="currentColor" />
-    </svg>
   );
 }
 
@@ -211,85 +280,91 @@ export function FlowMarketView({ board }: { board: FlowBoard }) {
   const plotted = board.dots.filter((d) => d.relVolume !== null);
   const maxVolume = Math.max(1, ...plotted.map((d) => d.relVolume!));
   const sectorMax = Math.max(0.001, ...board.sectors.map((s) => Math.abs(s.strength)));
+  const sectors = [...board.sectors].sort((a, b) => b.strength - a.strength);
   return (
     <div className="flow-market">
-      <section className="flow-card">
-        <h3>Sector flow</h3>
-        {board.sectors.map((s) => (
-          <div className="flow-sector" key={s.sector}>
-            <span>{s.sector}</span>
-            <div>
-              <i className={s.strength >= 0 ? "bull" : "bear"} style={{ width: `${(100 * Math.abs(s.strength)) / sectorMax}%` }} />
-            </div>
-            <b>{num(s.strength)}</b>
-          </div>
-        ))}
-      </section>
-      <section className="flow-card">
-        <h3>Market X-ray</h3>
-        <p>Horizontal · signed strength. Vertical · relative volume.</p>
+      <Section title="Sector flow" info="Mean signed strength of each sector’s F&O stocks: right of the line is bullish, left is bearish.">
+        {sectors.length ? (
+          <ul className="flow-sectors">
+            {sectors.map((s) => (
+              <li key={s.sector}>
+                <span className="flow-sector-name">{s.sector}</span>
+                <DivergingBar value={s.strength} max={sectorMax} valueText={num(s.strength)} label={`${s.sector}: ${num(s.strength)} strength, ${s.up} up, ${s.down} down`} />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState compact title="No sector flow yet" />
+        )}
+      </Section>
+      <Section title="Market X-ray" info="Each dot is a stock. Horizontal: signed strength (bullish right, bearish left). Vertical: volume against its usual by this time. Larger dots are picks.">
         {plotted.length ? (
-          <svg viewBox="0 0 420 210" role="img" aria-label="Strength versus relative volume by stock">
-            <path d="M 25 12 V 178 H 402 M 214 12 V 178" fill="none" stroke="var(--border-strong)" />
+          <svg className="flow-xray" viewBox="0 0 420 214" role="img" aria-label="Strength versus relative volume by stock">
+            <rect x="214" y="12" width="188" height="166" className="flow-xray-bull" />
+            <rect x="25" y="12" width="189" height="166" className="flow-xray-bear" />
+            <path d="M 25 12 V 178 H 402 M 214 12 V 178" fill="none" className="flow-xray-axis" />
             {plotted.map((d) => (
               <circle
                 key={d.symbol}
                 cx={214 + (182 * d.strength) / maxStrength}
                 cy={176 - (160 * d.relVolume!) / maxVolume}
                 r={d.pick && board.mode === "picks" ? 5 : 3}
-                fill={d.strength >= 0 ? "var(--pos)" : "var(--neg)"}
+                className={d.strength >= 0 ? "flow-dot-bull" : "flow-dot-bear"}
               >
                 <title>
                   {d.symbol} · {num(d.strength)} strength · {times(d.relVolume)} volume
                 </title>
               </circle>
             ))}
-            <g fill="currentColor" fontSize="10">
+            <g className="flow-xray-text">
               <text x="1" y="14">
                 {num(maxVolume, 1)}×
               </text>
               <text x="25" y="195">
                 −{num(maxStrength, 1)}
               </text>
-              <text x="208" y="195">
+              <text x="210" y="195">
                 0
               </text>
-              <text x="378" y="195">
+              <text x="402" y="195" textAnchor="end">
                 +{num(maxStrength, 1)}
+              </text>
+              <text x="32" y="210">
+                ← Bearish
+              </text>
+              <text x="396" y="210" textAnchor="end">
+                Bullish →
               </text>
             </g>
           </svg>
         ) : (
-          <p>No relative-volume observations.</p>
+          <EmptyState compact title="No volume readings yet" />
         )}
-        <details>
-          <summary>Market data ({board.dots.length})</summary>
-          <div className="flow-table">
-            <table>
-              <thead>
-                <tr>
-                  <th>Symbol</th>
-                  <th>Sector</th>
-                  <th>Strength</th>
-                  <th>Rel. volume</th>
-                  <th>Turnover ₹ cr</th>
+        <Disclosure summary={`Market data (${board.dots.length})`}>
+          <DataTable dense maxHeight={320} caption="Market data">
+            <thead>
+              <tr>
+                <th>Symbol</th>
+                <th>Sector</th>
+                <th className="is-num">Strength</th>
+                <th className="is-num">Rel. volume</th>
+                <th className="is-num">Turnover ₹ cr</th>
+              </tr>
+            </thead>
+            <tbody>
+              {board.dots.map((d) => (
+                <tr key={d.symbol}>
+                  <td className="flow-strong">{d.symbol}</td>
+                  <td>{d.sector}</td>
+                  <td className={`is-num tx-tone tone-${d.strength > 0 ? "pos" : d.strength < 0 ? "neg" : "neutral"}`}>{num(d.strength)}</td>
+                  <td className="is-num">{times(d.relVolume)}</td>
+                  <td className="is-num">{num(d.turnoverCr, 1)}</td>
                 </tr>
-              </thead>
-              <tbody>
-                {board.dots.map((d) => (
-                  <tr key={d.symbol}>
-                    <td>{d.symbol}</td>
-                    <td>{d.sector}</td>
-                    <td>{num(d.strength)}</td>
-                    <td>{times(d.relVolume)}</td>
-                    <td>{num(d.turnoverCr, 1)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      </section>
+              ))}
+            </tbody>
+          </DataTable>
+        </Disclosure>
+      </Section>
     </div>
   );
 }

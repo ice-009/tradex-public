@@ -1,234 +1,85 @@
-.tx-flow {
-  min-width: 0;
-  color: var(--text);
-  font-size: var(--fs-sm);
+/* The Flow tab (#130), on the UI kit (#145). Kit components bring their own
+   styles (src/terminal/kit/kit.css): this file only places them and draws
+   Flow's own graphics (status strip, replay transport, X-ray). Tokens only. */
+
+.tx-flow { min-width: 0; color: var(--text); }
+.tx-center.is-max > .tx-flow { flex: 1; height: auto; }
+
+/* The scrolling body under the header (the tab panel). A flex column, so an
+   EmptyState fills it and centres itself. */
+.flow-scroll { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; }
+.flow-body { flex: none; padding: var(--sp-3) var(--sp-4) var(--sp-6); }
+@container scr (max-width: 600px) {
+  .flow-body { padding: var(--sp-2) var(--sp-2) var(--sp-5); }
 }
-.tx-center.is-max > .tx-flow {
-  flex: 1;
-  height: auto;
-}
-.flow-head,
-.flow-controls,
+
+/* ---------- Status strip ---------- */
 .flow-strip {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
-  gap: 8px 14px;
-}
-.flow-head {
-  flex: none;
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border);
-}
-.flow-head h2,
-.flow-card h3 {
-  margin: 0;
-}
-.flow-head h2 {
-  font-size: var(--fs-lg);
-}
-.flow-head .tx-seg {
-  margin-right: auto;
-}
-.tx-flow button,
-.tx-flow select,
-.tx-flow input:not([type="checkbox"]):not([type="range"]),
-.tx-flow textarea {
-  border: 1px solid var(--border-strong);
-  border-radius: 4px;
-  background: var(--surface-2);
-  color: var(--text);
-  padding: 4px 8px;
-  font: inherit;
-}
-.tx-flow button {
-  cursor: pointer;
-}
-.tx-flow button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.tx-flow button:hover:not(:disabled),
-.tx-flow button[aria-pressed="true"] {
-  background: var(--surface-3);
-  border-color: var(--accent-text);
-}
-.tx-flow :focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-.flow-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 12px 16px 24px;
-}
-.flow-card,
-.flow-notice,
-.flow-strip,
-.flow-controls {
-  margin: 0 0 12px;
-}
-.flow-card,
-.flow-notice,
-.flow-strip {
-  padding: 12px;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-6);
+  padding: var(--sp-2) var(--sp-3);
   border: 1px solid var(--border);
-  border-radius: 6px;
-}
-.flow-card h3 {
-  font-size: var(--fs-md);
-  margin-bottom: 8px;
-}
-.flow-card.bull h3 {
-  border-left: 3px solid var(--pos);
-  padding-left: 8px;
-}
-.flow-card.bear h3 {
-  border-left: 3px solid var(--neg);
-  padding-left: 8px;
-}
-.flow-notice {
-  color: var(--text);
-  background: var(--warn-soft);
-  border-color: var(--warn-border);
-}
-.tx-flow small,
-.flow-card p,
-.flow-strip span {
-  color: var(--text-muted);
-}
-.flow-controls label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.flow-controls details[open] {
-  width: 100%;
-}
-.tx-flow summary {
-  cursor: pointer;
-  padding: 4px 0;
-}
-.flow-table {
-  overflow: auto;
-}
-.tx-flow table {
-  width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-  font-variant-numeric: tabular-nums;
-}
-.tx-flow th,
-.tx-flow td {
-  padding: 5px 8px;
-  border-bottom: 1px solid var(--border);
-  white-space: nowrap;
-}
-.tx-flow th {
-  color: var(--text-muted);
-  font-weight: 500;
-}
-.tx-flow td small,
-.tx-flow textarea {
-  display: block;
-}
-.tx-flow .flow-symbol {
-  color: var(--accent-text);
-  border: none;
-  background: transparent;
-  padding: 0;
-  font-weight: 600;
-}
-.flow-tag {
-  margin-right: 4px;
-  font-size: var(--fs-xs);
-}
-.flow-market {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
-  gap: 12px;
-}
-.flow-market > * {
-  min-width: 0;
-}
-.flow-sector {
-  display: grid;
-  grid-template-columns: 1fr 1fr 4em;
-  align-items: center;
-  gap: 8px;
-  padding: 3px 0;
-}
-.flow-sector i {
-  display: block;
-  min-height: 5px;
-}
-.flow-sector i.bull {
-  background: var(--pos);
-}
-.flow-sector i.bear {
-  background: var(--neg);
-}
-.flow-line {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 3px 0;
-}
-.flow-sheet {
-  width: min(800px, 100vw);
-  margin: auto;
-  padding: 0;
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  max-height: 90dvh;
-}
-.flow-sheet::backdrop {
-  background: var(--overlay, #0008);
-}
-.flow-sheet[open] {
-  display: flex;
-  flex-direction: column;
-}
-.flow-sheet .flow-head {
-  justify-content: space-between;
-}
-.flow-sheet textarea {
-  width: 100%;
-  margin: 5px 0;
-}
-.flow-chart {
-  width: 100%;
+  border-radius: var(--r-lg);
   background: var(--bg);
 }
-.flow-empty {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-  padding: 16px;
-}
-@media (max-width: 600px) {
-  .flow-head,
-  .flow-scroll {
-    padding: 8px;
-  }
-  .flow-card {
-    padding: 8px;
-  }
-}
+.flow-clock { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); min-width: 0; }
+.flow-when { font-size: var(--fs-md); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow-source { color: var(--text-subtle); font-size: var(--fs-sm); }
+/* The session clock: 09:15 → 15:30, filled to the board's time. */
+.flow-session { position: relative; display: inline-block; width: 72px; height: 4px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
+.flow-session > span { position: absolute; inset: 0 auto 0 0; border-radius: var(--r-full); background: var(--accent); }
+.flow-market-stats { gap: var(--sp-2) var(--sp-5); }
+.flow-mode { display: inline-flex; align-items: center; gap: var(--sp-1); margin-left: auto; }
 
-.flow-note {
-  margin: 0 0 6px;
-  font-size: var(--fs-sm);
-  color: var(--text-muted);
-}
+/* ---------- Replay transport ---------- */
+.flow-replay { flex: none; padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); background: var(--bg); }
+.flow-replay-day { height: var(--h-sm); font-size: var(--fs-sm); }
+.flow-transport { display: inline-flex; align-items: center; gap: 2px; }
+.flow-scrub { display: flex; flex: 1 1 180px; align-items: center; gap: var(--sp-2); min-width: 160px; color: var(--text-subtle); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.flow-scrub input { flex: 1; min-width: 0; accent-color: var(--accent); }
 
-/* Evidence view (issue #134) */
-.tx-flow td.flow-wrap {
-  white-space: normal;
-  min-width: 220px;
-}
-.flow-card p.flow-meaning {
-  color: var(--text);
-}
+/* ---------- Rankings ---------- */
+.flow-filters { row-gap: var(--sp-1); }
+.flow-more[open] { flex-basis: 100%; }
+.flow-more .tx-disclosure-body { display: flex; flex-direction: column; gap: var(--sp-2); }
+.flow-more summary .tx-tab-count { margin-left: var(--sp-1); background: var(--accent-soft); color: var(--accent-text); }
+.flow-save .tx-input { width: 180px; height: var(--h-sm); font-size: var(--fs-sm); }
+.flow-notice { color: var(--text-subtle); font-size: var(--fs-sm); }
+
+.flow-rank { width: 2.5em; color: var(--text-subtle); }
+.flow-symbol-cell { min-width: 120px; }
+.flow-symbol { display: block; padding: 0; border: 0; background: none; color: var(--text); font: var(--fw-semibold) var(--fs-md) var(--font-ui); text-align: left; cursor: pointer; }
+.flow-symbol:hover { color: var(--accent-text); }
+.flow-symbol-cell small { display: block; color: var(--text-subtle); font-size: var(--fs-xs); line-height: var(--lh-tight); }
+.tx-table td.flow-symbol-cell { height: 40px; }
+.flow-col-strength { width: 160px; min-width: 140px; }
+.flow-tags { display: inline-flex; gap: var(--sp-1); }
+.flow-tag { padding: 1px 5px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); color: var(--text-muted); font-size: var(--fs-2xs); font-weight: var(--fw-semibold); letter-spacing: 0.02em; }
+.flow-reason { display: inline-flex; align-items: center; max-width: 150px; color: var(--text-muted); font-size: var(--fs-sm); }
+.flow-reason-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.flow-more-reasons { margin-left: var(--sp-1); padding: 0 4px; border-radius: var(--r-full); background: var(--surface-3); color: var(--text-subtle); font-size: var(--fs-2xs); }
+.flow-dim { color: var(--text-faint); }
+.flow-strong { font-weight: var(--fw-semibold); }
+.flow-none { margin: 0; font-size: var(--fs-sm); }
+
+/* ---------- Market ---------- */
+.flow-market { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--sp-3); align-items: start; }
+.flow-sectors { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.flow-sectors li { display: grid; grid-template-columns: minmax(80px, 34%) 1fr; align-items: center; gap: var(--sp-2); font-size: var(--fs-sm); }
+.flow-sector-name { overflow: hidden; color: var(--text-muted); white-space: nowrap; text-overflow: ellipsis; }
+.flow-xray { display: block; width: 100%; height: auto; margin-bottom: var(--sp-2); }
+.flow-xray-bull { fill: var(--pos-soft); opacity: 0.5; }
+.flow-xray-bear { fill: var(--neg-soft); opacity: 0.5; }
+.flow-xray-axis { stroke: var(--border-strong); }
+.flow-dot-bull { fill: var(--pos); }
+.flow-dot-bear { fill: var(--neg); }
+.flow-xray-text { fill: var(--text-subtle); font-size: var(--fs-2xs); }
+
+/* ---------- Evidence ---------- */
+.flow-lede { margin: 0 0 var(--sp-3); color: var(--text-muted); font-size: var(--fs-sm); }
+.flow-report { display: flex; align-items: center; gap: 6px; margin: var(--sp-2) 0 0; color: var(--text-subtle); font-size: var(--fs-sm); }
+.flow-report a { color: var(--accent-text); text-decoration: none; }
+.flow-report a:hover { text-decoration: underline; }
+.flow-verdict { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); padding-bottom: var(--sp-3); border-bottom: 1px solid var(--border-subtle); }
