@@ -1,0 +1,41 @@
+/* ============================================================
+   Chart cell (issue #160): the Overlays menu in the legend.
+   The legend lets pointer events through to the canvas; the
+   button and its menu take them back. Menu rows are the shared
+   .tx-menu / .tx-menu-item rows (globals.css).
+   ============================================================ */
+
+.tx-overlays { position: relative; align-self: center; pointer-events: auto; text-shadow: none; }
+.tx-overlays-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  color: var(--text-subtle);
+  font: var(--fw-medium) var(--fs-xs) var(--font-ui);
+  cursor: pointer;
+}
+.tx-overlays-btn:hover, .tx-overlays-btn.is-open { border-color: var(--border-strong); background: var(--surface-2); color: var(--text); }
+.tx-overlays-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tx-overlays-menu { z-index: 6; min-width: 216px; }
+.tx-overlays-menu .tx-menu-item { font-size: var(--fs-sm); }
+.tx-overlays-menu .tx-menu-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tx-overlays-menu .tx-menu-item.is-disabled { opacity: 0.45; cursor: not-allowed; }
+.tx-overlays-menu .tx-menu-item.is-disabled:hover { background: transparent; }
+.tx-overlays-name { flex: 1; }
+.tx-overlays-count { color: var(--text-subtle); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+
+/* A narrow chart keeps the icon and the chevron. */
+@container cell (max-width: 560px) {
+  .tx-overlays-label { display: none; }
+}
+
+/* A phone-width chart: the readout keeps the close and the change in %, on the symbol's line. */
+@container cell (max-width: 380px) {
+  .tx-legend-ohlc .lg-chg-abs, .tx-legend-ohlc .lg-c, .tx-overlays-btn > svg:last-child { display: none; }
+  .tx-overlays-btn { padding: 0 4px; }
+}

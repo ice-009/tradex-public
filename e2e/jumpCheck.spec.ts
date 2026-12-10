@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("a breakout shows a chip in the screener and the chart legend, and the Breakout on volume screen lists it", async ({ page }) => {
-  await openDockTab(page, "Explore");
+  await openDockTab(page, "Setups");
   await expect(page.getByRole("table", { name: "Trade ideas" }).locator("tbody tr").first()).toBeVisible();
 
   // The API: DIVISLAB's latest session is a breakout, and the screen matched it.
@@ -46,7 +46,7 @@ test("a breakout shows a chip in the screener and the chart legend, and the Brea
 });
 
 test("the chip uses the theme's tokens in light and dark", async ({ page }) => {
-  await openDockTab(page, "Explore");
+  await openDockTab(page, "Setups");
   await page.getByRole("tab", { name: /^15–30 days/ }).click();
   const colours: Record<string, string> = {};
   for (const theme of ["dark", "light"] as const) {

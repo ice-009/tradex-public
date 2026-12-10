@@ -1,4 +1,4 @@
-import { chartCell, chartReady, expect, openDockTab, openSymbol, openTerminal, pickInterval, test } from "./fixtures";
+import { chartCell, chartOverlays, chartReady, expect, openDockTab, openSymbol, openTerminal, pickInterval, test } from "./fixtures";
 
 // Visual regression for the canvas chart: candles, the trade-plan overlay and
 // drawings, compared with baselines in e2e/__screenshots__ (with a small
@@ -31,14 +31,14 @@ test("candles", async ({ page }) => {
 });
 
 test("trade-plan overlay", async ({ page }) => {
-  await openDockTab(page, "Explore");
+  await openDockTab(page, "Setups");
   const row = page.getByRole("table", { name: "Trade ideas" }).locator("tbody tr").first();
   await expect(row).toBeVisible();
   const symbol = (await row.locator(".tx-scr-symbol").textContent())!.trim();
   await row.click();
   await chartReady(page, symbol);
-  const toggle = chartCell(page).getByRole("button", { name: "Show or hide the trade plan" });
-  await expect(toggle).toHaveClass(/is-on/);
+  await expect((await chartOverlays(page)).getByTestId("plan-toggle")).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
   await moveAway(page);
   await expect(canvasHost(page)).toHaveScreenshot("plan-overlay.png");
 });
@@ -81,7 +81,7 @@ test.describe("light theme", () => {
   });
 
   test("trade-plan overlay", async ({ page }) => {
-    await openDockTab(page, "Explore");
+    await openDockTab(page, "Setups");
     const row = page.getByRole("table", { name: "Trade ideas" }).locator("tbody tr").first();
     await expect(row).toBeVisible();
     const symbol = (await row.locator(".tx-scr-symbol").textContent())!.trim();

@@ -31,7 +31,8 @@ const REASON_FOR: Record<TradeTrack["action"], ExitReason> = { "sell-open": "ope
 const sizeText = (trade: TradeDto) => (trade.instrument === "cash" ? `${trade.quantity} share${trade.quantity === 1 ? "" : "s"}` : `${trade.lots} lot${trade.lots === 1 ? "" : "s"} (${trade.quantity})`);
 
 /** Your open trades, journal and coach; in the Time Machine (a past day) they're live records, so not shown. */
-export function JournalColumn({ trades, error }: { trades: TradesResponse | null; error: string | null }) {
+/** Open trades, the journal and the coach; `part` shows one Trade sub-view's share (#159): Positions or Journal. */
+export function JournalColumn({ trades, error, part }: { trades: TradesResponse | null; error: string | null; part?: "positions" | "journal" }) {
   const pastDay = useTimeMachine((state) => state.info?.label ?? state.asOf);
   if (pastDay)
     return (
@@ -41,9 +42,9 @@ export function JournalColumn({ trades, error }: { trades: TradesResponse | null
     );
   return (
     <>
-      <OpenTrades trades={trades} error={error} />
-      <Journal trades={trades} />
-      <Coach trades={trades} />
+      {part !== "journal" && <OpenTrades trades={trades} error={error} />}
+      {part !== "positions" && <Journal trades={trades} />}
+      {part !== "positions" && <Coach trades={trades} />}
     </>
   );
 }

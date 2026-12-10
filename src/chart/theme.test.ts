@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHART_THEMES, DARK_THEME, LIGHT_THEME, contrastRatio, parseColor, seriesColor, SERIES_MIN_CONTRAST, type ChartTheme } from "./theme";
+import { CHART_THEMES, DARK_THEME, LIGHT_THEME, contrastRatio, parseColor, seriesColor, SERIES_MIN_CONTRAST, withFontFamily, type ChartTheme } from "./theme";
 import { DRAWING_COLORS, PALETTE_COLORS } from "./drawings";
 import { SMC_COLORS } from "@/core/indicators/smc";
 import { themeTokens } from "@/test/themeTokens";
@@ -29,12 +29,29 @@ describe("chart themes mirror the CSS tokens", () => {
     expect(theme.axisBorder).toBe(css["--border"]);
     expect(theme.up).toBe(css["--pos"]);
     expect(theme.down).toBe(css["--neg"]);
+    expect(theme.lastPrice).toBe(css["--accent"]);
+  });
+
+  it.each(cases)("%s: the last-price tag reads, and vertical grid lines are fainter than horizontal ones", (_name, theme) => {
+    expect(contrastRatio(theme.lastPriceText, theme.lastPrice)).toBeGreaterThanOrEqual(4.5);
+    expect(parseColor(theme.gridVertical)![3]).toBeLessThan(parseColor(theme.grid)![3]);
   });
 
   it("has the same fields in both themes", () => {
     expect(Object.keys(LIGHT_THEME).sort()).toEqual(Object.keys(DARK_THEME).sort());
     expect(CHART_THEMES.dark).toBe(DARK_THEME);
     expect(CHART_THEMES.light).toBe(LIGHT_THEME);
+  });
+});
+
+describe("withFontFamily", () => {
+  it("swaps the family, keeps the size, and returns the same object for the same inputs", () => {
+    const themed = withFontFamily(DARK_THEME, '__Inter_abc, "__Inter_Fallback_abc", sans-serif');
+    expect(themed.font).toBe('11px __Inter_abc, "__Inter_Fallback_abc", sans-serif');
+    expect(themed.up).toBe(DARK_THEME.up);
+    expect(withFontFamily(DARK_THEME, '__Inter_abc, "__Inter_Fallback_abc", sans-serif')).toBe(themed);
+    expect(withFontFamily(LIGHT_THEME, "Inter").scheme).toBe("light");
+    expect(withFontFamily(DARK_THEME, "  ")).toBe(DARK_THEME);
   });
 });
 

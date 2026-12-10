@@ -241,7 +241,7 @@ function LayoutsMenuBody({ close, onDialog }: { close: () => void; onDialog: (di
       <div className="tx-menu-sep" />
       <div className="tx-menu-note tx-preset-disclaimer">
         Two layouts for futures held at least overnight — BTST and 15–20 day swing; every indicator has one job (Weinstein, Minervini,
-        Zerodha Varsity, ChartSchool). Chart patterns and S/R are drawn on every chart. Hover a preset for its reasoning and sources.
+        Zerodha Varsity, ChartSchool). S/R zones and chart patterns are in the chart’s Overlays menu. Hover a preset for its reasoning and sources.
         Educational, not trading advice.
       </div>
       <button

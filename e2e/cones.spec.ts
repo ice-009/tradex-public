@@ -1,24 +1,25 @@
-import { chartCell, chartReady, expect, openSymbol, openTerminal, pickInterval, test } from "./fixtures";
+import { chartCell, chartOverlays, chartReady, expect, openSymbol, openTerminal, pickInterval, test } from "./fixtures";
 
 // Expected-move cones and the results move (#37) against the stub hub
 // (e2e/stub-hub.mjs): INFY has options, results coming on 4 Dec 2026 between
 // its near (26 Nov) and next (31 Dec) expiries, and twelve past quarters.
-// The toggle draws the cones (their labels show in the legend), is kept in
-// the prefs, and is disabled with a reason where there are no cones to draw.
+// The toggle (in the chart's Overlays menu, #160) draws the cones (their labels
+// show in the legend), is kept in the prefs, and is disabled with a reason where
+// there are no cones to draw.
 // CONES_SHOTS=<dir> also saves light and dark screenshots of the chart.
 
-const toggle = (page: import("@playwright/test").Page) => chartCell(page).getByTestId("cone-toggle");
+const toggle = async (page: import("@playwright/test").Page) => (await chartOverlays(page)).getByTestId("cone-toggle");
 
 test("the cones draw to each expiry, with the results move, and stay on", async ({ page }) => {
   await openTerminal(page);
   await openSymbol(page, "INFY");
   await pickInterval(page, "D");
-  await expect(toggle(page)).toHaveAttribute("aria-disabled", "false");
-  await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  await expect(await toggle(page)).toHaveAttribute("aria-disabled", "false");
+  await expect(await toggle(page)).toHaveAttribute("aria-checked", "false");
   await expect(chartCell(page).getByTestId("cone-legend")).toHaveCount(0);
 
-  await toggle(page).click();
-  await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+  await (await toggle(page)).click();
+  await expect(await toggle(page)).toHaveAttribute("aria-checked", "true");
   const legend = chartCell(page).getByTestId("cone-legend");
   await expect(legend).toHaveAttribute("data-cones", "2");
   await expect(legend).toContainText(/26 Nov ±\d+\.\d%/);
@@ -63,7 +64,7 @@ test("the cones draw to each expiry, with the results move, and stay on", async 
   // Kept in the prefs: still on after a reload, and on an index.
   await page.reload();
   await chartReady(page);
-  await expect(toggle(page)).toHaveAttribute("aria-pressed", "true");
+  await expect(await toggle(page)).toHaveAttribute("aria-checked", "true");
   await openSymbol(page, "NIFTY");
   await pickInterval(page, "D");
   await expect(chartCell(page).getByTestId("cone-legend")).toHaveAttribute("data-cones", "2");
@@ -74,16 +75,16 @@ test("the toggle is disabled with the reason where there are no cones", async ({
   await openTerminal(page);
   // TCS: the stub answers like a hub with nothing stored yet.
   await openSymbol(page, "TCS");
-  await expect(toggle(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(toggle(page)).toHaveAttribute("title", /^Expected move: .*hub data nse-history --only options/);
+  await expect(await toggle(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(await toggle(page)).toHaveAttribute("title", /^Expected move: .*hub data nse-history --only options/);
   // Playwright won't click an aria-disabled button on its own: force it, nothing happens.
-  await toggle(page).click({ force: true });
-  await expect(toggle(page)).toHaveAttribute("aria-pressed", "false");
+  await (await toggle(page)).click({ force: true });
+  await expect(await toggle(page)).toHaveAttribute("aria-checked", "false");
   // A weekly chart.
   await openSymbol(page, "SBIN");
   await pickInterval(page, "W");
-  await expect(toggle(page)).toHaveAttribute("aria-disabled", "true");
-  await expect(toggle(page)).toHaveAttribute("title", /daily and intraday charts/);
+  await expect(await toggle(page)).toHaveAttribute("aria-disabled", "true");
+  await expect(await toggle(page)).toHaveAttribute("title", /daily and intraday charts/);
 });
 
 test("as of a past day the cones use that day's options and no upcoming results", async ({ page }) => {
@@ -97,7 +98,7 @@ test("as of a past day the cones use that day's options and no upcoming results"
   await chartReady(page);
   await openSymbol(page, "INFY");
   await pickInterval(page, "D");
-  if ((await toggle(page).getAttribute("aria-pressed")) !== "true") await toggle(page).click();
+  if ((await (await toggle(page)).getAttribute("aria-checked")) !== "true") await (await toggle(page)).click();
   await expect(chartCell(page).getByTestId("cone-legend")).toContainText("options of 13 Jun 2025");
   await expect(chartCell(page).getByTestId("results-move")).toHaveCount(0);
 });

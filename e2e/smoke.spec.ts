@@ -1,4 +1,4 @@
-import { chartCell, expect, openDockTab, openSymbol, openTerminal, pickInterval, test } from "./fixtures";
+import { chartCell, chartOverlays, expect, openDockTab, openSymbol, openTerminal, pickInterval, test } from "./fixtures";
 
 // The terminal's main flows against the stub hub: if one of these breaks, CI fails.
 
@@ -37,7 +37,7 @@ test("open a chart: symbol search, interval, legend", async ({ page }) => {
 });
 
 test("run a screen: the screener lists ideas and opens one on the chart", async ({ page }) => {
-  await openDockTab(page, "Explore");
+  await openDockTab(page, "Setups");
   const rows = page.getByRole("table", { name: "Trade ideas" }).locator("tbody tr");
   await expect(rows.first()).toBeVisible();
   expect(await rows.count()).toBeGreaterThan(3);
@@ -50,7 +50,10 @@ test("run a screen: the screener lists ideas and opens one on the chart", async 
   const symbol = (await rows.first().locator(".tx-scr-symbol").textContent())!.trim();
   await rows.first().click();
   await expect(chartCell(page).locator(".tx-legend-symbol")).toHaveText(symbol);
-  await expect(chartCell(page).getByRole("button", { name: "Show or hide the trade plan" })).toBeVisible();
+  // The plan's switch in the chart's Overlays menu (#160) is on and counts the stock's setups.
+  const plan = (await chartOverlays(page)).getByTestId("plan-toggle");
+  await expect(plan).toHaveAttribute("aria-checked", "true");
+  await expect(plan.locator(".tx-overlays-count")).toHaveText(/^[1-9]\d*$/);
 });
 
 test("run a backtest", async ({ page }) => {
@@ -106,7 +109,7 @@ test("open a signal's report card (#23)", async ({ page }) => {
 });
 
 test("open the plan", async ({ page }) => {
-  await openDockTab(page, "Plan");
+  await openDockTab(page, "Today");
   const plan = page.locator(".tx-plan-section").first();
   await expect(plan).toContainText("Today's plan");
   await expect(plan).toContainText(/slots free/);
@@ -163,7 +166,7 @@ test("open the plan", async ({ page }) => {
 });
 
 test("see the plan's exposure, and size it by correlation (#40)", async ({ page }) => {
-  await openDockTab(page, "Plan");
+  await openDockTab(page, "Today");
   const ideas = page.locator(".tx-plan-section").first().locator(".tx-plan-ideas li");
   await expect(ideas.first()).toBeVisible({ timeout: 60_000 });
   await page.getByText("Record & risk").click();

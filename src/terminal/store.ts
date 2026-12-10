@@ -5,6 +5,9 @@ import type { IndicatorConfig } from "@/core/types";
 import type { ChartEngine } from "@/chart/engine";
 import { INDICATORS, createIndicatorConfig } from "@/core/indicators/indicators";
 import { PRESET_MAP, buildIndicators } from "./presets";
+import { DEFAULT_VIEWS, migrateLastViews, migrateSidePanel, migrateView, tabOf, type DockTab, type DockView, type MarketTab, type SidePanel } from "./shellModel";
+
+export type { MarketTab, SidePanel } from "./shellModel";
 
 // Terminal UI state: a tiny external store (useSyncExternalStore) persisted to
 // localStorage. Drawings are keyed by symbol so every chart of that symbol —
@@ -47,8 +50,13 @@ export interface ScreenerPrefs {
   height: number;
   /** Panel fills the center column (charts hidden), like a maximized bottom panel. */
   maximized: boolean;
-  /** Bottom panel tab: the daily trade plan, the stock screener ("Explore"), the Compare ranking, the day high/low feed, the strategy backtester, the Signal Lab, or the long-term value screen. */
-  view: "plan" | "paper" | "screener" | "compare" | "highlow" | "backtest" | "lab" | "value" | "flow";
+  /**
+   * The open sub-view of the bottom dock (#159): Trade › Today (plan), Positions, Intraday (flow),
+   * Journal; Scan › Setups (screener), Compare, Day high/low; Research › Value, Backtest, Lab.
+   */
+  view: DockView;
+  /** The last sub-view opened in each dock tab: a tab reopens where you left it. */
+  lastViews: Record<DockTab, DockView>;
   /** Day high/low feed filters. */
   hl: { kind: "all" | "high" | "low"; segment: "both" | "cash" | "fut"; listOnly: boolean; from930: boolean; latestOnly: boolean };
   showInfo: boolean;
@@ -66,8 +74,6 @@ export interface WatchList {
   name: string;
   symbols: string[];
 }
-
-export type SidePanel = "watchlist" | "movers" | "sectors" | "results" | "alerts" | "options";
 
 /** A price alert as the browser kept it before alerts moved to the server (issue #35); read once to move them. */
 export interface PriceAlert {
@@ -110,8 +116,10 @@ export interface TerminalState {
   tool: Tool;
   magnet: boolean;
   watchlistOpen: boolean;
-  /** What the right sidebar shows (the setup card + details stay below it). */
+  /** What the right sidebar shows: one of the rail's five panels. */
   sidePanel: SidePanel;
+  /** The Market side panel's sub-tab: movers, sectors or the results calendar. */
+  marketTab: MarketTab;
   /** Multi-chart layouts: changing the symbol in one chart changes it in all (each keeps its interval). */
   linkSymbols: boolean;
   /** Browser-only alerts from before issue #35, until they are moved to the server (then empty). */
@@ -163,6 +171,7 @@ function defaultState(): TerminalState {
     magnet: false,
     watchlistOpen: true,
     sidePanel: "watchlist",
+    marketTab: "movers",
     linkSymbols: false,
     alerts: [],
     fnoSeeded: false,
@@ -178,6 +187,7 @@ function defaultState(): TerminalState {
       height: 340,
       maximized: false,
       view: "plan",
+      lastViews: { ...DEFAULT_VIEWS },
       hl: { kind: "all", segment: "fut", listOnly: false, from930: true, latestOnly: false },
       showInfo: false,
       sector: "",
@@ -241,38 +251,55 @@ function load(): TerminalState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const saved = JSON.parse(raw) as Partial<TerminalState>;
-    const cells = migrateCells(
-      Array.isArray(saved.cells) && saved.cells.length === 4 ? saved.cells.map((cell, i) => ({ ...fallback.cells[i], ...cell })) : fallback.cells,
-    );
-    return {
-      ...fallback,
-      ...saved,
-      cells,
-      tool: "cursor",
-      activeCell: Math.min(Math.max(0, saved.activeCell ?? 0), 3),
-      drawings: saved.drawings && typeof saved.drawings === "object" ? saved.drawings : {},
-      savedLayouts: Array.isArray(saved.savedLayouts)
-        ? saved.savedLayouts.filter(isSavedLayout).map((entry) => ({ ...entry, cells: migrateCells(entry.cells) }))
-        : [],
-      screener: { ...fallback.screener, ...(saved.screener ?? {}) },
-      ...migrateLists(saved, fallback),
-      sizes: { ...DEFAULT_SIZES, ...(saved.sizes ?? {}) },
-      // Futures-only: move an existing setup to the F&O universe and the futures feed, once.
-      ...(saved.futuresDefaults
-        ? {}
-        : {
-            futuresDefaults: true,
-            screener: { ...fallback.screener, ...(saved.screener ?? {}), universe: "fno", hl: fallback.screener.hl },
-          }),
-      // The daily plan arrived: open it as the bottom panel's tab once.
-      ...(saved.planIntroduced
-        ? {}
-        : { planIntroduced: true, screener: { ...fallback.screener, ...(saved.screener ?? {}), ...(saved.futuresDefaults ? {} : { universe: "fno", hl: fallback.screener.hl }), view: "plan" as const } }),
-      alerts: Array.isArray(saved.alerts) ? saved.alerts.filter((alert) => alert && typeof alert.symbol === "string" && alert.price > 0) : [],
-    };
+    return migrateDock(loadSaved(saved, fallback), saved);
   } catch {
     return fallback;
   }
+}
+
+/**
+ * The dock and the side rail as #159 has them: an old tab ("paper", eight tabs)
+ * becomes its sub-view, and the movers / sectors / results panels become Market.
+ */
+function migrateDock(next: TerminalState, saved: Partial<TerminalState>): TerminalState {
+  const view = migrateView(next.screener.view);
+  return {
+    ...next,
+    ...migrateSidePanel(saved.sidePanel ?? next.sidePanel, saved.marketTab),
+    screener: { ...next.screener, view, lastViews: migrateLastViews(saved.screener?.lastViews, view) },
+  };
+}
+
+function loadSaved(saved: Partial<TerminalState>, fallback: TerminalState): TerminalState {
+  const cells = migrateCells(
+    Array.isArray(saved.cells) && saved.cells.length === 4 ? saved.cells.map((cell, i) => ({ ...fallback.cells[i], ...cell })) : fallback.cells,
+  );
+  return {
+    ...fallback,
+    ...saved,
+    cells,
+    tool: "cursor",
+    activeCell: Math.min(Math.max(0, saved.activeCell ?? 0), 3),
+    drawings: saved.drawings && typeof saved.drawings === "object" ? saved.drawings : {},
+    savedLayouts: Array.isArray(saved.savedLayouts)
+      ? saved.savedLayouts.filter(isSavedLayout).map((entry) => ({ ...entry, cells: migrateCells(entry.cells) }))
+      : [],
+    screener: { ...fallback.screener, ...(saved.screener ?? {}) },
+    ...migrateLists(saved, fallback),
+    sizes: { ...DEFAULT_SIZES, ...(saved.sizes ?? {}) },
+    // Futures-only: move an existing setup to the F&O universe and the futures feed, once.
+    ...(saved.futuresDefaults
+      ? {}
+      : {
+          futuresDefaults: true,
+          screener: { ...fallback.screener, ...(saved.screener ?? {}), universe: "fno", hl: fallback.screener.hl },
+        }),
+    // The daily plan arrived: open it as the bottom panel's tab once.
+    ...(saved.planIntroduced
+      ? {}
+      : { planIntroduced: true, screener: { ...fallback.screener, ...(saved.screener ?? {}), ...(saved.futuresDefaults ? {} : { universe: "fno", hl: fallback.screener.hl }), view: "plan" as const } }),
+    alerts: Array.isArray(saved.alerts) ? saved.alerts.filter((alert) => alert && typeof alert.symbol === "string" && alert.price > 0) : [],
+  };
 }
 
 let state: TerminalState | null = null;
@@ -390,7 +417,12 @@ export function toggleWatchlist() {
 }
 
 export function updateScreener(patch: Partial<ScreenerPrefs>) {
-  setState((current) => ({ ...current, screener: { ...current.screener, ...patch } }));
+  setState((current) => {
+    const screener = { ...current.screener, ...patch };
+    // Opening a sub-view makes it its tab's remembered one.
+    if (patch.view && screener.lastViews[tabOf(patch.view)] !== patch.view) screener.lastViews = { ...screener.lastViews, [tabOf(patch.view)]: patch.view };
+    return { ...current, screener };
+  });
 }
 
 /** Change the open list's symbols; `watchlist` and `lists` always move together. */
@@ -481,6 +513,15 @@ export function openSidePanel(panel: SidePanel) {
       ? { ...current, watchlistOpen: false }
       : { ...current, watchlistOpen: true, sidePanel: panel },
   );
+}
+
+/** Show the Market side panel on one of its sub-tabs (⌘K's "Sectors" etc.; never closes it). */
+export function showMarketTab(tab: MarketTab) {
+  setState((current) => ({ ...current, watchlistOpen: true, sidePanel: "market", marketTab: tab }));
+}
+
+export function setMarketTab(tab: MarketTab) {
+  setState((current) => (current.marketTab === tab ? current : { ...current, marketTab: tab }));
 }
 
 /** Add a ready-made list (or refresh it if a list with that name exists) and open it. */

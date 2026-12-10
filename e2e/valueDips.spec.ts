@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { Page } from "@playwright/test";
-import { chartCell, expect, openDockTab, openTerminal, test } from "./fixtures";
+import { chartCell, chartOverlays, expect, openDockTab, openTerminal, test } from "./fixtures";
 
 // The Value panel's Dip finder (issue #113) against the real screen fixture
 // (src/test/fixtures/valueScreen.json: the full market on 2 Dec 2026, trimmed,
@@ -74,15 +74,17 @@ test("Open on chart from a dip card draws its supports; the toggle hides them; a
   await card.getByRole("button", { name: "Open on chart" }).click();
   await expect(chartCell(page).locator(".tx-legend-symbol")).toHaveText(turning.symbol);
 
-  const toggle = chartCell(page).getByTestId("chart-supports");
+  // The switch is in the chart's Overlays menu (#160).
+  const toggle = (await chartOverlays(page)).getByTestId("chart-supports");
   await expect(toggle).toHaveAttribute("data-lines", String(turning.dip!.supports.length));
-  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect(toggle).toHaveAttribute("aria-checked", "true");
   await expect(toggle).toHaveAttribute("title", /200-day|50-day|Swing low|Old breakout/);
   await toggle.click();
   await expect(toggle).toHaveAttribute("data-lines", "0");
-  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(toggle).toHaveAttribute("aria-checked", "false");
   await toggle.click();
   await expect(toggle).toHaveAttribute("data-lines", String(turning.dip!.supports.length));
+  await page.keyboard.press("Escape");
 
   // The drawer shows the same dip, and its button knows the supports are on the chart.
   await card.getByRole("button", { name: turning.symbol }).click();
@@ -97,11 +99,14 @@ test("Open on chart from a dip card draws its supports; the toggle hides them; a
   await page.getByPlaceholder("Symbol or company, e.g. RELIANCE, Nifty Bank").fill("RELIANCE");
   await page.locator(".tx-search-row", { has: page.locator(".tx-search-symbol", { hasText: /^RELIANCE$/ }) }).first().click();
   await expect(chartCell(page).locator(".tx-legend-symbol")).toHaveText("RELIANCE");
-  await expect(chartCell(page).getByTestId("chart-supports")).toHaveCount(0);
-  // Back to the stock: the supports were forgotten; the drawer can draw them again.
+  await expect((await chartOverlays(page)).getByTestId("chart-supports")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  // Back to the stock: the supports were forgotten; the drawer can draw them again
+  // (a click on the chart's menu closed the drawer: open it from the card again).
+  await card.getByRole("button", { name: turning.symbol }).click();
   await drawer.getByRole("button", { name: "Open on chart" }).click();
   await expect(chartCell(page).locator(".tx-legend-symbol")).toHaveText(turning.symbol);
-  await expect(chartCell(page).getByTestId("chart-supports")).toHaveAttribute("data-lines", String(turning.dip!.supports.length));
+  await expect((await chartOverlays(page)).getByTestId("chart-supports")).toHaveAttribute("data-lines", String(turning.dip!.supports.length));
 });
 
 test("Explore filters by dip state and shows the distance to support", async ({ page }) => {

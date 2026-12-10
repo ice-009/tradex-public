@@ -20,6 +20,10 @@ export interface AnnBox {
   alpha: number;
   label?: string;
   border?: boolean;
+  /** Shown in a small tooltip while the pointer is over the box (S/R zones: "Resistance · 4 touches"). */
+  tooltip?: string;
+  /** A hairline through the middle of the box (S/R zones: the level itself). */
+  midline?: boolean;
 }
 
 export interface AnnLine {

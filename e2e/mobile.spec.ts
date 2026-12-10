@@ -62,7 +62,7 @@ const activeTabInStrip = (page: Page) =>
     return Boolean(strip && tab && tab.left >= strip.left - 0.5 && tab.right <= strip.right + 0.5);
   });
 
-const PHONE_TABS = ["Plan", "Explore", "Compare", "Backtest", "Lab", "Value", "Flow"];
+const PHONE_TABS = ["Today", "Setups", "Compare", "Backtest", "Lab", "Value", "Intraday"] as const;
 
 test.describe("phone (390 × 860)", () => {
   test.use({ viewport: { width: 390, height: 860 } });
@@ -112,13 +112,13 @@ test.describe("tablet (820 × 1180)", () => {
     await serveFixtures(page);
     await openTerminal(page);
     await expectOnScreen(page, ".tx-avatar");
-    await openDockTab(page, "Flow");
+    await openDockTab(page, "Intraday");
     await expectOnScreen(page, ".tx-center > .tx-scr");
     await expectOnScreen(page, ".tx-dock-tab.is-active");
     await expectNoSidewaysScroll(page);
 
     // The watchlist opens as a drawer under the top bar, over the panel.
-    await page.getByTitle("Watchlists, details and trade setup").click();
+    await page.getByTitle("Watchlists", { exact: true }).click();
     const drawer = await expectOnScreen(page, ".tx-side");
     const bar = (await page.locator(".tx-topbar").boundingBox())!;
     expect(drawer.y).toBeGreaterThanOrEqual(bar.y + bar.height);

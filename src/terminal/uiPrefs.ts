@@ -17,8 +17,15 @@ export interface UIPrefs {
   showPlans: boolean;
   /** Draw a stock's support levels when it was opened from the Value panel's Dip finder (issue #113). */
   showSupports: boolean;
-  /** Draw automatic chart patterns + S/R zones on every chart. */
-  autoPatterns: boolean;
+  /**
+   * The chart's Overlays menu (#160), remembered here: the two nearest support /
+   * resistance zones (on by default), automatic chart patterns (off by default: less
+   * clutter) and the moving-average indicators (on; off hides them without removing them).
+   * Volume is a per-chart setting in the layout (CellState.showVolume).
+   */
+  chartLevels: boolean;
+  chartPatterns: boolean;
+  showMAs: boolean;
   /** Draw options-implied expected-move cones (and the results move) on charts of underlyings with options (issue #37). */
   showCones: boolean;
   /** Position sizing (setup card): trading capital in ₹ and the most one trade may lose, % of capital. */
@@ -39,7 +46,7 @@ export interface UIPrefs {
 }
 
 const STORAGE_KEY = UI_PREFS_KEY;
-const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, showPlans: true, showSupports: true, showCones: false, autoPatterns: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold, valueCapital: 500_000, valueProfile: "balanced", theme: DEFAULT_THEME_CHOICE };
+const DEFAULTS: UIPrefs = { hideDrawings: false, syncCrosshair: true, groupTools: {}, showPlans: true, showSupports: true, showCones: false, chartLevels: true, chartPatterns: false, showMAs: true, capital: 500_000, riskPct: 1, maxOpen: 5, maxLeverage: 4, corrSizing: false, maxCorrRisk: DEFAULT_CORRELATION_SETTINGS.maxCorrelatedRisk, corrThreshold: DEFAULT_CORRELATION_SETTINGS.threshold, valueCapital: 500_000, valueProfile: "balanced", theme: DEFAULT_THEME_CHOICE };
 
 let prefs: UIPrefs | null = null;
 const listeners = new Set<() => void>();
@@ -49,8 +56,12 @@ function load(): UIPrefs {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULTS;
-    const saved = JSON.parse(raw) as Partial<UIPrefs>;
-    return { ...DEFAULTS, ...saved, groupTools: { ...(saved.groupTools ?? {}) }, theme: isThemeChoice(saved.theme) ? saved.theme : DEFAULT_THEME_CHOICE };
+    const saved = JSON.parse(raw) as Partial<UIPrefs> & { autoPatterns?: boolean };
+    // Before #160 one switch ("autoPatterns") drew patterns and S/R zones together: someone
+    // who had turned it off keeps the zones off. Patterns start off for everyone.
+    const { autoPatterns, ...rest } = saved;
+    if (autoPatterns === false && rest.chartLevels === undefined) rest.chartLevels = false;
+    return { ...DEFAULTS, ...rest, groupTools: { ...(rest.groupTools ?? {}) }, theme: isThemeChoice(saved.theme) ? saved.theme : DEFAULT_THEME_CHOICE };
   } catch {
     return DEFAULTS;
   }
@@ -114,8 +125,9 @@ export function setSizing(patch: Partial<Pick<UIPrefs, "capital" | "riskPct" | "
   setPrefs((current) => ({ ...current, ...patch }));
 }
 
-export function toggleAutoPatterns() {
-  setPrefs((current) => ({ ...current, autoPatterns: !current.autoPatterns }));
+/** Flip one of the chart's overlay switches (the Overlays menu, #160). */
+export function toggleChartOverlay(key: "chartLevels" | "chartPatterns" | "showMAs" | "showPlans" | "showSupports" | "showCones") {
+  setPrefs((current) => ({ ...current, [key]: !current[key] }));
 }
 
 export function toggleShowCones() {

@@ -17,7 +17,7 @@ test("AI controls are absent without a key", async ({ page }) => {
 
   await openTerminal(page);
   // The plan's idea cards (where the button would sit) are on screen.
-  await openDockTab(page, "Plan");
+  await openDockTab(page, "Today");
   const ideas = page.locator(".tx-plan-section").first().locator(".tx-plan-ideas li");
   await expect(ideas.first()).toBeVisible({ timeout: 60_000 });
   await expect(ideas.first().getByRole("button", { name: "I took it" })).toBeVisible();

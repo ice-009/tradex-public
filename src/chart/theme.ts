@@ -3,7 +3,10 @@ export type ThemeScheme = "dark" | "light";
 export interface ChartTheme {
   scheme: ThemeScheme;
   background: string;
+  /** Horizontal grid lines (at the price ticks). */
   grid: string;
+  /** Vertical grid lines (at the time ticks): fainter than the horizontal ones. */
+  gridVertical: string;
   text: string;
   textStrong: string;
   axisBorder: string;
@@ -17,6 +20,9 @@ export interface ChartTheme {
   areaTop: string;
   areaBottom: string;
   selection: string;
+  /** The last-price line and its axis tag (the theme accent, --accent), with the tag's text colour. */
+  lastPrice: string;
+  lastPriceText: string;
   /** Text on a solid up / down / series-coloured tag (price tags, position and range labels). */
   tagText: string;
   /** Tag behind the entry of a position tool. */
@@ -41,33 +47,38 @@ export interface ChartTheme {
 }
 
 // Mirrors the design tokens in src/app/globals.css: the canvas is --bg, axis text is
-// --text-muted / --text, hairlines are --border, candles use --pos / --neg.
-// The grid is kept very faint so price action and levels carry the contrast.
-// theme.test.ts checks the shared values against globals.css for both themes.
+// --text-muted / --text, hairlines are --border, candles use --pos / --neg, the
+// last price is --accent. The grid is barely there (vertical lines fainter still)
+// and volume and session breaks are quiet, so price action and levels carry the
+// contrast (#160). theme.test.ts checks the shared values against globals.css for
+// both themes.
 export const DARK_THEME: ChartTheme = {
   scheme: "dark",
   background: "#0f1216",
-  grid: "rgba(255, 255, 255, 0.035)",
+  grid: "rgba(255, 255, 255, 0.03)",
+  gridVertical: "rgba(255, 255, 255, 0.018)",
   text: "#8b929d",
   textStrong: "#e2e5ea",
   axisBorder: "#22262d",
-  crosshair: "rgba(160, 166, 176, 0.55)",
+  crosshair: "rgba(160, 166, 176, 0.45)",
   crosshairLabel: "#2c323c",
   up: "#26a69a",
   down: "#ef5350",
-  upVolume: "rgba(38, 166, 154, 0.32)",
-  downVolume: "rgba(239, 83, 80, 0.32)",
+  upVolume: "rgba(38, 166, 154, 0.22)",
+  downVolume: "rgba(239, 83, 80, 0.22)",
   line: "#4c8dff",
   areaTop: "rgba(76, 141, 255, 0.22)",
   areaBottom: "rgba(76, 141, 255, 0.01)",
   selection: "#4c8dff",
+  lastPrice: "#2563eb",
+  lastPriceText: "#ffffff",
   tagText: "#ffffff",
   neutralTag: "#3a4256",
   alert: "#f7a600",
   alertText: "#1b1300",
   support: "#4fc3f7",
   supportText: "#04202e",
-  sessionBreak: "rgba(41, 98, 255, 0.28)",
+  sessionBreak: "rgba(160, 166, 176, 0.16)",
   corporateAction: "#b39ddb",
   paneLevel: "rgba(138, 147, 166, 0.35)",
   measure: "#2962ff",
@@ -81,27 +92,30 @@ export const DARK_THEME: ChartTheme = {
 export const LIGHT_THEME: ChartTheme = {
   scheme: "light",
   background: "#fdfcfa",
-  grid: "rgba(28, 31, 36, 0.06)",
+  grid: "rgba(28, 31, 36, 0.05)",
+  gridVertical: "rgba(28, 31, 36, 0.03)",
   text: "#5b616a",
   textStrong: "#1c1f24",
   axisBorder: "#dedbd3",
-  crosshair: "rgba(71, 77, 86, 0.5)",
+  crosshair: "rgba(71, 77, 86, 0.45)",
   crosshairLabel: "#e5e3dd",
   up: "#007a68",
   down: "#c62f37",
-  upVolume: "rgba(0, 122, 104, 0.22)",
-  downVolume: "rgba(198, 47, 55, 0.2)",
+  upVolume: "rgba(0, 122, 104, 0.16)",
+  downVolume: "rgba(198, 47, 55, 0.15)",
   line: "#2962ff",
   areaTop: "rgba(41, 98, 255, 0.16)",
   areaBottom: "rgba(41, 98, 255, 0.01)",
   selection: "#2962ff",
+  lastPrice: "#2563eb",
+  lastPriceText: "#ffffff",
   tagText: "#ffffff",
   neutralTag: "#5a6270",
   alert: "#b06d00",
   alertText: "#ffffff",
   support: "#0277bd",
   supportText: "#ffffff",
-  sessionBreak: "rgba(41, 98, 255, 0.2)",
+  sessionBreak: "rgba(71, 77, 86, 0.16)",
   corporateAction: "#7a5cc0",
   paneLevel: "rgba(71, 77, 86, 0.4)",
   measure: "#2962ff",
@@ -110,6 +124,26 @@ export const LIGHT_THEME: ChartTheme = {
 };
 
 export const CHART_THEMES: Record<ThemeScheme, ChartTheme> = { dark: DARK_THEME, light: LIGHT_THEME };
+
+const fontCache = new Map<string, ChartTheme>();
+
+/**
+ * The theme with its text in `family` (the kit's UI font, read from --font-ui by
+ * the page: next/font gives Inter a generated family name the canvas can't guess).
+ * The same object is returned for the same inputs, so `setTheme` doesn't repaint
+ * for nothing. An empty family keeps the theme's own stack.
+ */
+export function withFontFamily(theme: ChartTheme, family: string): ChartTheme {
+  const clean = family.trim();
+  if (!clean) return theme;
+  const key = `${theme.scheme}|${clean}`;
+  let themed = fontCache.get(key);
+  if (!themed || themed.background !== theme.background) {
+    themed = { ...theme, font: `${theme.font.match(/^[\d.]+px/)?.[0] ?? "11px"} ${clean}` };
+    fontCache.set(key, themed);
+  }
+  return themed;
+}
 
 // ---------------------------------------------------------------- series colours
 

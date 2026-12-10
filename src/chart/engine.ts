@@ -17,8 +17,9 @@ import {
   type DrawingCoords,
   type DrawingHit,
 } from "./drawings";
-import { renderAnnotationBoxes, renderAnnotationMarks, type AnnotationCoords } from "./annotations";
+import { annotationTipAt, renderAnnotationBoxes, renderAnnotationMarks, type AnnotationCoords } from "./annotations";
 import { layoutSupportLines } from "./supportLines";
+import { candleLeft, candleWidths, crispLine, releaseVelocity } from "./pixels";
 import type { Annotations } from "@/core/indicators/smc";
 import { formatCompact, formatCrosshairTime, formatPrice, formatTickLabel, formatValue, istClock } from "@/core/format";
 
@@ -109,8 +110,16 @@ const PLAN_RIGHT_OFFSET = 18;
 /** Expected-move cones may widen the empty space on the right to show their first expiry, up to this share of the plot. */
 const CONE_MAX_RIGHT_SHARE = 0.4;
 const LONG_PRESS_MS = 350;
+/** Wheel zoom eases to its target with this time constant (ms): smooth, but never laggy. */
+const ZOOM_EASE_MS = 45;
+/** A released drag pan keeps gliding, slowing with this time constant (ms). */
+const INERTIA_DECAY_MS = 325;
+/** Slowest release (px/ms) that still glides, and the speed at which a glide stops. */
+const INERTIA_MIN_SPEED = 0.3;
+const INERTIA_STOP_SPEED = 0.02;
 const TOUCH_SLOP = 8;
-const VOLUME_PANE_RATIO = 0.2;
+/** Volume bars fill the bottom of the price pane up to this share of its height. */
+const VOLUME_PANE_RATIO = 0.16;
 
 function newDrawingId() {
   return `d-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
@@ -182,6 +191,14 @@ export class ChartEngine {
   private longPress: { timer: ReturnType<typeof setTimeout>; x: number; y: number } | null = null;
   private touchCrosshair = false;
   private drag: DragState | null = null;
+  /** Wheel zoom easing towards `target` bar spacing, keeping the bar at `anchorX` in place. */
+  private zoomAnim: { target: number; anchorX: number; anchorIndex: number; last: number } | null = null;
+  /** Glide after a drag pan is released: velocity in px/ms (positive = dragged right). */
+  private inertia: { velocity: number; last: number } | null = null;
+  /** Recent pointer positions of a drag pan, to measure the release speed. */
+  private panSamples: Array<{ x: number; t: number }> = [];
+  /** S/R zones and the like drawn this frame, for the hover tooltip. */
+  private frameAnnotations: { list: Annotations[]; coords: AnnotationCoords } | null = null;
   private frame = 0;
   private lastLegendKey = "";
   private dataVersion = 0;
@@ -215,6 +232,7 @@ export class ChartEngine {
 
   destroy() {
     this.destroyed = true;
+    this.stopMotion();
     this.clearLongPress();
     cancelAnimationFrame(this.frame);
     this.resizeObserver.disconnect();
@@ -236,6 +254,7 @@ export class ChartEngine {
     this.intraday = meta.intraday;
     this.rebuildDerived();
     if (meta.resetView) {
+      this.stopMotion();
       this.barSpacing = DEFAULT_BAR_SPACING;
       this.rightOffset = this.tradePlan ? PLAN_RIGHT_OFFSET : DEFAULT_RIGHT_OFFSET;
       this.coneRightOffset = null;
@@ -518,6 +537,7 @@ export class ChartEngine {
 
   /** Keyboard pan: positive = towards newer bars. */
   panBy(bars: number) {
+    this.stopMotion();
     this.rightOffset -= bars;
     this.clampView();
     this.invalidate();
@@ -525,6 +545,7 @@ export class ChartEngine {
 
   /** Keyboard zoom around the right edge of the plot: factor > 1 zooms in. */
   zoomBy(factor: number) {
+    this.stopMotion();
     const anchorX = this.plotWidth;
     const anchorIndex = this.xToIndex(anchorX);
     this.barSpacing = Math.min(MAX_BAR_SPACING, Math.max(MIN_BAR_SPACING, this.barSpacing * factor));
@@ -594,6 +615,7 @@ export class ChartEngine {
   }
 
   resetView() {
+    this.stopMotion();
     this.barSpacing = DEFAULT_BAR_SPACING;
     this.rightOffset = DEFAULT_RIGHT_OFFSET;
     for (const pane of this.panes) pane.auto = true;
@@ -602,6 +624,7 @@ export class ChartEngine {
   }
 
   scrollToRealtime() {
+    this.stopMotion();
     this.rightOffset = DEFAULT_RIGHT_OFFSET;
     const main = this.panes.find((pane) => pane.id === "main");
     if (main) main.auto = true;
@@ -950,7 +973,8 @@ export class ChartEngine {
     }
     const range = hi - lo;
     const topMargin = pane.id === "main" ? 0.1 : 0.12;
-    const bottomMargin = pane.id === "main" ? (this.showVolume ? 0.16 : 0.08) : 0.12;
+    // With volume on, the price range sits above most of the volume bars rather than through them.
+    const bottomMargin = pane.id === "main" ? (this.showVolume ? 0.2 : 0.08) : 0.12;
     pane.min = lo - range * bottomMargin;
     pane.max = hi + range * topMargin;
   }
@@ -1001,7 +1025,45 @@ export class ChartEngine {
     });
   }
 
+  /** Stop a wheel-zoom ease or a pan glide (the user took over, or the view was reset). */
+  private stopMotion() {
+    this.zoomAnim = null;
+    this.inertia = null;
+  }
+
+  /** Advance the wheel-zoom ease and the pan glide to `now`; asks for another frame while either runs. */
+  private stepMotion(now: number) {
+    const n = this.bars.length;
+    const zoom = this.zoomAnim;
+    if (zoom) {
+      const dt = Math.min(64, Math.max(0, now - zoom.last));
+      zoom.last = now;
+      let spacing = this.barSpacing + (zoom.target - this.barSpacing) * (1 - Math.exp(-dt / ZOOM_EASE_MS));
+      if (Math.abs(zoom.target - spacing) <= zoom.target * 0.002) {
+        spacing = zoom.target;
+        this.zoomAnim = null;
+      }
+      this.barSpacing = spacing;
+      this.rightOffset = zoom.anchorIndex - (n - 1) + (this.plotWidth - spacing / 2 - zoom.anchorX) / spacing;
+      this.clampView();
+    }
+    const glide = this.inertia;
+    if (glide) {
+      const dt = Math.min(64, Math.max(0, now - glide.last));
+      glide.last = now;
+      const before = this.rightOffset;
+      this.rightOffset -= (glide.velocity * dt) / this.barSpacing;
+      this.clampView();
+      glide.velocity *= Math.exp(-dt / INERTIA_DECAY_MS);
+      // Stop when slow, or when the view hit either end.
+      const moved = Math.abs(this.rightOffset - before) > 1e-6 || dt === 0;
+      if (Math.abs(glide.velocity) < INERTIA_STOP_SPEED || !moved) this.inertia = null;
+    }
+    if (this.zoomAnim || this.inertia) this.invalidate();
+  }
+
   private render() {
+    if (this.zoomAnim || this.inertia) this.stepMotion(performance.now());
     if (this.indicatorsDirty) this.recomputeIndicators();
     const ctx = this.ctx;
     const theme = this.theme;
@@ -1070,20 +1132,29 @@ export class ChartEngine {
 
   private drawGrid(pane: Pane, timeTicks: Array<{ index: number }>) {
     const ctx = this.ctx;
-    ctx.strokeStyle = this.theme.grid;
     ctx.lineWidth = 1;
+    ctx.strokeStyle = this.theme.grid;
     ctx.beginPath();
     for (const value of this.priceTicks(pane)) {
-      const y = Math.round(this.valueToY(pane, value)) + 0.5;
+      const y = this.crisp(this.valueToY(pane, value));
       ctx.moveTo(0, y);
       ctx.lineTo(this.plotWidth, y);
     }
+    ctx.stroke();
+    // Vertical lines are fainter: the time axis already says where they are.
+    ctx.strokeStyle = this.theme.gridVertical;
+    ctx.beginPath();
     for (const tick of timeTicks) {
-      const x = Math.round(this.indexToX(tick.index)) + 0.5;
+      const x = this.crisp(this.indexToX(tick.index));
       ctx.moveTo(x, pane.top);
       ctx.lineTo(x, pane.top + pane.height);
     }
     ctx.stroke();
+  }
+
+  /** A CSS-pixel coordinate for a 1-device-pixel hairline: on a device-pixel centre, so it is sharp at any zoom or DPR. */
+  private crisp(value: number) {
+    return crispLine(value, this.dpr);
   }
 
   /** Intraday: a faint dashed line between the last bar of one IST day and the first of the next. */
@@ -1112,6 +1183,7 @@ export class ChartEngine {
       .filter((config) => !config.hidden && this.annotations.has(config.id))
       .map((config) => this.annotations.get(config.id) as Annotations);
     for (const ann of visibleAnnotations) renderAnnotationBoxes(this.ctx, ann, annotationCoords);
+    this.frameAnnotations = { list: visibleAnnotations, coords: annotationCoords };
     this.drawOverlayFills(pane, from, to);
     this.drawExpectedMoveFills(pane);
     this.drawSeries(pane, from, to);
@@ -1464,21 +1536,26 @@ export class ChartEngine {
     let maxVolume = 0;
     for (let i = from; i <= to; i += 1) maxVolume = Math.max(maxVolume, this.bars[i].volume);
     if (maxVolume <= 0) return;
-    const areaHeight = pane.height * VOLUME_PANE_RATIO;
-    const bottom = pane.top + pane.height;
-    const width = Math.max(1, Math.floor(this.barSpacing * 0.75));
+    // In device pixels, on the same columns as the candle bodies (see drawSeries).
+    const dpr = this.dpr;
+    const areaHeight = pane.height * VOLUME_PANE_RATIO * dpr;
+    const bottom = Math.round((pane.top + pane.height) * dpr);
+    const { body } = candleWidths(this.barSpacing, dpr);
     const up = new Path2D();
     const down = new Path2D();
     for (let i = from; i <= to; i += 1) {
       const bar = this.bars[i];
-      const height = Math.max(1, (bar.volume / maxVolume) * areaHeight);
-      const x = Math.round(this.indexToX(i)) - Math.floor(width / 2);
-      (bar.close >= bar.open ? up : down).rect(x, bottom - height, width, height);
+      const height = Math.max(1, Math.round((bar.volume / maxVolume) * areaHeight));
+      const left = candleLeft(this.indexToX(i), body, dpr);
+      (bar.close >= bar.open ? up : down).rect(left, bottom - height, body, height);
     }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = this.theme.upVolume;
     ctx.fill(up);
     ctx.fillStyle = this.theme.downVolume;
     ctx.fill(down);
+    ctx.restore();
   }
 
   private drawSeries(pane: Pane, from: number, to: number) {
@@ -1521,50 +1598,61 @@ export class ChartEngine {
       return;
     }
 
-    const bodyWidth = Math.max(1, Math.floor(this.barSpacing * 0.75));
-    const half = Math.floor(bodyWidth / 2);
+    // Candles, hollow candles and OHLC bars are laid out in device pixels (#160): every
+    // body and wick starts on a whole device pixel, the wick is centred on the body, and
+    // neighbouring bodies keep a gap, so they stay sharp at any zoom on any screen.
+    const dpr = this.dpr;
+    const { body, wick } = candleWidths(this.barSpacing, dpr);
+    const minBody = Math.max(1, Math.floor(dpr));
     const upFill = new Path2D();
     const downFill = new Path2D();
     const upStroke = new Path2D();
+    const y = (price: number) => Math.round(this.valueToY(pane, price) * dpr);
 
     for (let i = from; i <= to; i += 1) {
       const bar = bars[i];
       const up = bar.close >= bar.open;
-      const x = Math.round(this.indexToX(i));
-      const yHigh = Math.round(this.valueToY(pane, bar.high));
-      const yLow = Math.round(this.valueToY(pane, bar.low));
-      const yOpen = Math.round(this.valueToY(pane, bar.open));
-      const yClose = Math.round(this.valueToY(pane, bar.close));
+      const left = candleLeft(this.indexToX(i), body, dpr);
+      const wickLeft = left + (body - wick) / 2;
+      const yHigh = y(bar.high);
+      const yLow = y(bar.low);
+      const yOpen = y(bar.open);
+      const yClose = y(bar.close);
       const target = up ? upFill : downFill;
 
       if (this.chartType === "bars") {
-        const tick = Math.max(1, half);
-        target.rect(x, yHigh, 1, Math.max(1, yLow - yHigh));
-        target.rect(x - tick, yOpen, tick, 1);
-        target.rect(x + 1, yClose, tick, 1);
+        const half = Math.floor(wick / 2);
+        target.rect(wickLeft, yHigh, wick, Math.max(wick, yLow - yHigh));
+        if (wickLeft > left) {
+          target.rect(left, yOpen - half, wickLeft - left, wick);
+          target.rect(wickLeft + wick, yClose - half, left + body - wickLeft - wick, wick);
+        }
         continue;
       }
 
       const top = Math.min(yOpen, yClose);
-      const height = Math.max(1, Math.abs(yClose - yOpen));
-      if (this.chartType === "hollow" && up && bodyWidth >= 3) {
-        // Wick above and below a hollow body.
-        if (top > yHigh) upFill.rect(x, yHigh, 1, top - yHigh);
-        if (yLow > top + height) upFill.rect(x, top + height, 1, yLow - top - height);
-        upStroke.rect(x - half + 0.5, top + 0.5, bodyWidth - 1, Math.max(1, height - 1));
+      const height = Math.max(minBody, Math.abs(yClose - yOpen));
+      if (this.chartType === "hollow" && up && body >= 3 * wick) {
+        // Wick above and below a hollow body, outlined inside its own pixels.
+        if (top > yHigh) upFill.rect(wickLeft, yHigh, wick, top - yHigh);
+        if (yLow > top + height) upFill.rect(wickLeft, top + height, wick, yLow - top - height);
+        upStroke.rect(left + wick / 2, top + wick / 2, body - wick, Math.max(wick, height - wick));
         continue;
       }
-      target.rect(x, yHigh, 1, Math.max(1, yLow - yHigh));
-      if (bodyWidth >= 2) target.rect(x - half, top, bodyWidth, height);
+      target.rect(wickLeft, yHigh, wick, Math.max(minBody, yLow - yHigh));
+      if (body > wick) target.rect(left, top, body, height);
     }
 
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = theme.up;
     ctx.fill(upFill);
     ctx.fillStyle = theme.down;
     ctx.fill(downFill);
     ctx.strokeStyle = theme.up;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = wick;
     ctx.stroke(upStroke);
+    ctx.restore();
   }
 
   private drawOverlayFills(pane: Pane, from: number, to: number) {
@@ -1841,15 +1929,16 @@ export class ChartEngine {
     ctx.restore();
   }
 
+  /** The last price: a dotted line across the plot in the theme accent (its tag is on the price axis). */
   private drawLastPriceLine(pane: Pane) {
     const last = this.bars[this.bars.length - 1];
     if (!last) return;
     const ctx = this.ctx;
-    const y = Math.round(this.valueToY(pane, last.close)) + 0.5;
+    const y = this.crisp(this.valueToY(pane, last.close));
     ctx.save();
-    ctx.strokeStyle = last.close >= last.open ? this.theme.up : this.theme.down;
-    ctx.globalAlpha = 0.8;
-    ctx.setLineDash([1, 3]);
+    ctx.strokeStyle = this.theme.lastPrice;
+    ctx.globalAlpha = 0.85;
+    ctx.setLineDash([2, 3]);
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(0, y);
@@ -1918,7 +2007,7 @@ export class ChartEngine {
       const tags: Array<{ y: number; text: string; bg: string; fg: string; priority: number }> = [];
       if (pane.id === "main") {
         const last = this.bars[this.bars.length - 1];
-        if (last) tags.push({ y: this.valueToY(pane, last.close), text: formatPrice(last.close), bg: last.close >= last.open ? this.theme.up : this.theme.down, fg: this.theme.tagText, priority: 0 });
+        if (last) tags.push({ y: this.valueToY(pane, last.close), text: formatPrice(last.close), bg: this.theme.lastPrice, fg: this.theme.lastPriceText, priority: 0 });
         if (this.tradePlan) {
           const plan = this.tradePlan;
           if (plan.target !== null) tags.push({ y: this.valueToY(pane, plan.target), text: formatPrice(plan.target), bg: this.theme.up, fg: this.theme.tagText, priority: 1 });
@@ -2050,6 +2139,38 @@ export class ChartEngine {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(label, left + width / 2, plotBottom + TIME_AXIS_HEIGHT / 2);
+    if (local && this.mouse && region?.kind === "plot" && region.pane.id === "main") this.drawHoverTip(this.mouse.x, this.mouse.y);
+  }
+
+  /**
+   * The tooltip of an S/R zone under the pointer ("Resistance · 4 touches"): the count
+   * is kept off the chart (#160) and shown here, in a small tag beside the pointer.
+   */
+  private drawHoverTip(x: number, y: number) {
+    const frame = this.frameAnnotations;
+    if (!frame || this.drag || this.pending || this.tool !== "cursor" || this.hoveredId) return;
+    const tip = annotationTipAt(frame.list, frame.coords, x, y);
+    if (!tip) return;
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.font = this.theme.font;
+    const height = 20;
+    const width = Math.ceil(ctx.measureText(tip.text).width) + 26;
+    const left = Math.max(4, Math.min(x + 14, this.plotWidth - width - 4));
+    const top = Math.max(4, y - height - 10);
+    ctx.fillStyle = this.theme.crosshairLabel;
+    ctx.beginPath();
+    ctx.roundRect(left, top, width, height, 4);
+    ctx.fill();
+    ctx.fillStyle = this.ink(tip.color);
+    ctx.beginPath();
+    ctx.arc(left + 10, top + height / 2, 3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = this.theme.textStrong;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(tip.text, left + 18, top + height / 2 + 0.5);
+    ctx.restore();
   }
 
   private emitLegend() {
@@ -2126,6 +2247,8 @@ export class ChartEngine {
       cursor = overDrawing.drawing.locked ? "default" : overDrawing.hit.kind === "anchor" ? "move" : "pointer";
     }
     this.canvas.style.cursor = cursor;
+    const hint = region?.kind === "timeAxis" ? "Drag to zoom · double-click to reset the view" : region?.kind === "priceAxis" ? "Drag to scale · double-click to fit the prices" : "";
+    if (this.canvas.title !== hint) this.canvas.title = hint;
   }
 
   private finishPending() {
@@ -2194,6 +2317,7 @@ export class ChartEngine {
 
   /** Two fingers down: zoom around their midpoint (and pan with it). */
   private startPinch() {
+    this.stopMotion();
     const [a, b] = [...this.touches.values()];
     const midX = Math.min((a.x + b.x) / 2, this.plotWidth);
     this.pinch = {
@@ -2210,6 +2334,8 @@ export class ChartEngine {
 
   private handlePointerDown = (event: PointerEvent) => {
     if (event.button !== 0) return;
+    this.stopMotion();
+    this.panSamples = [];
     if (event.pointerType === "touch") {
       const point = this.localPoint(event);
       this.touches.set(event.pointerId, point);
@@ -2337,6 +2463,8 @@ export class ChartEngine {
       drawing.points = placePoint(drawing, drawing.points.length - 1, this.pointToAnchor(x, y), this.drawingCoords());
       if (Math.hypot(x - this.pending.startX, y - this.pending.startY) > 4) this.pending.dragged = true;
     } else if (drag?.kind === "pan") {
+      this.panSamples.push({ x, t: event.timeStamp });
+      while (this.panSamples.length > 2 && event.timeStamp - this.panSamples[0].t > 100) this.panSamples.shift();
       this.rightOffset = drag.startOffset - (x - drag.startX) / this.barSpacing;
       this.clampView();
       const dy = y - drag.startY;
@@ -2427,6 +2555,11 @@ export class ChartEngine {
       this.advancePending(x, y);
     }
     if (this.drag?.kind === "drawing" && this.drag.moved) this.callbacks.onDrawingsChange?.(this.drawings);
+    if (this.drag?.kind === "pan") {
+      const velocity = releaseVelocity(this.panSamples, event.timeStamp);
+      if (Math.abs(velocity) >= INERTIA_MIN_SPEED) this.inertia = { velocity, last: performance.now() };
+    }
+    this.panSamples = [];
     this.drag = null;
     this.updateCursor(this.regionAt(x, y));
     this.invalidate();
@@ -2447,6 +2580,7 @@ export class ChartEngine {
     const { x, y } = this.localPoint(event);
     const region = this.regionAt(x, y);
     if (region.kind === "priceAxis") {
+      // The price axis fits the prices in view again; the time axis resets the whole view.
       region.pane.auto = true;
     } else if (region.kind === "timeAxis") {
       this.resetView();
@@ -2478,14 +2612,26 @@ export class ChartEngine {
     }
 
     const zoom = event.ctrlKey || Math.abs(event.deltaY) > Math.abs(event.deltaX);
+    this.inertia = null;
     if (zoom) {
       const anchorX = Math.min(x, this.plotWidth);
-      const anchorIndex = this.xToIndex(anchorX);
       const speed = event.ctrlKey ? 0.012 : 0.0018;
-      this.barSpacing *= Math.exp(-event.deltaY * speed);
-      this.barSpacing = Math.min(MAX_BAR_SPACING, Math.max(MIN_BAR_SPACING, this.barSpacing));
-      this.rightOffset = anchorIndex - (this.bars.length - 1) + (this.plotWidth - this.barSpacing / 2 - anchorX) / this.barSpacing;
+      // A mouse wheel moves in notches (lines, or ~100 px): ease to the new zoom. A trackpad
+      // (pinch, or a stream of small pixel deltas) already arrives every frame: follow it directly.
+      const notched = !event.ctrlKey && (event.deltaMode !== 0 || Math.abs(event.deltaY) >= 40);
+      const current = this.zoomAnim;
+      const base = notched && current ? current.target : this.barSpacing;
+      const target = Math.min(MAX_BAR_SPACING, Math.max(MIN_BAR_SPACING, base * Math.exp(-event.deltaY * (event.deltaMode === 1 ? 33 : 1) * speed)));
+      const anchorIndex = notched && current && Math.abs(current.anchorX - anchorX) < 2 ? current.anchorIndex : this.xToIndex(anchorX);
+      if (notched) {
+        this.zoomAnim = { target, anchorX, anchorIndex, last: performance.now() };
+      } else {
+        this.zoomAnim = null;
+        this.barSpacing = target;
+        this.rightOffset = anchorIndex - (this.bars.length - 1) + (this.plotWidth - this.barSpacing / 2 - anchorX) / this.barSpacing;
+      }
     } else {
+      this.zoomAnim = null;
       this.rightOffset += event.deltaX / this.barSpacing;
     }
     this.clampView();
@@ -2494,6 +2640,7 @@ export class ChartEngine {
 }
 
 // -------------------------------------------------------------------- helpers
+
 
 function niceStep(raw: number) {
   if (!Number.isFinite(raw) || raw <= 0) return 0;
