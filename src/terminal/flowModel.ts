@@ -1,5 +1,8 @@
-import type { BlockState, FlowBoard, FlowMode, FlowReason, FlowRow, FlowSide, OiBuildup, SessionPhase } from "@/core/flow/types";
-import { istParts } from "@/core/market/session";
+import type { BlockState, FlowBoard, FlowGateVerdict, FlowLadder, FlowMode, FlowOutcome, FlowReason, FlowRow, FlowSide, IntradaySetup, OiBuildup, SessionPhase } from "@/core/flow/types";
+import { FLOW_DEFAULTS } from "@/core/flow/types";
+import { FORWARD_MIN_FILLS, type EvidenceSegment } from "@/core/flow/evidence";
+import { DAY_MS, isWeekday, istParts, SESSION_OPEN_MIN } from "@/core/market/session";
+import type { CheckItem, Tone } from "./kit/logic";
 
 // The Flow tab's pure helpers (issue #130): formatting, the context tags a row
 // shows, the status cell, the filters and saved views. No React, no fetching,
@@ -265,3 +268,165 @@ export function sessionPosition(time: number): number {
   const { minutes } = istParts(time);
   return Math.min(1, Math.max(0, (minutes - (9 * 60 + 15)) / (6 * 60 + 15)));
 }
+
+// ------------------------------------------------------------------ the kit rebuild (#145)
+
+const isoDay = (day: number) => new Date(day).toISOString().slice(0, 10);
+
+/**
+ * The latest session that has started, as YYYY-MM-DD: today from 09:15 on a
+ * weekday, else the weekday before (exchange holidays aren't known here: the
+ * replay says so if that day has no bars). "Replay last session" opens it.
+ */
+export function lastSessionDay(now: number = Date.now()): string {
+  const { day, minutes } = istParts(now);
+  let at = isWeekday(day) && minutes >= SESSION_OPEN_MIN ? day : day - DAY_MS;
+  while (!isWeekday(at)) at -= DAY_MS;
+  return isoDay(at);
+}
+
+const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+/** "Mon 16 Nov, 09:15" for the next open (the closed board's nextOpen), or the plain "09:15" without one. */
+export function nextOpenText(nextOpen: number | null, now: number = Date.now()): string {
+  if (nextOpen === null || !Number.isFinite(nextOpen)) return "09:15";
+  const { day } = istParts(nextOpen);
+  const when = istTime(nextOpen);
+  if (day === istParts(now).day) return when;
+  const date = new Date(day);
+  return `${WEEKDAYS[date.getUTCDay()]} ${date.getUTCDate()} ${MONTHS[date.getUTCMonth()]}, ${when}`;
+}
+
+/** The row's last price, from its distance to Z (exact), else its last 5-minute close; null without either. */
+export function lastPrice(row: FlowRow): number | null {
+  const ladder = row.setup?.ladder;
+  if (ladder && row.distToZPct !== null) {
+    const sign = row.side === "bull" ? 1 : -1;
+    const denominator = 1 - row.distToZPct * sign;
+    if (denominator > 0) return ladder.z / denominator;
+  }
+  const close = row.spark[row.spark.length - 1];
+  return Number.isFinite(close) ? close : null;
+}
+
+/** The strongest |strength| on either board: one scale for every strength bar, so bull and bear rows compare. */
+export function strengthMax(board: FlowBoard): number {
+  return Math.max(0.5, ...[...board.bull, ...board.bear].map((row) => Math.abs(row.strength.strength)));
+}
+
+/** Signed strength: bull rows right of the centre line, bear rows left. */
+export const signedStrength = (row: FlowRow) => (row.side === "bull" ? 1 : -1) * Math.abs(row.strength.strength);
+
+/** The setup sheet's checks, as pass / hold icons (the reasons a row is held back, rule by rule). */
+export function setupChecks(row: FlowRow, setup: IntradaySetup | null): CheckItem[] {
+  const reasons = row.status.kind === "watch" ? row.status.reasons : [];
+  const held = (label: string, ...codes: FlowReason["code"][]): CheckItem => {
+    const reason = reasons.find((r) => codes.includes(r.code));
+    return reason ? { label, state: "hold", detail: reason.text } : { label, state: "pass" };
+  };
+  const ladder = setup?.ladder ?? null;
+  const rr = ladder?.rr1 ?? null;
+  const minRr = FLOW_DEFAULTS.minRr;
+  return [
+    held("Opening range", "before_start"),
+    held("Daily history", "thin_history"),
+    held("Event risk", "event"),
+    held("Opening gap", "news_gap"),
+    setup?.active ? { label: "Active zone", state: "pass", detail: setup.active.state } : { label: "Active zone", state: "hold", detail: "No fresh or tested zone" },
+    rr === null
+      ? { label: `Net R:R ≥ ${minRr}`, state: "unknown", detail: "No target yet" }
+      : { label: `Net R:R ≥ ${minRr}`, state: rr >= minRr ? "pass" : "hold", detail: `${num(rr)} to T1` },
+    held("Rank and sector cap", "sector_cap", "outside_top"),
+  ];
+}
+
+export interface LadderMark {
+  key: string;
+  /** Z, S1, T1… */
+  name: string;
+  /** The target's liquidity label (PDH, OR high…), or "Entry" / "Stop". */
+  detail: string;
+  price: number;
+  kind: "entry" | "stop" | "target";
+  /** Net R:R of a target. */
+  rr: number | null;
+  /** 0 (top) … 1 (bottom) on the scale. */
+  y: number;
+  /** Where its label sits: y nudged apart so labels never overlap. */
+  labelY: number;
+}
+
+/** Spread sorted positions (0..1) so neighbours are at least `gap` apart, staying inside 0..1 where they can. */
+export function spreadLabels(ys: readonly number[], gap: number): number[] {
+  const out = [...ys];
+  for (let i = 1; i < out.length; i++) out[i] = Math.max(out[i], out[i - 1] + gap);
+  if (out.length && out[out.length - 1] > 1) {
+    out[out.length - 1] = 1;
+    for (let i = out.length - 2; i >= 0; i--) out[i] = Math.min(out[i], out[i + 1] - gap);
+  }
+  return out.map((y) => Math.round(Math.max(0, y) * 1000) / 1000);
+}
+
+/**
+ * The vertical price ladder (#145): Z, S1 and T1–T3 on one price scale with the
+ * last price, highest price at the top. `gap` is the smallest label spacing.
+ */
+export function ladderLayout(ladder: FlowLadder, last: number | null, gap = 0.1): { marks: LadderMark[]; lastY: number | null } {
+  const loss = Math.abs(ladder.z - ladder.s1) + ladder.z * ladder.costPct;
+  const raw = [
+    { key: "z", name: "Z", detail: "Entry", price: ladder.z, kind: "entry" as const, rr: null },
+    { key: "s1", name: "S1", detail: "Stop", price: ladder.s1, kind: "stop" as const, rr: null },
+    ...ladder.targets.map((t, i) => ({
+      key: "t" + (i + 1),
+      name: "T" + (i + 1),
+      detail: t.label,
+      price: t.price,
+      kind: "target" as const,
+      rr: loss > 0 ? (Math.abs(t.price - ladder.z) - ladder.z * ladder.costPct) / loss : null,
+    })),
+  ];
+  const prices = [...raw.map((m) => m.price), ...(last !== null && Number.isFinite(last) ? [last] : [])];
+  const hi = Math.max(...prices);
+  const lo = Math.min(...prices);
+  const pad = (hi - lo) * 0.08 || hi * 0.002 || 1;
+  const y = (price: number) => (hi + pad - price) / (hi - lo + 2 * pad);
+  const sorted = raw.map((m) => ({ ...m, y: y(m.price) })).sort((a, b) => a.y - b.y);
+  const labels = spreadLabels(
+    sorted.map((m) => m.y),
+    gap,
+  );
+  return {
+    marks: sorted.map((m, i) => ({ ...m, y: Math.round(m.y * 1000) / 1000, labelY: labels[i] })),
+    lastY: last !== null && Number.isFinite(last) ? Math.round(y(last) * 1000) / 1000 : null,
+  };
+}
+
+/** A pick's scored result as a pill. */
+export function outcomePill(outcome: FlowOutcome | null): { label: string; tone: Tone } {
+  if (!outcome) return { label: "Awaiting 15:35 score", tone: "neutral" };
+  const r = outcome.r === null ? "" : ` · ${outcome.r >= 0 ? "+" : ""}${num(outcome.r)}R`;
+  switch (outcome.result) {
+    case "t1":
+      return { label: "T1 hit" + r, tone: "pos" };
+    case "stop":
+      return { label: "Stopped" + r, tone: "neg" };
+    case "time":
+      return { label: "Closed 15:15" + r, tone: toneOfR(outcome.r) };
+    default:
+      return { label: "No fill", tone: "neutral" };
+  }
+}
+
+const toneOfR = (r: number | null): Tone => (r === null || r === 0 ? "neutral" : r > 0 ? "pos" : "neg");
+
+/** The forward record's verdict in two or three words (forwardMeaning() is the full sentence, behind an ⓘ). */
+export function forwardVerdict(overall: EvidenceSegment): { label: string; tone: Tone } {
+  if (!overall.filled) return { label: "Nothing to judge yet", tone: "neutral" };
+  if (overall.filled < FORWARD_MIN_FILLS) return { label: "Too few to judge", tone: "warn" };
+  const t = overall.t ?? 0;
+  if (t >= 2 && (overall.avgR ?? 0) > 0 && (overall.advantage ?? 0) > 0) return { label: "Positive so far", tone: "pos" };
+  if (t <= -2) return { label: "Losing beyond luck", tone: "neg" };
+  return { label: "No edge shows", tone: "neutral" };
+}
+
+export const GATE_TONE: Record<FlowGateVerdict["verdict"], Tone> = { pass: "pos", fail: "neg", inconclusive: "warn" };

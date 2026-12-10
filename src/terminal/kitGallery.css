@@ -1,0 +1,12 @@
+/* The /kit gallery page (#145): layout only; the components bring their own styles. */
+.kit-gallery { display: flex; flex: 1; justify-content: center; min-height: 100vh; padding: var(--sp-4); background: var(--bg-2); }
+.kit-panel.tx-scr { flex: 1; max-width: 1100px; border: 1px solid var(--border); border-radius: var(--r-lg); }
+.kit-body { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-4); overflow: auto; }
+.kit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--sp-3); }
+.kit-graphics { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: var(--sp-3); }
+.kit-empties > * { border: 1px dashed var(--border); border-radius: var(--r-lg); }
+@media (max-width: 640px) {
+  .kit-gallery { padding: 0; }
+  .kit-panel.tx-scr { border: 0; border-radius: 0; }
+  .kit-body { padding: var(--sp-2); }
+}

@@ -4,6 +4,7 @@ import { AuthProvider } from "@/components/AuthProvider";
 import { ThemeController } from "@/terminal/ThemeController";
 import { THEME_BOOT_SCRIPT } from "@/terminal/themeBoot";
 import "./globals.css";
+import "@/terminal/kit/kit.css";
 
 // Inter for the whole UI; tabular figures are switched on in globals.css. next/font
 // self-hosts it at build time, and --font-ui falls back to the system stack without it.

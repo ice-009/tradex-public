@@ -47,7 +47,7 @@ layers below it. ESLint enforces this (`no-restricted-imports` in
   3. Add a three-line route in `src/app/api`.
   4. Add a fetcher to `src/client/api.ts`.
   5. Add a feed in `src/client` if the endpoint is polled or shared.
-- **A new panel:** `src/terminal`. Read data through a `src/client` feed or fetcher, never `fetch("/api/...")` directly.
+- **A new panel:** `src/terminal`. Read data through a `src/client` feed or fetcher, never `fetch("/api/...")` directly. Build it from the [UI kit](#ui-kit-srcterminalkit-issue-145).
 
 ## Conventions
 
@@ -62,6 +62,38 @@ layers below it. ESLint enforces this (`no-restricted-imports` in
 npm run check   # typecheck + lint (layer rules) + unit tests
 npm test        # unit tests only
 ```
+
+## UI kit (`src/terminal/kit`, issue #145)
+
+One design language for every panel. Build sections from these components and the tokens in `src/app/globals.css`; don't write a new header, tab row, button, select or empty state. Import from `@/terminal/kit` only. Styles live in `src/terminal/kit/kit.css`, loaded once by the root layout after `globals.css`. A section's own CSS file (`flow.css`, `value.css`…) may place kit components (grid, gaps, widths) but should not restyle them; a change every section needs goes into `kit.css`. Every component in every state is on the **`/kit` page** (`src/app/kit/page.tsx`, `KitGallery.tsx`), the reference to copy from and to screenshot. The Flow tab (`FlowPanel`, `FlowRankings`, `FlowSetup`, `FlowEvidence`) is the first adopter: read it as a worked example.
+
+| Component | Use it for |
+|---|---|
+| `PanelHeader` | The panel's header: title, optional one-line subtitle, `tabs` slot, `actions` slot. 40 px; when the panel is narrow (container query), the tabs drop to their own row and the subtitle hides. |
+| `Tabs` + `TabPanel` | A section's own sub-views (one underline style, optional `count`, arrow keys, overflow scroll strip). Give both the same `id`. |
+| `Segmented` | Pick one of 2–5 short options shown at once (Cash / Futures, 1D 1W 1M). Replaces `tx-seg`, `tx-bt-seg` and the per-panel variants. |
+| `Select` | A native `<select>` styled like the inputs, its label as a quiet prefix (`shortLabel` for a shorter visible prefix, `hideLabel` for none). Typed values. |
+| `Button`, `IconButton` | Variants `primary` (one per view), `secondary`, `ghost`, `danger`; sizes `sm`, `md`; `icon`, `busy`, `pressed` (toggle chips). `IconButton` requires `label` (accessible name and tooltip). |
+| `Field` | A label stacked over an input (`.tx-input`) or textarea. |
+| `EmptyState` | Empty, `loading`, `closed` (market closed) and `error` (`onRetry` adds Retry). Centred, fills a flex column; an icon, 3–6 words, one sentence, one action (`secondary` for a quiet second). `compact` inside a card. |
+| `Section` | A titled block (sentence case) with `info` (an ⓘ), `meta` (count, date, Pill) and `actions`; a labelled region. `variant="plain"` inside a card; `tone` adds a coloured edge (bull / bear). |
+| `Callout` | A message that must be seen: `info`, `warning`, `danger`; a title and one or two lines (`role="note"`). |
+| `InfoTip` | An ⓘ that opens a short popover (native popover, top layer). Every explanation moves here. |
+| `Disclosure` | Secondary controls or "How this works", closed by default. |
+| `Stat`, `StatRow` | A label over a value, with a coloured signed `change` or a quiet `sub`. |
+| `Pill` | A coloured word for a state (Unproven, fresh, Pass, Market closed). `solid` for the strongest (a pick). |
+| `DataTable` | The table style: scrolls sideways inside its panel, sticky header, hover. Cell classes `is-num`, `is-wrap`, `is-sticky`; rows `is-group`, `is-clickable`, `is-active`. |
+| `DivergingBar`, `Sparkline`, `ProgressRing`, `SplitBar` | Graphics instead of sentences: a bar from a centre line (strength, sector flow), a day path, "3 of 5", up against down (breadth). |
+| `Checks` | A row of pass / hold / fail / unknown icons for rules (gates, setup checks). |
+| `Glyph` | The kit's small icons (state, transport, actions). |
+
+Rules for a section built on the kit (the checklist of #144):
+- **Less text.** No sentence over about ten words on screen and no paragraphs; labels of one to three words. Explanations go behind an `InfoTip`, a `Section`'s `info` or a `Disclosure`. Replace a sentence about a number with a `Stat`, `Pill` or graphic.
+- **Colour means direction or state** (`tone`: `pos`, `neg`, `warn`, `info`, `accent`), never decoration. Tokens only: `kit/logic.test.ts` fails on a literal colour or an unknown token in `kit.css`, `flow.css` and `flowSetup.css` (add your section's CSS file to that list), and on a kit class name that `globals.css` also styles.
+- **Every state designed**: loading, empty, error, market closed and data, each an `EmptyState` or real content.
+- **1440, 820 and 390 px, dark and light**, no sideways page scroll (`e2e/mobile.spec.ts`). Layout follows the panel's width with container queries (`.tx-scr` is the `scr` container), not the window's.
+- **Keyboard**: every control reachable with a visible focus ring; icon-only buttons through `IconButton`. Keep accessible names stable: e2e tests find controls by role and name.
+- Pure helpers (layout maths, formatting, roving focus) go in a `.ts` file with a vitest test next to it, as `kit/logic.ts` does; the components stay thin.
 
 ## Market data: the Market Data Hub
 
