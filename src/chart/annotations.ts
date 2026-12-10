@@ -62,6 +62,15 @@ export function renderAnnotationBoxes(ctx: CanvasRenderingContext2D, ann: Annota
     const color = ink(box.color);
     ctx.fillStyle = withAlpha(color, box.alpha);
     ctx.fillRect(left, Math.min(top, bottom), right - left, Math.abs(bottom - top));
+    if (box.midline) {
+      const mid = Math.round((top + bottom) / 2) + 0.5;
+      ctx.strokeStyle = withAlpha(color, 0.45);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(left, mid);
+      ctx.lineTo(right, mid);
+      ctx.stroke();
+    }
     if (box.border) {
       ctx.strokeStyle = withAlpha(color, 0.55);
       ctx.lineWidth = 1;
@@ -72,6 +81,32 @@ export function renderAnnotationBoxes(ctx: CanvasRenderingContext2D, ann: Annota
     }
   }
   ctx.restore();
+}
+
+/**
+ * The tooltip of the box under (x, y), or null: the last one drawn wins (it is on top).
+ * Boxes without a `tooltip` are ignored, so SMC order blocks never answer.
+ */
+export function annotationTipAt(
+  list: readonly Annotations[],
+  c: Pick<AnnotationCoords, "x" | "y" | "right" | "from">,
+  x: number,
+  y: number,
+): { text: string; color: string } | null {
+  let found: { text: string; color: string } | null = null;
+  for (const ann of list) {
+    for (const box of ann.boxes) {
+      if (!box.tooltip || (box.x2 !== null && box.x2 < c.from)) continue;
+      const left = c.x(box.x1);
+      const right = box.x2 === null ? c.right : c.x(box.x2);
+      const top = Math.min(c.y(box.top), c.y(box.bottom));
+      const bottom = Math.max(c.y(box.top), c.y(box.bottom));
+      // A zone thinner than a few pixels still answers within 3 px of its middle.
+      const slack = Math.max(0, 3 - (bottom - top) / 2);
+      if (x >= left && x <= right && y >= top - slack && y <= bottom + slack) found = { text: box.tooltip, color: box.color };
+    }
+  }
+  return found;
 }
 
 export function renderAnnotationMarks(ctx: CanvasRenderingContext2D, ann: Annotations, c: AnnotationCoords) {

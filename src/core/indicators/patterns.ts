@@ -586,19 +586,23 @@ export function patternAnnotations(bars: Bar[], params: Partial<PatternParams> =
   const close = bars[last].close;
 
   if (p.showLevels) {
-    const above = result.levels.filter((level) => level.price > close).slice(0, 2);
-    const below = result.levels.filter((level) => level.price <= close).slice(-2);
+    // Only the nearest zone on each side (#160): a thin band with the level as a hairline.
+    // The touch count is in the hover tooltip, not written on the chart.
+    const above = result.levels.filter((level) => level.price > close).slice(0, 1);
+    const below = result.levels.filter((level) => level.price <= close).slice(-1);
     for (const level of [...above, ...below]) {
-      const color = level.price > close ? LEVEL_R : LEVEL_S;
+      const resistance = level.price > close;
       ann.boxes.push({
         x1: Math.max(0, last - p.lookback),
         x2: null,
-        top: level.price + level.band,
-        bottom: level.price - level.band,
-        color,
-        alpha: 0.07,
+        // The core of the zone (half its clustering tolerance each side) keeps the band thin.
+        top: level.price + level.band / 2,
+        bottom: level.price - level.band / 2,
+        color: resistance ? LEVEL_R : LEVEL_S,
+        alpha: 0.05,
         border: false,
-        label: `${level.price > close ? "R" : "S"} · ${level.touches} touches`,
+        midline: true,
+        tooltip: `${resistance ? "Resistance" : "Support"} · ${level.touches} touches`,
       });
     }
   }
