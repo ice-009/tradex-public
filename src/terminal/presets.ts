@@ -48,8 +48,8 @@ export interface LayoutPreset {
 // Two layouts for stock-futures trades held at least overnight: BTST (1–3 sessions) and swing
 // (15–20 sessions). No intraday layout — positions are carried in NRML, not MIS.
 // Rule for every chart: each indicator has ONE job, and no two indicators do the same job.
-// Chart patterns + support/resistance are drawn automatically on every chart (the Patterns
-// toggle), so none of these layouts adds separate level or channel indicators.
+// The nearest support/resistance zones (and, when switched on, chart patterns) are drawn on every
+// chart (the legend's Overlays menu), so none of these layouts adds separate level or channel indicators.
 export const PRESET_GROUPS: PresetGroup[] = ["Swing", "BTST"];
 
 const C = {
