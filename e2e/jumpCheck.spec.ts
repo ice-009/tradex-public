@@ -9,25 +9,28 @@ test.beforeEach(async ({ page }) => {
 
 test("a breakout shows a chip in the screener and the chart legend, and the Breakout on volume screen lists it", async ({ page }) => {
   await openDockTab(page, "Explore");
-  await expect(page.locator(".tx-scr-table tbody tr").first()).toBeVisible();
+  await expect(page.getByRole("table", { name: "Trade ideas" }).locator("tbody tr").first()).toBeVisible();
 
   // The API: DIVISLAB's latest session is a breakout, and the screen matched it.
-  const universe = await page.locator(".tx-scr-universe").inputValue();
+  const universe = await page.getByRole("combobox", { name: "Universe" }).inputValue();
   const body = await (await page.request.get(`/api/screener?universe=${universe}`)).json();
   expect(body.jumps?.DIVISLAB?.label).toBe("breakout");
   expect(body.jumps.DIVISLAB.volRatio).toBeCloseTo(4.5, 1);
   expect(body.results["pos-breakout-volume"].map((row: { symbol: string }) => row.symbol)).toContain("DIVISLAB");
 
-  // The screen, under 15–30 days: shown until the evidence says it has no edge, then behind "Show all screens".
-  await page.locator(".tx-scr-tab.tx-hz-positional").click();
-  const screen = page.locator(".tx-scr-chip", { hasText: /^Breakout on volume/ });
-  const showAll = page.getByRole("button", { name: "Show all screens" });
-  await expect(screen.or(showAll).first()).toBeVisible();
-  if (!(await screen.isVisible())) await showAll.click();
+  // The screen, under 15–30 days: shown until the evidence says it has no edge, then behind "More filters" › "Show all screens".
+  await page.getByRole("tab", { name: /^15–30 days/ }).click();
+  const screen = page.getByRole("group", { name: "Screen" }).getByRole("button", { name: /^Breakout on volume/ });
+  const more = page.locator("summary", { hasText: "More filters" });
+  await expect(screen.or(more).first()).toBeVisible();
+  if (!(await screen.isVisible())) {
+    await more.click();
+    await page.getByRole("button", { name: "Show all screens" }).click();
+  }
   await screen.click();
-  await expect(screen).toHaveClass(/is-active/);
+  await expect(screen).toHaveAttribute("aria-pressed", "true");
 
-  const row = page.locator(".tx-scr-table tbody tr", { has: page.locator(".tx-scr-symbol", { hasText: /^DIVISLAB$/ }) });
+  const row = page.getByRole("table", { name: "Trade ideas" }).locator("tbody tr", { has: page.locator(".tx-scr-symbol", { hasText: /^DIVISLAB$/ }) });
   await expect(row).toBeVisible();
   const chip = row.locator('.tx-jump[data-jump="breakout"]');
   await expect(chip).toHaveText("Breakout");
@@ -44,7 +47,7 @@ test("a breakout shows a chip in the screener and the chart legend, and the Brea
 
 test("the chip uses the theme's tokens in light and dark", async ({ page }) => {
   await openDockTab(page, "Explore");
-  await page.locator(".tx-scr-tab.tx-hz-positional").click();
+  await page.getByRole("tab", { name: /^15–30 days/ }).click();
   const colours: Record<string, string> = {};
   for (const theme of ["dark", "light"] as const) {
     colours[theme] = await page.evaluate((mode) => {
