@@ -7,6 +7,7 @@ import { FAVORITE_INTERVALS, INTERVALS, INTERVAL_META } from "@/core/market/inte
 import { liveHub, type LiveStatus } from "@/client/marketData";
 import { useApiUsage } from "@/client/usageFeed";
 import type { ApiUsageResponse } from "@/contracts/api";
+import { AskAiButton } from "./AiChat";
 import { END_OF_DAY_INTRADAY_HINT, END_OF_DAY_LABEL, END_OF_DAY_STATUS_HINT } from "./endOfDay";
 import { MarketDataDialog } from "./MarketDataDialog";
 import { LAYOUTS, setLayout, updateActiveCell, useTerminal } from "./store";
@@ -18,7 +19,8 @@ import { hubState } from "./shellModel";
 import { ThemeMenu } from "./ThemeMenu";
 
 // The top bar (#146): the symbol and interval, then the chart controls as one
-// group, then the app controls as another: the command palette (⌘K), the Live /
+// group, then the app controls as another: the command palette (⌘K), ✦ Ask AI
+// (#165, only with an API key), the Live /
 // Replay pill (the feed's state, and the Time Machine's entry), the hub's status
 // dot, the theme and the account menu.
 
@@ -189,6 +191,8 @@ export function TopBar({ onLayoutDialog }: { onLayoutDialog: (dialog: LayoutDial
           <span>Search</span>
           <kbd>{modKey}K</kbd>
         </button>
+
+        <AskAiButton />
 
         <ReplayPill status={status} endOfDay={endOfDay} statusTitle={statusTitle} />
 

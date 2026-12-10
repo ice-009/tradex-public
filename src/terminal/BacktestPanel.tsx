@@ -4,14 +4,16 @@ import "./backtest.css";
 import { useEffect, useRef, useState } from "react";
 import type { BacktestInfoResponse, BacktestResponse } from "@/contracts/api";
 import { api } from "@/client/api";
-import { updateScreener, useTerminal } from "./store";
+import { useTerminal } from "./store";
 import { BacktestFormView, DEFAULT_FORM, requestFrom, type BacktestForm } from "./BacktestForm";
 import { BacktestResults } from "./BacktestResults";
-import { Icons } from "./icons";
+import { Button, EmptyState, InfoTip } from "./kit";
+import { GhostResults, RunHeader, RunningState } from "./BacktestForm";
 
 // Strategy backtester: pick screens and account settings, run on the server
 // (POST /api/backtest), read the results. The form and the last result live at
-// module level so switching dock tabs doesn't lose them.
+// module level so switching dock tabs doesn't lose them. Built on the UI kit
+// and the shared run-panel parts (BacktestForm.tsx, #149).
 
 const FORM_KEY = "tradex.backtest.form";
 
@@ -120,27 +122,16 @@ export function BacktestPanel() {
   const onChange = (patch: Partial<BacktestForm>) => setForm((current) => ({ ...current, ...patch }));
   const ok = result?.status === "ready" ? result : null;
 
+  const status = running ? `Running · ${elapsed} s` : ok ? `${ok.result.trade.trades} trades · ${ok.result.period.sessions} sessions · ${ok.symbols} stocks` : undefined;
+  const showForm = (
+    <Button size="sm" onClick={() => setFormOpen(true)}>
+      Show settings
+    </Button>
+  );
+
   return (
-    <section className="tx-scr tx-bt" style={{ height: maximized ? undefined : `min(${height}px, 42vh)` }}>
-      <header className="tx-scr-head">
-        <span className="tx-bt-title">Backtest</span>
-        <span className="tx-scr-status">
-          {running
-            ? `Running… ${elapsed}s${elapsed >= 2 && !ok ? " (the first run scans every stock's history: up to ~15 s)" : ""}`
-            : ok
-              ? `${ok.result.trade.trades} trades · ${ok.result.period.sessions} sessions · ${ok.symbols} stocks`
-              : "Replay the screens as one account, with costs"}
-        </span>
-        <span className="tx-tb-spacer" />
-        <button type="button" className={`tx-icon-btn tx-bt-formtoggle ${formOpen ? "is-on" : ""}`} title={formOpen ? "Hide settings" : "Show settings"} onClick={() => setFormOpen(!formOpen)}>
-          <Icons.gear size={15} />
-        </button>
-        {!maximized && (
-          <button type="button" className="tx-icon-btn" title="Maximize panel (results need room)" onClick={() => updateScreener({ maximized: true })}>
-            <Icons.maximize size={15} />
-          </button>
-        )}
-      </header>
+    <section className="tx-scr tx-bt" aria-label="Backtest" style={{ height: maximized ? undefined : `min(${height}px, 42vh)` }}>
+      <RunHeader title="Backtest" status={status} formOpen={formOpen} onToggleForm={() => setFormOpen(!formOpen)} maximized={maximized} />
       {running && (
         <div className="tx-scr-progress tx-bt-progress">
           <div />
@@ -149,33 +140,38 @@ export function BacktestPanel() {
       <div className={`tx-bt-body ${formOpen ? "" : "is-form-hidden"}`}>
         {formOpen && <BacktestFormView form={form} onChange={onChange} info={info} running={running} onRun={run} />}
         <div className="tx-bt-main" ref={mainRef}>
-          {error && <div className="tx-scr-state is-error">{error}</div>}
           {info?.sync?.active && (
-            <div className="tx-scr-state">
-              <span className="tx-spinner" />
-              <span>
-                {info.sync.queued
-                  ? `The Market Data Hub is downloading ${info.sync.queued} symbol${info.sync.queued === 1 ? "" : "s"}; results so far use the ${info.covered} of ${info.symbols} stocks already here.`
-                  : "Reading this universe's daily history from the Market Data Hub…"}
-              </span>
-            </div>
+            <EmptyState kind="loading" compact title="Reading daily history">{info.covered}/{info.symbols} stocks</EmptyState>
           )}
-          {info?.sync?.error && !info.sync.active && <div className="tx-scr-state is-error">{info.sync.error}</div>}
+          {info?.sync?.error && !info.sync.active && (
+            <EmptyState kind="error" compact title="Daily history unavailable"><InfoTip label="History error details">{info.sync.error}</InfoTip></EmptyState>
+          )}
+          {error && ok && (
+            <EmptyState kind="error" compact title="Backtest run failed" onRetry={run}>
+              <InfoTip label="Run error details">{error}</InfoTip>
+            </EmptyState>
+          )}
           {ok ? (
             <BacktestResults data={ok} />
+          ) : error ? (
+            <EmptyState kind="error" title="Backtest failed" onRetry={form.screenIds.length ? run : undefined}>
+              <InfoTip label="Run error details">{error}</InfoTip>
+            </EmptyState>
           ) : (
-            !error && (
-              <div className="tx-bt-empty">
-                <p>
-                  <b>Pick strategies and press Run.</b> Each screen is replayed over the stored daily history; its signals are traded as one account with your risk per trade, a limit
-                  on open positions (best score first), one position per stock, and NSE futures costs.
-                </p>
-                <p>
-                  Results are only as good as the history behind them: up to 5 years of daily bars from the Market Data Hub, so the period can span several market phases.
-                  Most screens need months of warm-up; the form shows the sessions available.
-                </p>
-              </div>
-            )
+            <GhostResults kind="backtest">
+              {running ? (
+                <RunningState title="Running backtest" elapsed={elapsed} note={elapsed >= 2 ? "First scan · about 15 s" : null} />
+              ) : (
+                <EmptyState title="Pick strategies → Run" action={formOpen ? undefined : showForm}>
+                  One account, real costs{" "}
+                  <InfoTip label="How the backtest works">
+                    Each screen is replayed over the stored daily history. Its signals trade as one account with your risk per trade, a limit on open positions (best score
+                    first), one position per stock, and NSE futures costs. Results are only as good as the history behind them: up to 5 years of daily bars from the Market
+                    Data Hub, so the period can span several market phases. Most screens need months of warm-up; the form shows the sessions available.
+                  </InfoTip>
+                </EmptyState>
+              )}
+            </GhostResults>
           )}
         </div>
       </div>

@@ -3,6 +3,7 @@
 import "./runstamp.css";
 import { useEffect, useRef, useState } from "react";
 import { compareRuns, shortHash, type RunComparison, type RunStamp } from "@/core/repro/stamp";
+import { Button, DataTable, Disclosure, EmptyState, InfoTip } from "./kit";
 import { formatDate } from "./BacktestFormat";
 
 // A run's stamp (what it was computed from, and the hash of its result) with a
@@ -52,6 +53,7 @@ export function RunStampBar({ stamp, result, replay, slow }: { stamp: RunStamp; 
       <div className="tx-stamp-line">
         <span className="tx-stamp-label">Stamp</span>
         <code title={`Inputs hash (data + code + parameters): ${stamp.hash}`}>{shortHash(stamp.hash)}</code>
+        <Disclosure summary="Input details">
         <span className="tx-dim" title={`Data hash ${data.hash}\n${parts}\n${hub}`}>
           data <code>{shortHash(data.hash)}</code> ({data.symbols.length} stocks{data.from !== null && data.to !== null ? `, ${formatDate(data.from)} – ${formatDate(data.to)}` : ""})
         </span>
@@ -61,12 +63,13 @@ export function RunStampBar({ stamp, result, replay, slow }: { stamp: RunStamp; 
         <span className="tx-dim" title={`Result hash ${stamp.resultHash}`}>
           result <code>{shortHash(stamp.resultHash)}</code>
         </span>
-        <button type="button" className="tx-btn tx-btn-outline tx-stamp-btn" disabled={running} onClick={rerun} title="Run this again from scratch with the same parameters, on the data up to the same last session, and compare">
+        </Disclosure>
+        <Button size="sm" variant="secondary" className="tx-stamp-btn" busy={running} onClick={rerun} title="Run this again from scratch with the same parameters, on the data up to the same last session, and compare">
           {running ? "Re-running…" : "Re-run this"}
-        </button>
+        </Button>
       </div>
-      {running && slow && <div className="tx-stamp-note tx-dim">{slow}</div>}
-      {outcome && "error" in outcome && <div className="tx-stamp-note is-error">Re-run failed: {outcome.error}</div>}
+      {running && <EmptyState kind="loading" title="Replaying saved run" compact>{slow && <InfoTip label="About replay">{slow}</InfoTip>}</EmptyState>}
+      {outcome && "error" in outcome && <EmptyState kind="error" title="Replay failed" compact><InfoTip label="Replay error details">{outcome.error}</InfoTip></EmptyState>}
       {outcome && "comparison" in outcome && <ComparisonView comparison={outcome.comparison} replay={outcome.replay} />}
     </div>
   );
@@ -83,7 +86,8 @@ function ComparisonView({ comparison, replay }: { comparison: RunComparison; rep
         : `Inputs changed, so the result differs in ${totalDifferences} field${totalDifferences === 1 ? "" : "s"}.`;
   return (
     <div className={`tx-stamp-result ${identical ? "is-ok" : sameInputs ? "is-bad" : "is-changed"}`}>
-      <div className="tx-stamp-headline">{headline}</div>
+      <div className="tx-stamp-headline">{identical ? "Reproduced" : sameInputs ? "Result mismatch" : sameResult ? "Inputs changed · same result" : "Inputs and result changed"}<InfoTip label="Replay comparison">{headline}</InfoTip></div>
+      <Disclosure summary="Comparison details">
       {changes.length > 0 && (
         <ul className="tx-stamp-list">
           {changes.map((change) => (
@@ -92,7 +96,7 @@ function ComparisonView({ comparison, replay }: { comparison: RunComparison; rep
         </ul>
       )}
       {differences.length > 0 && (
-        <table className="tx-stamp-diff">
+        <DataTable caption="Replay differences">
           <thead>
             <tr>
               <th>Field</th>
@@ -109,10 +113,11 @@ function ComparisonView({ comparison, replay }: { comparison: RunComparison; rep
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       )}
       {totalDifferences > differences.length && <div className="tx-dim tx-stamp-note">…and {totalDifferences - differences.length} more.</div>}
       {!sameInputs && <div className="tx-dim tx-stamp-note">Re-run stamp {shortHash(replay.hash)}.</div>}
+      </Disclosure>
     </div>
   );
 }

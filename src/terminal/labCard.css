@@ -80,3 +80,13 @@
   .tx-card-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tx-card-horizons { margin-left: 0; }
 }
+
+/* Shared report tables now use the kit's scroll container. */
+.tx-card-index { min-width: 0; }
+.tx-card-index > .tx-table { table-layout: fixed; min-width: 860px; }
+.tx-card-chart g:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tx-card-horizons { max-width: 100%; overflow-x: auto; }
+/* Auto margins must not let the page inherit a chart's intrinsic width. */
+.tx-card-page { width: 100%; min-width: 0; }
+.tx-card-page > * { min-width: 0; }
+.tx-card-chart svg { max-width: 100%; }
