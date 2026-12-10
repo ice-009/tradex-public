@@ -14,6 +14,8 @@ import { updateActiveCell, updateScreener } from "./store";
 import { Button, Callout, Checks, EmptyState, Field, Glyph, IconButton, InfoTip, Pill, ProgressRing, Section, Stat, StatRow, passedCount } from "./kit";
 import { dayText, istTime, ladderLayout, lastPrice, num, pct, price, setupChecks, SIDE_LABEL, statusCell } from "./flowModel";
 import { flowSize } from "./flowSize";
+import { ExplainButton } from "./AiExplain";
+import { flowFacts } from "./aiFacts";
 import "./flowSetup.css";
 
 // The setup sheet for one Flow board row (#131), on the UI kit (#145): the
@@ -68,6 +70,7 @@ export function FlowSetup({ row, board, historical, onClose }: { row: FlowRow; b
         <span className="flow-sheet-meta">
           {row.sector} · {dayText(board.day)} · {istTime(board.asOf)} IST
         </span>
+        {ladder && <ExplainButton symbol={row.symbol} kind="flow" asOf={board.asOf} facts={() => flowFacts({ ...row, setup: setup ?? null }, board, checks, size, status.label)!} />}
         <IconButton className="flow-sheet-close" label="Close" icon={<Glyph.close size={16} />} onClick={onClose} />
       </header>
       <div className="flow-sheet-body">

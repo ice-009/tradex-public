@@ -516,7 +516,7 @@ function Jobs({ jobs, now }: { jobs: JobHealth[]; now: number }) {
   );
 }
 
-function ServerCard({ report }: { report: HealthReport; now: number }) {
+function ServerCard({ report, now }: { report: HealthReport; now: number }) {
   const { tradex } = report;
   return (
     <Section
@@ -539,7 +539,26 @@ function ServerCard({ report }: { report: HealthReport; now: number }) {
           ["Errors", thousands(tradex.logCounts.error), tradex.logCounts.error ? "is-bad" : ""],
         ]}
       />
+      {report.ai && <AiRow ai={report.ai} now={now} />}
     </Section>
+  );
+}
+
+/** The Claude integration (#161): on or off, tokens today against each user's cap, and the last error. */
+function AiRow({ ai, now }: { ai: NonNullable<HealthReport["ai"]>; now: number }) {
+  return (
+    <Facts
+      rows={[
+        ["AI", ai.enabled ? "On" : "Off", ai.enabled ? "is-ok" : ""],
+        ...(ai.enabled
+          ? ([
+              ["AI tokens today", `${thousands(ai.tokensToday)} · ${thousands(ai.callsToday)} call${ai.callsToday === 1 ? "" : "s"}`],
+              ["AI cap per user", thousands(ai.cap)],
+              ["AI last error", ai.lastError ? `${clock(ai.lastError.at, now)} · ${ai.lastError.message}` : "None", ai.lastError ? "is-warn" : ""],
+            ] satisfies Array<[string, ReactNode, string?]>)
+          : []),
+      ]}
+    />
   );
 }
 

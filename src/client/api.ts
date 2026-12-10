@@ -7,6 +7,9 @@
 
 import type {
   FlowBoardResponse, FlowReplayResponse, FlowSetupResponse, FlowPicksResponse,
+  AiExplainRequest,
+  AiExplainResponse,
+  AiStatusResponse,
   AlertBatchRequest,
   AlertCreateRequest,
   AlertRuleDto,
@@ -278,6 +281,12 @@ export const api = {
 
   /** The hub's data-quality findings, for the terminal's alerts. */
   quality: () => getJson<DataQualityResponse>("/api/health/quality"),
+
+  /** Whether AI is on (the server has ANTHROPIC_API_KEY) and your tokens today. */
+  aiStatus: () => getJson<AiStatusResponse>("/api/ai/status"),
+
+  /** "Explain this trade": Claude on the trade's own numbers; answered with a status, never thrown for AI errors. */
+  aiExplain: (request: AiExplainRequest, signal?: AbortSignal) => postStatusJson<AiExplainResponse>("/api/ai/explain", request, signal),
 
   /** Ready-made lists; fetched once per page load and shared. */
   presets: (() => {

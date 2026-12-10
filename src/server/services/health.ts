@@ -3,6 +3,7 @@ import "server-only";
 import type { DatasetHealth, HealthReport } from "@/contracts/api";
 import { dataEngine, marketStream } from "@/server/data";
 import { log } from "@/server/log";
+import { aiHealth } from "@/server/ai/usage";
 import { screenerStore } from "@/server/providers/dailyStore";
 import { oiHealth } from "@/server/providers/foData";
 import { hubHealth, hubStream, type HubStatus } from "@/server/providers/hub";
@@ -86,7 +87,7 @@ export async function healthReport(now = Date.now()): Promise<HealthReport> {
   };
 
   const { verdict, issues } = assessHealth({ now, market, hub, budget: report.budget, live: report.live, datasets: report.datasets, jobs: report.jobs, quality: report.quality });
-  return { ...report, verdict, issues };
+  return { ...report, verdict, issues, ai: await aiHealth(now) };
 }
 
 function liveState(feed: NonNullable<HubStatus["live"]>["feed"] | null, configured: boolean): HealthReport["live"] {
