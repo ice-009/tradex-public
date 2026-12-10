@@ -264,3 +264,7 @@
   .hl-row, .hl-live .tx-pill-dot { animation: none; }
   .ex-progress > div { transition: none; }
 }
+
+/* An Explore row's TradeCard preview (#162), under the row it belongs to. */
+.ex-table .tx-table tbody tr.ex-preview > td { padding: var(--sp-1) var(--sp-2) var(--sp-2); background: var(--bg-2); white-space: normal; }
+.ex-preview-card.tx-trade { position: sticky; left: var(--sp-2); max-width: min(760px, calc(100cqw - var(--sp-4))); }

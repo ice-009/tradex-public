@@ -186,7 +186,7 @@ test("see the plan's exposure, and size it by correlation (#40)", async ({ page 
   // Correlation sizing is off by default. On, it only touches ideas linked to each other: the stub's
   // stocks move independently (no shared industry among the ideas, ρ ≈ 0), so even a 1× budget leaves the plan alone.
   // (The cuts themselves are unit-tested: src/core/risk/sizing.test.ts, src/core/plan/builder.test.ts.)
-  const sizes = await ideas.locator(".tx-plan-size").allTextContents();
+  const sizes = await ideas.locator(".tx-trade-size").allTextContents();
   await page.getByTitle("Capital, risk per trade, most open trades").click();
   const settings = page.locator(".tx-plan-settings");
   const toggle = settings.getByLabel("Correlation sizing");
@@ -195,7 +195,7 @@ test("see the plan's exposure, and size it by correlation (#40)", async ({ page 
   await toggle.check();
   await settings.getByLabel("Cluster budget ×").fill("1");
   await expect(exposure).toContainText("Sizing holds each cluster to 1× the risk per trade");
-  expect(await ideas.locator(".tx-plan-size").allTextContents()).toEqual(sizes);
+  expect(await ideas.locator(".tx-trade-size").allTextContents()).toEqual(sizes);
   await toggle.uncheck();
   await expect(exposure).toContainText("Correlation-aware sizing is off");
 });

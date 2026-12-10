@@ -124,7 +124,7 @@ describe("kit class names", () => {
 
 // The kit's and Flow's styles use tokens only: a literal colour would ignore the theme.
 describe("kit styles use tokens", () => {
-  const files = ["kit/kit.css", "flow.css", "flowSetup.css", "explore.css", "shell.css", "pages.css", "sidePanels.css", "alerts.css", "options.css", "sectorRotation.css", "plan.css", "coach.css", "exposure.css", "ledger.css", "grades.css", "ai.css", "chart.css", "aiChat.css", "backtest.css", "lab.css", "labCard.css", "labTrials.css"].map((file) => [file, readFileSync(path.resolve(__dirname, "..", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")] as const);
+  const files = ["kit/kit.css", "flow.css", "flowSetup.css", "explore.css", "shell.css", "pages.css", "sidePanels.css", "alerts.css", "options.css", "sectorRotation.css", "plan.css", "coach.css", "exposure.css", "ledger.css", "grades.css", "ai.css", "chart.css", "trade/trade.css", "replay.css", "aiChat.css", "backtest.css", "lab.css", "labCard.css", "labTrials.css"].map((file) => [file, readFileSync(path.resolve(__dirname, "..", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")] as const);
   it.each(files)("%s has no literal colours", (_, css) => {
     expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/gi) ?? []).toEqual([]);
   });

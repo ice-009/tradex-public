@@ -17,10 +17,10 @@
 .flow-sheet::backdrop { background: var(--scrim); }
 .flow-sheet[open] { display: flex; flex-direction: column; animation: tx-modal-in var(--dur) var(--ease); }
 
-.flow-sheet-head { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--border); }
-.flow-sheet-head h2 { margin: 0; font-size: var(--fs-xl); font-weight: var(--fw-semibold); }
-.flow-sheet-meta { min-width: 0; color: var(--text-subtle); font-size: var(--fs-sm); }
-.flow-sheet-close { margin-left: auto; }
+/* The head is the setup's TradeCard (#162), flat, with the close button beside it. */
+.flow-sheet-head { display: flex; flex: none; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-1); border-bottom: 1px solid var(--border); }
+.flow-sheet-card.tx-trade { flex: 1; min-width: 0; border: 0; background: transparent; }
+.flow-sheet-close { flex: none; margin-top: var(--sp-1); }
 
 .flow-sheet-body { display: flex; flex-direction: column; gap: var(--sp-4); min-height: 0; padding: var(--sp-4); overflow: auto; container: sheet / inline-size; }
 .flow-sheet-grid { display: grid; grid-template-columns: minmax(0, 1fr) 236px; gap: var(--sp-4); align-items: start; }
