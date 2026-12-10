@@ -1,5 +1,7 @@
 "use client";
 
+import { Button, Disclosure, EmptyState, IconButton, InfoTip, PanelHeader, Pill, Segmented } from "./kit";
+import "./sidePanels.css";
 import { useState } from "react";
 import { useLiveTick } from "./LivePrice";
 import { planStatus } from "@/core/screener/planStatus";
@@ -90,52 +92,22 @@ export function SetupCard({ symbol }: { symbol: string }) {
   const score = scoreHit(hit, track, results, gate);
   const receipt = screenReceipts?.[hit.screen.id] ?? null;
   const own = track?.bySymbol?.[hit.screen.id]?.[symbol];
+  const ladderTop = plan.target ?? plan.entry + Math.max(risk * 2, plan.entry * 0.01);
+  const entryY = 12 + 120 * (ladderTop - plan.entry) / (ladderTop - plan.stop || 1);
   const ownVerdict = own ? verdictFor(own, record?.planR ?? null) : null;
 
   return (
     <div className="tx-setup">
-      <div className="tx-setup-head">
-        <span>
-          Trade setup
-          {idea.hits.length > 1 && <span className="tx-setup-n">{idea.hits.length}</span>}
-        </span>
-        <button
-          type="button"
-          className={`tx-icon-btn ${showPlans ? "is-on" : ""}`}
-          title={showPlans ? "Hide the plan on the chart" : "Show the plan on the chart"}
-          onClick={toggleShowPlans}
-        >
-          {showPlans ? <Icons.eye size={15} /> : <Icons.eyeOff size={15} />}
-        </button>
-      </div>
-
-      <div className="tx-setup-hits">
-        {idea.hits.map((entry) => (
-          <button
-            type="button"
-            key={entry.screen.id}
-            className={`tx-setup-hit tx-hz-${entry.screen.group} ${entry.screen.id === hit.screen.id ? "is-active" : ""}`}
-            title={`${GROUP_LABEL[entry.screen.group]} · ${entry.screen.horizon}\n${entry.screen.summary}`}
-            onClick={() => focusSetup(symbol, entry.screen.id)}
-          >
-            <span className="tx-hz-dot" />
-            {entry.screen.name}
-          </button>
-        ))}
-      </div>
-
-      {receipt && <ReceiptLine receipt={receipt} className="tx-setup-receipt" />}
-
-      <SetupNotices symbol={symbol} warnings={hit.row.warnings ?? []} btst={hit.screen.group === "btst"} />
-
-      {status && status.kind !== "ok" && (
-        <div className={`tx-setup-status is-${status.kind}`} role="status">
-          <strong>{status.label}</strong> {status.detail}
-        </div>
-      )}
-
+      <PanelHeader title="Trade setup" actions={<><Pill>{idea.hits.length}</Pill><IconButton label={showPlans ? "Hide the plan on the chart" : "Show the plan on the chart"} icon={showPlans ? <Icons.eye size={15} /> : <Icons.eyeOff size={15} />} pressed={showPlans} onClick={toggleShowPlans} /></>} />
       {/* Price ladder, top to bottom like the chart: target, entry, stop. */}
-      <div className="tx-ladder">
+      <div className="side-ladder-layout">
+        <svg className="side-ladder-graphic" viewBox="0 0 32 144" role="img" aria-label={`Price ladder: stop ${formatPrice(plan.stop)}, entry ${formatPrice(plan.entry)}, ${plan.target === null ? "trailing target" : `target ${formatPrice(plan.target)}`}`}>
+          <line x1="16" x2="16" y1="12" y2={entryY} className="side-ladder-reward" />
+          <line x1="16" x2="16" y1={entryY} y2="132" className="side-ladder-risk" />
+          <path d="M8 12H24 M8 132H24" className="side-ladder-rail" />
+          <circle cx="16" cy={entryY} r="4" className="side-ladder-entry" />
+        </svg>
+      <div className="tx-ladder side-setup-ladder">
         <div className="tx-ladder-row is-target">
           <span>Target</span>
           <strong>{plan.target !== null ? formatPrice(plan.target) : "Trail"}</strong>
@@ -152,6 +124,28 @@ export function SetupCard({ symbol }: { symbol: string }) {
           <em>{pct(plan.stop, plan.entry)}</em>
         </div>
       </div>
+
+      </div>
+      <div className="tx-setup-hits">
+        {idea.hits.map((entry) => (
+          <Button
+            type="button"
+            key={entry.screen.id}
+            size="sm" pressed={entry.screen.id === hit.screen.id}
+            title={`${GROUP_LABEL[entry.screen.group]} · ${entry.screen.horizon}\n${entry.screen.summary}`}
+            onClick={() => focusSetup(symbol, entry.screen.id)}
+          >
+            <span className="tx-hz-dot" />
+            {entry.screen.name}
+          </Button>
+        ))}
+      </div>
+
+      <SetupNotices symbol={symbol} warnings={hit.row.warnings ?? []} btst={hit.screen.group === "btst"} />
+      {status && status.kind !== "ok" && <div className="side-toolbar"><Pill tone="warn">{status.label}</Pill><InfoTip label="Plan status">{status.detail}</InfoTip></div>}
+      <Disclosure summary="Details">
+      {receipt && <ReceiptLine receipt={receipt} className="tx-setup-receipt" />}
+
       <p className="tx-setup-exit">
         {hit.screen.horizon} · {plan.exit}
         {!live && hit.screen.basis === "live" ? " Based on the last close." : ""}
@@ -195,13 +189,15 @@ export function SetupCard({ symbol }: { symbol: string }) {
         </p>
       )}
 
+      </Disclosure>
+
       {score && (
         <>
-          <button type="button" className="tx-score-head" onClick={() => setShowScore((value) => !value)} aria-expanded={showScore}>
+          <Button type="button" className="tx-score-head side-score-head" variant="ghost" onClick={() => setShowScore((value) => !value)} aria-expanded={showScore}>
             <span className="tx-section-label">Setup score</span>
             <ScoreChip score={score} size="lg" receipts={factorReceipts} />
             <span className="tx-dim">{showScore ? "Hide points ▴" : score.gating === "unproven" ? "Unproven · points ▾" : "Show points ▾"}</span>
-          </button>
+          </Button>
           {showScore && <ScoreBreakdown score={score} receipts={factorReceipts} />}
         </>
       )}
@@ -244,9 +240,7 @@ export function SetupCard({ symbol }: { symbol: string }) {
           )}
         </div>
       ) : (
-        <div className="tx-setup-counts">
-          {track?.status === "error" ? track.error : <><span className="tx-spinner tx-spinner-sm" /> Replaying past signals…</>}
-        </div>
+        <EmptyState compact kind={track?.status === "error" ? "error" : "loading"} title={track?.status === "error" ? "Track record is unavailable" : "Replaying past setup signals"} action={track?.status === "error" ? <InfoTip label="Track record error">{track.error}</InfoTip> : undefined} />
       )}
 
       <div className="tx-section-label">Position size</div>
@@ -265,13 +259,7 @@ export function SetupCard({ symbol }: { symbol: string }) {
         </label>
         <div className="tx-setup-risk">
           <span>Max loss / trade</span>
-          <div className="tx-seg" role="group" aria-label="Max loss per trade, % of capital">
-            {RISK_PRESETS.map((value) => (
-              <button type="button" key={value} className={riskPct === value ? "is-active" : ""} onClick={() => setSizing({ riskPct: value })}>
-                {value}%
-              </button>
-            ))}
-          </div>
+          <Segmented label="Max loss per trade, % of capital" options={RISK_PRESETS.map((value) => ({ value, label: `${value}%` }))} value={riskPct} onChange={(value) => setSizing({ riskPct: value })} size="sm" />
         </div>
       </div>
       <dl className="tx-mini-stats tx-setup-sizing">
@@ -286,7 +274,7 @@ export function SetupCard({ symbol }: { symbol: string }) {
         <div><dt>At stop</dt><dd className="is-down">−₹{formatCompact(qty * risk)}</dd></div>
         <div><dt>At target</dt><dd className="is-up">{plan.target !== null ? `+₹${formatCompact(qty * (plan.target - plan.entry))}` : "—"}</dd></div>
       </dl>
-      {lot && lots === 0 && sizing && (
+      <Disclosure summary="Sizing and risk">      {lot && lots === 0 && sizing && (
         <p className="tx-setup-note is-warn">
           One lot ({lot}) risks ₹{formatCompact(sizing.riskPerLot)} = {((sizing.riskPerLot / capital) * 100).toFixed(1)}% of capital — above your {riskPct}% max loss.
         </p>
@@ -294,43 +282,44 @@ export function SetupCard({ symbol }: { symbol: string }) {
       {!lot && <p className="tx-setup-note">Lot size not available yet — the order ticket lets you enter it.</p>}
       {rr !== null && rr < MIN_RR && <p className="tx-setup-note is-warn">R:R under {MIN_RR} — the target barely pays for the risk.</p>}
 
+</Disclosure>
       <div className="tx-setup-actions">
-        <button
+        <Button
           type="button"
-          className={`tx-btn-outline tx-star ${shortlisted ? "is-on" : ""}`}
+          pressed={shortlisted}
           aria-pressed={shortlisted}
           onClick={() => toggleShortlist(symbol)}
         >
           <Icons.star size={15} filled={shortlisted} />
           {shortlisted ? "Shortlisted" : "Shortlist"}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="tx-btn-small"
+          size="sm"
           onClick={() => {
             drawPlanOnChart(hit);
             setSaved(hit.screen.id);
           }}
         >
           {saved === hit.screen.id ? <><Icons.check size={15} /> Saved to chart</> : "Save to chart"}
-        </button>
+        </Button>
       </div>
       <div className="tx-setup-actions">
         <LiveActions>
           {(off, why) => (
             <>
-              <button type="button" className="tx-btn-outline" onClick={() => setTicket(true)} disabled={off} title={why ?? undefined}>
+              <Button variant="primary" type="button" onClick={() => setTicket(true)} disabled={off} title={why ?? undefined}>
                 <Icons.ticket size={15} /> Order ticket
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="tx-btn-outline"
+                size="sm"
                 disabled={off}
                 onClick={() => void addPlanAlerts(symbol, plan, hit.row.close, hit.screen.name).then(setAlertsAdded)}
                 title={why ?? "Alerts at the breakout (if it's a buy-stop), the stop and the target"}
               >
                 {alertsAdded ? <Icons.check size={15} /> : <Icons.bell size={15} />} {alertsAdded === null ? "Alerts" : alertsAdded ? `${alertsAdded} set` : "Already set"}
-              </button>
+              </Button>
             </>
           )}
         </LiveActions>
@@ -345,7 +334,7 @@ export function SetupCard({ symbol }: { symbol: string }) {
           onClose={() => setTicket(false)}
         />
       )}
-      <p className="tx-setup-note">Mechanical levels and a replay of past signals — not advice, not a prediction. Gaps can fill past a stop.</p>
+      <InfoTip label="About setup levels">Mechanical levels and past signals, not advice or predictions. Gaps can fill past a stop.</InfoTip>
     </div>
   );
 }
@@ -364,14 +353,14 @@ function SetupNotices({ symbol, warnings, btst }: { symbol: string; warnings: st
           <Icons.calendar size={14} />
           <span>
             {note.text}
-            {resultsRisk ? " — the plan's levels can be gapped through on the announcement." : ""}
+            {resultsRisk && <InfoTip label="Results risk">The plan&apos;s levels can be gapped through on the announcement.</InfoTip>}
           </span>
         </div>
       )}
       {warnings.map((warning) => (
         <div key={warning} className="tx-notice is-warn">
           <Icons.trending size={14} style={{ transform: "scaleY(-1)" }} />
-          <span>{warning}</span>
+          <Pill tone="warn">Caution <InfoTip label="Setup caution">{warning}</InfoTip></Pill>
         </div>
       ))}
     </div>

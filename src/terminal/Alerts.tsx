@@ -12,6 +12,7 @@ import { fetchQuotes } from "@/client/marketData";
 import { AlertSettingsPanel } from "./AlertSettings";
 import { clearLegacyAlerts, getState, updateActiveCell, useTerminal } from "./store";
 import { SymbolLogo } from "./Watchlist";
+import { Button, Disclosure, EmptyState, IconButton, InfoTip, Pill, Segmented } from "./kit";
 import { Icons } from "./icons";
 
 // Alerts (issue #35) are kept and checked on the server (services/alertsJob.ts):
@@ -196,11 +197,10 @@ function AlertToasts() {
             }}
           >
             <strong>{toast.title}</strong>
-            <span>{toast.detail}</span>
+
           </button>
-          <button type="button" className="tx-icon-btn" aria-label="Dismiss" onClick={() => dismissToast(toast.id)}>
-            <Icons.x size={14} />
-          </button>
+          <InfoTip label="Notification details">{toast.detail}</InfoTip>
+          <IconButton label="Dismiss" icon={<Icons.x size={14} />} onClick={() => dismissToast(toast.id)} />
         </div>
       ))}
     </div>
@@ -293,26 +293,11 @@ export function AlertsPanel() {
       >
         <div className="tx-alert-new">
           <span>
-            New alert on <strong>{activeSymbol}</strong>
+            <strong>{activeSymbol}</strong>
             {current ? <span className="tx-dim"> · now {formatPrice(current)}</span> : null}
           </span>
-          <span className="tx-seg tx-seg-wide" role="group" aria-label="Alert type">
-            <button type="button" className={kind === "price" ? "is-active" : ""} aria-pressed={kind === "price"} onClick={() => setKind("price")}>
-              Price
-            </button>
-            <button type="button" className={kind === "move" ? "is-active" : ""} aria-pressed={kind === "move"} onClick={() => setKind("move")}>
-              % move
-            </button>
-          </span>
-          {kind === "move" && (
-            <span className="tx-seg tx-seg-wide" role="group" aria-label="Move direction">
-              {(["up", "down", "either"] as const).map((direction) => (
-                <button key={direction} type="button" className={moveDirection === direction ? "is-active" : ""} aria-pressed={moveDirection === direction} onClick={() => setMoveDirection(direction)}>
-                  {direction === "either" ? "Either" : direction === "up" ? "Up" : "Down"}
-                </button>
-              ))}
-            </span>
-          )}
+          <Segmented label="Alert type" options={[{ value: "price", label: "Price" }, { value: "move", label: "% move" }]} value={kind} onChange={setKind} size="sm" />
+          {kind === "move" && <Segmented label="Move direction" options={[{ value: "up", label: "Up" }, { value: "down", label: "Down" }, { value: "either", label: "Either" }]} value={moveDirection} onChange={setMoveDirection} size="sm" />}
           <span className="tx-alert-input">
             <input
               className="tx-input"
@@ -322,20 +307,17 @@ export function AlertsPanel() {
               value={value}
               onChange={(event) => setValue(event.target.value)}
             />
-            <button type="submit" className="tx-btn-small" disabled={!value || (kind === "price" && !current)}>
+            <Button type="submit" variant="primary" size="sm" disabled={!value || (kind === "price" && !current)}>
               <Icons.bell size={14} /> Add
-            </button>
+            </Button>
           </span>
         </div>
         {formError && <span className="tx-alert-error">{formError}</span>}
-        <span className="tx-side-note">
-          {kind === "price" ? "Above the price → fires on a cross up; below → on a cross down. Once, until re-armed." : "Fires once a session when the day's move from the previous close reaches it."} Checked on the server during
-          market hours, with the terminal closed too.
-        </span>
+        <InfoTip label="How alerts work">{kind === "price" ? "Above price: cross up; below: cross down. Fires once until re-armed." : "Fires once per session at the daily move threshold."} Checked on the server during market hours, with the terminal closed too.</InfoTip>
         <JobLine job={job} />
         <span className="tx-alert-links">
-          <button type="button" className="tx-scr-clear" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>
-            <Icons.gear size={13} /> Delivery: Telegram, push, plan alerts
+          <button type="button" className="tx-scr-clear" aria-label="Delivery: Telegram, push, plan alerts" aria-expanded={showSettings} onClick={() => setShowSettings(!showSettings)}>
+            <Icons.gear size={13} /> Delivery
           </button>
           <Link href="/brief" className="tx-scr-clear">
             Today&rsquo;s brief
@@ -344,13 +326,9 @@ export function AlertsPanel() {
       </form>
       {showSettings && <AlertSettingsPanel />}
       <div className="tx-wl-list" aria-label="Alerts">
-        {loadError && !loaded && <div className="tx-empty">Couldn&rsquo;t load your alerts: {loadError}</div>}
+        {!loaded && <EmptyState kind={loadError ? "error" : "loading"} title={loadError ? "Could not load alerts" : "Loading your alerts"} action={loadError ? <InfoTip label="Alert load error">{loadError}</InfoTip> : undefined} />}
         {loaded && !rules.length && !events.length && (
-          <div className="tx-empty">
-            No alerts yet.
-            <br />
-            Use &ldquo;Alerts&rdquo; on a trade setup to watch its breakout, stop and target.
-          </div>
+          <EmptyState title="No price alerts yet" />
         )}
         {armed.length > 0 && <div className="tx-cal-date">Armed · {armed.length}</div>}
         {armed.map((rule) => (
@@ -385,31 +363,30 @@ function JobLine({ job }: { job: AlertsJobStatus | null }) {
     : job.checking
       ? `Checking every ${Math.round(job.everyMs / 1000)} s${job.lastCheckAt ? ` · last ${new Date(job.lastCheckAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : ""}`
       : `Waiting: ${job.reason ?? "outside market hours"}`;
-  return <span className={`tx-alert-job ${job.running ? (job.checking ? "is-on" : "") : "is-off"}`}>{text}</span>;
+  return <span className={`tx-alert-job ${job.running ? (job.checking ? "is-on" : "") : "is-off"}`}><Pill tone={!job.running ? "warn" : job.checking ? "pos" : "neutral"}>{!job.running ? "Alerts off" : job.checking ? `Checking every ${Math.round(job.everyMs / 1000)} s` : "Market closed"}</Pill> <InfoTip label="Alert server status">{text}</InfoTip></span>;
 }
 
 function RuleRow({ rule, last }: { rule: AlertRuleDto; last?: number }) {
   const fired = rule.kind === "price" && rule.triggeredAt !== null;
   const distance = rule.kind === "price" && last ? ((rule.level - last) / last) * 100 : null;
+  const scaleLow = last ? Math.min(last, rule.level) * 0.99 : 0;
+  const scaleHigh = last ? Math.max(last, rule.level) * 1.01 : 1;
+  const scaleAt = (price: number) => 100 * (price - scaleLow) / (scaleHigh - scaleLow || 1);
   const up = rule.direction === "above" || rule.direction === "up";
   const arrow = rule.direction === "either" ? "±" : up ? "↑" : "↓";
   return (
-    <div className={`tx-alert-row ${fired ? "is-fired" : ""}`} role="button" tabIndex={0} onClick={() => updateActiveCell({ symbol: rule.symbol })}>
+    <div className={`tx-alert-row ${fired ? "is-fired" : ""}`} role="button" tabIndex={0} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); updateActiveCell({ symbol: rule.symbol }); } }} onClick={() => updateActiveCell({ symbol: rule.symbol })}>
       <SymbolLogo symbol={rule.symbol} />
       <span className="tx-alert-main">
         <strong>
           {rule.symbol} <span className={rule.direction === "either" ? "" : up ? "is-up" : "is-down"}>{arrow}</span> {rule.kind === "move" ? `${rule.level}%` : formatPrice(rule.level)}
         </strong>
-        <span className="tx-alert-label">
-          {rule.label}
-          {fired
-            ? ` · fired ${when(rule.triggeredAt!)}`
-            : rule.kind === "move" && rule.triggeredAt
-              ? ` · last fired ${when(rule.triggeredAt)}`
-              : distance !== null
-                ? ` · ${distance >= 0 ? "+" : ""}${distance.toFixed(1)}% away`
-                : ""}
-        </span>
+        <span className="tx-alert-label" title={rule.label}>{rule.label}</span>
+        {distance !== null && <div className="side-alert-scale" role="img" aria-label={`${rule.symbol}: last ${formatPrice(last!)}, alert ${formatPrice(rule.level)}, ${distance.toFixed(1)}% away`}>
+          <span className="side-alert-track"><i title={`Last ${formatPrice(last!)}`} className="side-alert-now" style={{ left: `${scaleAt(last!)}%` }} /><i title={`Alert ${formatPrice(rule.level)}`} className={up ? "is-up" : "is-down"} style={{ left: `${scaleAt(rule.level)}%` }} /></span>
+          <span>{distance >= 0 ? "+" : ""}{distance.toFixed(1)}%</span>
+        </div>}
+        {rule.triggeredAt && <Pill>{when(rule.triggeredAt)}</Pill>}
       </span>
       {fired ? (
         <button
@@ -448,12 +425,13 @@ function EventRow({ event }: { event: AlertEventDto }) {
   const channels = Object.entries(event.delivery ?? {}).filter(([, status]) => status !== "off");
   const open = () => (event.kind === "brief" ? router.push("/brief") : updateActiveCell({ symbol: event.symbol }));
   return (
-    <div className={`tx-alert-row tx-alert-event is-${event.tone}`} role="button" tabIndex={0} onClick={open}>
+    <div className={`tx-alert-row tx-alert-event is-${event.tone}`} role="button" tabIndex={0} onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); open(); } }} onClick={open}>
       <span className="tx-alert-main">
         <strong>{event.title}</strong>
         <span className="tx-alert-label">
-          {when(event.firedAt)} · {event.detail}
+          {when(event.firedAt)}
         </span>
+        <Disclosure summary="Details">{event.detail}</Disclosure>
         {channels.length > 0 && (
           <span className="tx-alert-label">
             {channels.map(([channel, status]) => `${DELIVERY_WORDS[channel] ?? channel}: ${status}`).join(" · ")}

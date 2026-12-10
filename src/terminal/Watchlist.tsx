@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatPrice } from "@/core/format";
 import { fetchQuotes, liveHub, type Quote } from "@/client/marketData";
 import { useAsOfKey } from "@/client/timeMachine";
@@ -20,6 +20,8 @@ import {
   useTerminal,
   type WatchlistSortKey,
 } from "./store";
+import { Button, EmptyState, IconButton, PanelHeader, Pill } from "./kit";
+import "./sidePanels.css";
 import { Splitter } from "./Splitter";
 import { MarketPanel } from "./MarketPanel";
 import { AlertsPanel } from "./Alerts";
@@ -224,22 +226,11 @@ export function Watchlist() {
         }
         onReset={() => setSizes({ sidebarWidth: DEFAULT_SIZES.sidebarWidth })}
       />
-      <div className="tx-side-head">
-        {panel === "watchlist" ? <ListMenu /> : <span className="tx-side-title tx-panel-title">{PANEL_TITLE[panel]}</span>}
-        {panel === "watchlist" && Object.values(quotes).some((quote) => quote.delayed) && (
-          <span className="tx-tag tx-eod-tag" title="No live prices from the Market Data Hub: prices are its last stored quotes">
-            EOD
-          </span>
-        )}
-        {panel === "watchlist" && (
-          <button type="button" className="tx-icon-btn" title="Add symbol" onClick={() => ui.openSearch({ mode: "watchlist" })}>
-            <Icons.plus size={16} />
-          </button>
-        )}
-        <button type="button" className="tx-icon-btn tx-side-close" title="Close panel" onClick={toggleWatchlist}>
-          <Icons.x size={16} />
-        </button>
-      </div>
+      <PanelHeader className="tx-side-head side-header" title={panel === "watchlist" ? <ListMenu /> : PANEL_TITLE[panel]} actions={<>
+        {panel === "watchlist" && Object.values(quotes).some((quote) => quote.delayed) && <Pill title="Last stored quotes">EOD</Pill>}
+        {panel === "watchlist" && <IconButton label="Add symbol" icon={<Icons.plus size={16} />} onClick={() => ui.openSearch({ mode: "watchlist" })} />}
+        <IconButton label="Close panel" icon={<Icons.x size={16} />} onClick={toggleWatchlist} />
+      </>} />
       {panel === "watchlist" ? (
         <>
       <div className="tx-wl-cols" role="row">
@@ -271,12 +262,14 @@ export function Watchlist() {
                 drag && drag.symbol !== symbol && drag.index === rowIndex ? "is-drop" : ""
               }`}
               onClick={() => updateActiveCell({ symbol })}
-              onKeyDown={(event) => event.key === "Enter" && updateActiveCell({ symbol })}
+              onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); updateActiveCell({ symbol }); } }}
             >
               <span className="tx-wl-symbol">
                 {sort.key === "manual" && watchlist.length > 1 && (
                   <span
                     className="tx-wl-grip"
+                    role="button" tabIndex={0}
+                    onKeyDown={(event) => { if (event.key === "ArrowUp" || event.key === "ArrowDown") { event.preventDefault(); event.stopPropagation(); moveInWatchlist(symbol, Math.max(0, Math.min(watchlist.length - 1, rowIndex + (event.key === "ArrowUp" ? -1 : 1)))); } }}
                     aria-label={`Reorder ${symbol}`}
                     onClick={(event) => event.stopPropagation()}
                     onPointerDown={(event) => {
@@ -296,14 +289,9 @@ export function Watchlist() {
                   </span>
                 )}
                 <SymbolLogo symbol={symbol} />
-                <span className="tx-wl-symbol-text">{symbol}</span>
+                <span className="tx-wl-symbol-text" title={symbol}>{symbol}</span>
                 {idea && (
-                  <span
-                    className={`tx-wl-setup tx-hz-${idea.best.screen.group}`}
-                    title={`Screener setups: ${idea.hits.map((hit) => hit.screen.name).join(", ")}`}
-                  >
-                    {idea.hits.length}
-                  </span>
+                  <Pill title={`Screener setups: ${idea.hits.map((hit) => hit.screen.name).join(", ")}`}>{idea.hits.length}</Pill>
                 )}
                 <SymbolJumpChip symbol={symbol} compact />
               </span>
@@ -319,6 +307,7 @@ export function Watchlist() {
               <button
                 type="button"
                 className="tx-wl-remove"
+                aria-label={`Remove ${symbol} from this list`}
                 title="Remove from this list"
                 onClick={(event) => {
                   event.stopPropagation();
@@ -331,11 +320,7 @@ export function Watchlist() {
           );
         })}
         {!watchlist.length && (
-          <div className="tx-empty">
-            This list is empty.
-            <br />
-            Tap ★ in the screener or + above to add stocks.
-          </div>
+          <EmptyState title="Your list is empty" action={<Button onClick={() => ui.openSearch({ mode: "watchlist" })}>Add symbol</Button>} />
         )}
       </div>
         </>
@@ -404,7 +389,7 @@ function ListMenu() {
 
   return (
     <div className="tx-side-title tx-dropdown" ref={ref}>
-      <button type="button" className="tx-list-btn" onClick={() => setOpen((value) => !value)} title="Switch list">
+      <button type="button" className="tx-list-btn" onClick={() => setOpen((value) => !value)} title="Switch list" aria-expanded={open}>
         <span>{active.name}</span>
         <Icons.chevronDown size={14} />
       </button>
@@ -422,7 +407,7 @@ function ListMenu() {
             >
               <span className="tx-check">{list.id === active.id && <Icons.check size={14} />}</span>
               <span className="tx-list-name">{list.name}</span>
-              <span className="tx-list-count">{list.symbols.length}</span>
+              <Pill>{list.symbols.length}</Pill>
             </button>
           ))}
           <div className="tx-menu-sep" />
@@ -432,7 +417,7 @@ function ListMenu() {
           </button>
           {showPresets && (
             <div className="tx-preset-lists">
-              {!presets && <div className="tx-menu-note">Loading…</div>}
+              {!presets && <EmptyState compact kind="loading" title="Loading ready-made lists" />}
               {presets?.map((preset) => {
                 const added = lists.some((list) => list.name.toLowerCase() === preset.name.toLowerCase());
                 return (
@@ -448,7 +433,7 @@ function ListMenu() {
                   >
                     <span className={`tx-preset-kind is-${preset.group}`}>{preset.group === "fno-sector" ? "F&O" : preset.group === "index" ? "IDX" : <Icons.star size={10} filled />}</span>
                     <span className="tx-list-name">{preset.name.replace(/^F&O · /, "")}</span>
-                    <span className="tx-list-count">{added && <Icons.check size={12} />}{preset.symbols.length}</span>
+                    <Pill>{added && <Icons.check size={12} />}{preset.symbols.length}</Pill>
                   </button>
                 );
               })}
@@ -523,16 +508,10 @@ function ListMenu() {
   );
 }
 
-// Muted, low-chroma tints: they tell symbols apart without competing with the red / green P&L colours.
-// Passed as --logo: the dark theme paints it as is, the light theme mixes it into white (globals.css .tx-logo).
-const LOGO_COLORS = ["#2d3b57", "#2b4747", "#4a3d2c", "#3e3352", "#2c4252", "#4a3240", "#38452f", "#45392f", "#33394a", "#3d4048"];
-
-/** A letter "logo" in a stable color per symbol (no third-party logos). */
+/** A neutral letter mark (no third-party logos). */
 export function SymbolLogo({ symbol }: { symbol: string }) {
-  let hash = 0;
-  for (const char of symbol) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
   return (
-    <span className="tx-logo" style={{ "--logo": LOGO_COLORS[hash % LOGO_COLORS.length] } as CSSProperties} aria-hidden>
+    <span className="tx-logo" aria-hidden>
       {symbol.slice(0, 1)}
     </span>
   );

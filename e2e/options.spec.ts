@@ -44,7 +44,7 @@ test("the Options panel shows the charted stock's option summary, its IV history
   expect(answer.view.move.pct).toBeCloseTo(answer.day.near.expectedMovePct, 2); // the hub rounds the straddle to paise
 
   // Five years of history on request.
-  await panel.getByRole("tab", { name: "5Y" }).click();
+  await panel.getByRole("button", { name: "5Y", exact: true }).click();
   await expect(panel.getByTestId("options-iv-chart").locator("svg")).toBeVisible();
   const five = await (await page.request.get("/api/options?symbol=SBIN&range=5y")).json();
   expect(five.history.length).toBeGreaterThan(1_000);
