@@ -3,10 +3,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { signOut } from "next-auth/react";
+import { useAiEnabled } from "@/client/aiFeed";
 import { searchSymbols, type SymbolInfo } from "@/client/marketData";
 import { setAsOf, useTimeMachine } from "@/client/timeMachine";
 import { useScreenerFeed } from "@/client/screenerFeed";
 import { FAVORITE_INTERVALS, INTERVAL_META } from "@/core/market/intervals";
+import { openAskAi } from "./AiChat";
 import { DOCK_VIEWS, PANELS, openDockView } from "./Dock";
 import { Icons } from "./icons";
 import { stepIdea } from "./ideaActions";
@@ -56,6 +58,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const maximized = useTerminal((state) => state.screener.maximized);
   const interval = useTerminal((state) => state.cells[state.activeCell].interval);
   const layout = useTerminal((state) => state.layout);
+  const ai = useAiEnabled();
 
   // Symbols as you type (the same search as the symbol dialog).
   useEffect(() => {
@@ -93,6 +96,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
     ];
     const resolvedDark = () => typeof document !== "undefined" && document.documentElement.dataset.theme === "dark";
     const actions: PaletteCommand[] = [
+      ...(ai ? [{ id: "ask-ai", group: "Actions" as const, label: "Ask AI…", keywords: "claude chat question explain", icon: <span aria-hidden="true">✦</span>, run: openAskAi }] : []),
       { id: "symbol", group: "Actions", label: "Change symbol", keywords: "search ticker stock", hint: "A–Z", icon: <Icons.search size={15} />, run: () => ui.openSearch() },
       { id: "add", group: "Actions", label: "Add to watchlist", keywords: "symbol list", icon: <Icons.plus size={15} />, run: () => ui.openSearch({ mode: "watchlist" }) },
       { id: "alert", group: "Actions", label: "New alert", keywords: "price level notify", icon: <Icons.bell size={15} />, run: () => showPanel("alerts") },
@@ -139,7 +143,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       })),
     ];
     return [...tabs, ...panels, ...actions, ...chart];
-  }, [ui, router, replaying, ideas, panelOpen, maximized, interval, layout]);
+  }, [ui, router, replaying, ideas, panelOpen, maximized, interval, layout, ai]);
 
   const shown = useMemo<PaletteCommand[]>(() => {
     const found: PaletteCommand[] = (query.trim() ? symbols : []).map((item) => ({

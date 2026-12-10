@@ -221,9 +221,14 @@ const SOURCE_NUMBERS = numbersIn([SYSTEM_PROMPT], []);
  * sentences", "T1", "3 lots" are words, not statistics.
  */
 export function ungroundedNumbers(explanation: AiExplanation, facts: AiTradeFacts): string[] {
-  const known = [...numbersIn(facts, []), ...SOURCE_NUMBERS].flatMap((value) => [Math.abs(value), Math.abs(value * 100)]);
+  return strayNumbers([explanation.thesis, explanation.evidence, ...explanation.risks, ...explanation.watch], [facts]);
+}
+
+/** Numbers in `lines` found in none of `sources` (any JSON) or the research verdicts; the rules are ungroundedNumbers'. Also used by the chat (#165). */
+export function strayNumbers(lines: readonly string[], sources: readonly unknown[]): string[] {
+  const known = [...numbersIn(sources, []), ...SOURCE_NUMBERS].flatMap((value) => [Math.abs(value), Math.abs(value * 100)]);
   const strays = new Set<string>();
-  for (const line of [explanation.thesis, explanation.evidence, ...explanation.risks, ...explanation.watch]) {
+  for (const line of lines) {
     for (const token of line.match(NUMBER) ?? []) {
       const value = Math.abs(toNumber(token));
       if (!Number.isFinite(value) || (Number.isInteger(value) && value <= 10)) continue;

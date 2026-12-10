@@ -7,6 +7,7 @@
 
 import type {
   FlowBoardResponse, FlowReplayResponse, FlowSetupResponse, FlowPicksResponse,
+  AiChatRequest,
   AiExplainRequest,
   AiExplainResponse,
   AiStatusResponse,
@@ -287,6 +288,16 @@ export const api = {
 
   /** "Explain this trade": Claude on the trade's own numbers; answered with a status, never thrown for AI errors. */
   aiExplain: (request: AiExplainRequest, signal?: AbortSignal) => postStatusJson<AiExplainResponse>("/api/ai/explain", request, signal),
+
+  /** Ask anything (#165): the answer streams back as Server-Sent Events; read it with src/client/aiChat.ts. Throws ApiError for a rejected request. */
+  aiChat: async (request: AiChatRequest, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> => {
+    const response = await fetch("/api/ai/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request), cache: "no-store", signal });
+    if (!response.ok || !response.body) {
+      const json = (await response.json().catch(() => null)) as { error?: string } | null;
+      throw new ApiError(json?.error ?? `/api/ai/chat failed (${response.status})`, response.status);
+    }
+    return response.body;
+  },
 
   /** Ready-made lists; fetched once per page load and shared. */
   presets: (() => {
