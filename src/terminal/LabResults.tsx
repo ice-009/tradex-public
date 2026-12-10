@@ -1,5 +1,9 @@
 "use client";
 
+import { useState } from "react";
+import "./labCard.css";
+import { QuantileBars } from "./LabCardCharts";
+import { DataTable, Disclosure, EmptyState, InfoTip, Pill, Section, Select, Stat, toneOf } from "./kit";
 import type { LabResponse } from "@/contracts/api";
 import type { HorizonReport, LabReport, SpreadPair } from "@/core/lab/engine";
 import { isoDay, num, pct, share, turnoverRows, verdictOf } from "@/core/lab/format";
@@ -37,56 +41,69 @@ const VERDICT: Record<ReturnType<typeof verdictOf>, { label: string; title: stri
 export function LabResults({ data }: { data: Ready }) {
   const { report, stamp, trials } = data;
   const { period, universe, signal } = report;
+  const [selected, setSelected] = useState(report.byHorizon[0]?.horizon);
+  const horizon = report.byHorizon.find((h) => h.horizon === selected) ?? report.byHorizon[0];
   const params = Object.entries(signal.params)
     .map(([key, value]) => `${key} ${value}`)
     .join(", ");
   return (
     <div className="tx-bt-results tx-lab-results">
-      <p className="tx-bt-basis">
-        <b>{signal.name}</b>
-        {params ? ` (${params})` : ""} · {isoDay(period.from)} – {isoDay(period.to)} · <b>{period.days}</b> ranked sessions · {universe.symbols} stocks, {universe.perDay.mean.toFixed(0)} a
-        day · Q{report.quantiles} = highest values · costs {pct(report.costPerTrade, 3)} a round trip ({data.costs.label}) · {report.observations.toLocaleString("en-IN")} observations
-        {data.runtime.cached ? " · cached" : ""}
-      </p>
-
-      <p className="tx-lab-cardlinks">
-        <a href={cardHref(signal.id, signal.variantKey)} target="_blank" rel="noreferrer" title="This run's report card: the verdict, the spread's equity curve, decay, regimes, costs and the trial record (opens in a new tab)">
-          Open report card ↗
-        </a>
-        <a href="/lab" target="_blank" rel="noreferrer" title="Every signal's latest verdict (opens in a new tab)">
-          All report cards ↗
-        </a>
-      </p>
+      <div className="tx-lab-head">
+        <Pill>{signal.name}</Pill>
+        <span className="tx-bt-quiet">{isoDay(period.from)} – {isoDay(period.to)}</span>
+        <InfoTip label="Run details">
+          {params || "Default parameters"} · {period.days} ranked sessions · {universe.symbols} stocks,
+          {universe.perDay.mean.toFixed(0)} a day · Q{report.quantiles} = highest values ·
+          {pct(report.costPerTrade, 3)} round trip ({data.costs.label}) ·
+          {report.observations.toLocaleString("en-IN")} observations {data.runtime.cached ? "· cached" : ""}
+        </InfoTip>
+        <div className="tx-lab-links">
+          <a href={cardHref(signal.id, signal.variantKey)} target="_blank" rel="noreferrer">Open report card ↗</a>
+          <a href="/lab" target="_blank" rel="noreferrer">All report cards ↗</a>
+        </div>
+      </div>
+      {horizon ? (
+        <div className="tx-lab-hero">
+          <Section title="Bucket returns" info="Gross forward returns, ranked lowest to highest. Hover or focus each bar for numbers." actions={
+            <Select label="Result horizon" shortLabel="Horizon" size="sm" options={report.byHorizon.map((h) => ({value: h.horizon, label: `${h.horizon}d`}))} value={horizon.horizon} onChange={setSelected} />
+          }>
+            <QuantileBars report={report} horizon={horizon} />
+          </Section>
+          <div className="tx-lab-tiles">
+            <Stat className="tx-bt-tile" size="lg" label="Net spread" value={pct(horizon.spread.net.mean, 3)} tone={toneOf(horizon.spread.net.mean)} sub={`${horizon.horizon} sessions · Q${report.quantiles} − Q1`} />
+            <Stat className="tx-bt-tile" size="lg" label="Hit rate" value={share(horizon.spread.net.hitRate)} />
+            <Stat className="tx-bt-tile" size="lg" label="Net t-stat" value={num(horizon.spread.net.t)} sub={VERDICT[verdictOf(horizon)].label} />
+            <Stat className="tx-bt-tile" size="lg" label="Ranked sessions" value={horizon.spread.net.n.toLocaleString("en-IN")} sub={`${universe.symbols} stocks`} />
+          </div>
+        </div>
+      ) : <EmptyState title="No horizons returned" compact />}
 
       <RunStampBar key={`${stamp.hash}:${stamp.resultHash}`} stamp={stamp} result={report} replay={replay(data)} slow="Reading and computing again from scratch (no cache)." />
 
       {report.notes.length > 0 && (
-        <ul className="tx-bt-warnings">
+        <Disclosure summary={`${report.notes.length} data notes`}><ul className="tx-bt-notes">
           {report.notes.map((note) => (
             <li key={note}>{note}</li>
           ))}
-        </ul>
+        </ul></Disclosure>
       )}
 
-      <section className="tx-bt-card">
-        <h3>
-          Long–short spread (Q{report.quantiles} − Q1) <span className="tx-dim">per formation day; t-stats Newey–West, lag h − 1, for the overlapping returns</span>
-        </h3>
+      <Section title="Long–short spread" info="Q highest minus Q1, per formation day. Newey–West t-stats correct for overlapping returns at lag h − 1.">
         <div className="tx-lab-wrap">
-          <table className="tx-bt-table tx-lab-table">
+          <DataTable className="tx-lab-table">
             <thead>
               <tr>
                 <th className="is-left">Horizon</th>
-                <th>Gross</th>
-                <th>Net</th>
-                <th>t (net)</th>
-                <th>Days</th>
+                <th className="is-num">Gross</th>
+                <th className="is-num">Net</th>
+                <th className="is-num">t (net)</th>
+                <th className="is-num">Days</th>
                 <th title="Net spread, non-overlapping, annualised">Sharpe / yr</th>
                 <th title="Share of days the net spread was positive">Hit</th>
                 <th title="Rank correlation of signal and forward return per day (information coefficient)">IC</th>
-                <th>IC t</th>
+                <th className="is-num">IC t</th>
                 <th title="If each leg is held between rebalances every h sessions and only replaced stocks pay costs">Net @ turnover</th>
-                <th>Verdict</th>
+                <th className="is-num">Verdict</th>
               </tr>
             </thead>
             <tbody>
@@ -95,15 +112,15 @@ export function LabResults({ data }: { data: Ready }) {
                 return (
                   <tr key={h.horizon} className="is-static">
                     <th className="is-left">{h.horizon}d</th>
-                    <td className={tone(h.spread.gross.mean)}>{pct(h.spread.gross.mean, 3)}</td>
-                    <td className={tone(h.spread.net.mean)}>{pct(h.spread.net.mean, 3)}</td>
+                    <td className={`is-num ${tone(h.spread.gross.mean)}`}>{pct(h.spread.gross.mean, 3)}</td>
+                    <td className={`is-num ${tone(h.spread.net.mean)}`}>{pct(h.spread.net.mean, 3)}</td>
                     {tCell(h.spread.net.t)}
-                    <td>{h.spread.net.n}</td>
-                    <td>{num(h.sharpeAnnual)}</td>
-                    <td>{share(h.spread.net.hitRate)}</td>
-                    <td>{num(h.ic.mean, 3)}</td>
+                    <td className="is-num">{h.spread.net.n}</td>
+                    <td className="is-num">{num(h.sharpeAnnual)}</td>
+                    <td className="is-num">{share(h.spread.net.hitRate)}</td>
+                    <td className="is-num">{num(h.ic.mean, 3)}</td>
                     {tCell(h.ic.t)}
-                    <td className={tone(h.netAtTurnover)}>{pct(h.netAtTurnover, 3)}</td>
+                    <td className={`is-num ${tone(h.netAtTurnover)}`}>{pct(h.netAtTurnover, 3)}</td>
                     <td title={verdict.title} className={verdictOf(h) === "PASS" ? "is-pos" : ""}>
                       {verdict.label}
                     </td>
@@ -111,32 +128,22 @@ export function LabResults({ data }: { data: Ready }) {
                 );
               })}
             </tbody>
-          </table>
+          </DataTable>
         </div>
-      </section>
+      </Section>
 
       <div className="tx-bt-two">
-        <section className="tx-bt-card">
-          <h3>
-            Bucket returns <span className="tx-dim">gross, mean per day (t)</span>
-          </h3>
+        <Section title="Bucket details" info="Gross mean per day, with t-statistics.">
           <QuantileTable report={report} />
-        </section>
-        <section className="tx-bt-card">
-          <h3>
-            Decay <span className="tx-dim">spread by horizon, gross; bars: that session alone</span>
-          </h3>
+        </Section>
+        <Section title="Decay" info="Gross spread by horizon; bars show that session alone.">
           <DecayChart report={report} />
-        </section>
+        </Section>
       </div>
 
-      <section className="tx-bt-card">
-        <h3>
-          Net spread by market regime and over time{" "}
-          <span className="tx-dim">NIFTY above / below its 200-day average on the formation day; first 60% / last 40% of days (split {isoDay(report.byHorizon[0]?.split.splitDate)})</span>
-        </h3>
+      <Section title="Regime and time" info={`NIFTY above or below its 200-day average; first 60% and last 40% of sessions. Split ${isoDay(report.byHorizon[0]?.split.splitDate)}. Each group shows net spread, t-stat, days.`}>
         <div className="tx-lab-wrap">
-          <table className="tx-bt-table tx-lab-table">
+          <DataTable className="tx-lab-table">
             <thead>
               <tr>
                 <th className="is-left">Horizon</th>
@@ -157,21 +164,18 @@ export function LabResults({ data }: { data: Ready }) {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </DataTable>
         </div>
-      </section>
+      </Section>
 
       <div className="tx-bt-two">
-        <section className="tx-bt-card">
-          <h3>
-            Turnover <span className="tx-dim">share of a leg replaced since the last rebalance</span>
-          </h3>
-          <table className="tx-bt-table tx-lab-table">
+        <Section title="Turnover" info="Share of a leg replaced since the last rebalance.">
+          <DataTable className="tx-lab-table">
             <thead>
               <tr>
                 <th className="is-left">Rebalance</th>
-                <th>Long</th>
-                <th>Short</th>
+                <th className="is-num">Long</th>
+                <th className="is-num">Short</th>
                 {usedBuckets(report).map((b) => (
                   <th key={b}>Q{b + 1}</th>
                 ))}
@@ -181,29 +185,26 @@ export function LabResults({ data }: { data: Ready }) {
               {turnoverRows(report).map(({ label, turnover }) => (
                 <tr key={label} className="is-static">
                   <th className="is-left">{label}</th>
-                  <td>{share(turnover.long)}</td>
-                  <td>{share(turnover.short)}</td>
+                  <td className="is-num">{share(turnover.long)}</td>
+                  <td className="is-num">{share(turnover.short)}</td>
                   {usedBuckets(report).map((b) => (
                     <td key={b}>{share(turnover.buckets[b])}</td>
                   ))}
                 </tr>
               ))}
             </tbody>
-          </table>
-        </section>
-        <section className="tx-bt-card">
-          <h3>
-            Multiple testing <span className="tx-dim">every run is a trial; the deflated Sharpe ratio counts them all</span>
-          </h3>
+          </DataTable>
+        </Section>
+        <Section title="Multiple testing" info="Every run is a trial. The deflated Sharpe ratio counts all variants and horizons.">
           {trials.error ? (
-            <div className="tx-trials-verdict is-error">This run&apos;s trials were NOT recorded: {trials.error}</div>
+            <EmptyState kind="error" title="Trials were not recorded" compact><InfoTip label="Trial error details">{trials.error}</InfoTip></EmptyState>
           ) : (
             <LabTrials ideaId={trials.ideaId} reloadKey={stamp.hash} />
           )}
           {trials.skipped.length > 0 && (
-            <p className="tx-bt-small tx-dim">Not recorded: {trials.skipped.map((entry) => `${entry.horizon}d (${entry.reason})`).join("; ")}.</p>
+            <Disclosure summary="Unrecorded trials">{trials.skipped.map((entry) => `${entry.horizon}d (${entry.reason})`).join("; ")}</Disclosure>
           )}
-        </section>
+        </Section>
       </div>
     </div>
   );
@@ -212,7 +213,7 @@ export function LabResults({ data }: { data: Ready }) {
 function SplitCells({ pair }: { pair: SpreadPair }) {
   return (
     <>
-      <td className={tone(pair.net.mean)}>{pct(pair.net.mean, 3)}</td>
+      <td className={`is-num ${tone(pair.net.mean)}`}>{pct(pair.net.mean, 3)}</td>
       {tCell(pair.net.t)}
       <td className="tx-dim">{pair.net.n}</td>
     </>
@@ -223,11 +224,11 @@ function QuantileTable({ report }: { report: LabReport }) {
   const first = report.byHorizon[0];
   return (
     <div className="tx-lab-wrap">
-      <table className="tx-bt-table tx-lab-table">
+      <DataTable className="tx-lab-table">
         <thead>
           <tr>
             <th className="is-left">Bucket</th>
-            <th>Stocks</th>
+            <th className="is-num">Stocks</th>
             {report.byHorizon.map((h) => (
               <th key={h.horizon}>{h.horizon}d</th>
             ))}
@@ -237,7 +238,7 @@ function QuantileTable({ report }: { report: LabReport }) {
           {usedBuckets(report).map((b) => (
             <tr key={b} className="is-static">
               <th className="is-left">Q{b + 1}</th>
-              <td>{first ? first.quantiles[b].stocks.toFixed(1) : "—"}</td>
+              <td className="is-num">{first ? first.quantiles[b].stocks.toFixed(1) : "—"}</td>
               {report.byHorizon.map((h: HorizonReport) => (
                 <td key={h.horizon} className={tone(h.quantiles[b].gross)}>
                   {pct(h.quantiles[b].gross, 3)} <span className="tx-dim">({num(h.quantiles[b].t, 1)})</span>
@@ -246,7 +247,7 @@ function QuantileTable({ report }: { report: LabReport }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </DataTable>
     </div>
   );
 }
@@ -254,7 +255,7 @@ function QuantileTable({ report }: { report: LabReport }) {
 /** Cumulative gross spread by horizon (line) and each session's own spread (bars), as an SVG. */
 function DecayChart({ report }: { report: LabReport }) {
   const points = report.decay;
-  if (!points.length) return null;
+  if (!points.length) return <EmptyState title="No decay measured yet" compact />;
   const width = 420;
   const height = 150;
   const pad = { left: 44, right: 8, top: 8, bottom: 20 };

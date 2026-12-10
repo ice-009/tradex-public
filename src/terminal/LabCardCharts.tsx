@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import type { DecayPoint, HorizonReport, LabReport } from "@/core/lab/engine";
+import { EmptyState } from "./kit";
 import { isoDay, num, pct } from "@/core/lab/format";
 
 // The report card's charts (#23), as SVG drawn at the element's real pixel
@@ -87,7 +88,7 @@ export function SpreadEquityChart({ horizon, splitDate }: { horizon: HorizonRepo
   return (
     <div className="tx-card-chart" ref={ref}>
       {days.length < 2 ? (
-        <p className="tx-dim tx-card-empty">Too few non-overlapping {horizon.horizon}-session spreads to draw.</p>
+        <EmptyState title="Too few non-overlapping spreads" compact />
       ) : (
         geo && (
           <svg width={width} height={EQ_HEIGHT} role="img" aria-label={`Cumulative net spread at ${horizon.horizon} sessions: ${pct(final, 1)}`} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
@@ -179,7 +180,7 @@ export function DecayBandChart({ decay, horizons, selected }: { decay: DecayPoin
   return (
     <div className="tx-card-chart" ref={ref}>
       {!points.length ? (
-        <p className="tx-dim tx-card-empty">No decay measured.</p>
+        <EmptyState title="No decay measured yet" compact />
       ) : (
         geo && (
           <svg
@@ -262,7 +263,7 @@ export function QuantileBars({ report, horizon }: { report: LabReport; horizon: 
   return (
     <div className="tx-card-chart" ref={ref}>
       {!rows.length ? (
-        <p className="tx-dim tx-card-empty">No bucket returns at {horizon.horizon} sessions.</p>
+        <EmptyState title="No bucket returns yet" compact />
       ) : (
         geo && (
           <svg width={width} height={Q_HEIGHT} role="img" aria-label={`Bucket returns at ${horizon.horizon} sessions`}>
@@ -272,7 +273,7 @@ export function QuantileBars({ report, horizon }: { report: LabReport; horizon: 
               const v = row.gross ?? 0;
               const top = Math.min(geo.y(0), geo.y(v));
               return (
-                <g key={row.bucket}>
+                <g key={row.bucket} tabIndex={0} role="img" aria-label={`${label(row.bucket)}: ${pct(row.gross, 3)} gross, ${pct(row.net, 3)} net, t ${num(row.t)}, ${row.stocks.toFixed(1)} stocks`}>
                   <rect x={cx - geo.barW / 2} width={geo.barW} y={top} height={Math.max(1, Math.abs(geo.y(v) - geo.y(0)))} className={v >= 0 ? "tx-card-bar is-pos" : "tx-card-bar is-neg"}>
                     <title>{`${label(row.bucket)}: ${pct(row.gross, 3)} gross (t ${num(row.t)}), ${pct(row.net, 3)} net of a long round trip · ${row.stocks.toFixed(1)} stocks a day`}</title>
                   </rect>
