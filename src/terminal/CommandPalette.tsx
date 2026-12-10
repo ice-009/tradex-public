@@ -7,20 +7,22 @@ import { searchSymbols, type SymbolInfo } from "@/client/marketData";
 import { setAsOf, useTimeMachine } from "@/client/timeMachine";
 import { useScreenerFeed } from "@/client/screenerFeed";
 import { FAVORITE_INTERVALS, INTERVAL_META } from "@/core/market/intervals";
-import { DOCK_TABS, PANELS, openDockView } from "./Dock";
+import { DOCK_VIEWS, PANELS, openDockView } from "./Dock";
 import { Icons } from "./icons";
 import { stepIdea } from "./ideaActions";
 import { Glyph, cx } from "./kit";
 import { openReplayPicker } from "./ReplayPill";
-import { DOCK_GROUPS, filterCommands, type Command } from "./shellModel";
-import { LAYOUTS, getState, openSidePanel, setLayout, updateActiveCell, updateScreener, useTerminal, type SidePanel } from "./store";
+import { DOCK_TABS, filterCommands, type Command } from "./shellModel";
+import { LAYOUTS, getState, openSidePanel, setLayout, showMarketTab, updateActiveCell, updateScreener, useTerminal, type MarketTab, type SidePanel } from "./store";
 import { Modal, useTerminalUI } from "./ui";
 import { setTheme } from "./uiPrefs";
 import "./shell.css";
 
 // The command palette (#146): ⌘K / Ctrl+K from anywhere in the terminal. One
-// box finds a symbol, a dock tab, a side panel or an action (new alert, replay
-// a day, toggle theme…), so controls used now and then can leave the screen.
+// box finds a symbol, any dock sub-view ("Scan › Day high/low"; the old tab
+// names still find theirs), a side panel or a Market sub-tab, or an action (new
+// alert, replay a day, toggle theme…), so controls used now and then can leave
+// the screen (#159).
 // ↑ ↓ move, Enter runs, Esc closes. A combobox over a listbox, for screen readers.
 
 interface PaletteCommand extends Command {
@@ -28,14 +30,12 @@ interface PaletteCommand extends Command {
   icon?: React.ReactNode;
 }
 
-const PANEL_NAMES: Record<SidePanel, { label: string; keywords: string }> = {
-  watchlist: { label: "Watchlist", keywords: "lists symbols details setup" },
-  movers: { label: "Market movers", keywords: "gainers losers volume 52-week" },
-  sectors: { label: "Sectors", keywords: "breadth rotation" },
-  results: { label: "Results calendar", keywords: "earnings" },
-  options: { label: "Options", keywords: "iv implied volatility pcr max pain straddle" },
-  alerts: { label: "Alerts", keywords: "price level notify telegram push" },
-};
+/** The Market panel's sub-tabs, each its own entry so "sectors" opens Sectors directly. */
+const MARKET_ENTRIES: Array<{ tab: MarketTab; label: string; keywords: string; icon: keyof typeof Icons }> = [
+  { tab: "movers", label: "Market movers", keywords: "gainers losers volume 52-week", icon: "trending" },
+  { tab: "sectors", label: "Sectors", keywords: "breadth rotation market", icon: "sectors" },
+  { tab: "results", label: "Results calendar", keywords: "earnings market", icon: "calendar" },
+];
 
 /** Show a side panel (never closes it, unlike the widget bar's toggle). */
 function showPanel(panel: SidePanel) {
@@ -74,16 +74,23 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   }, [query]);
 
   const commands = useMemo<PaletteCommand[]>(() => {
-    const tabs: PaletteCommand[] = DOCK_GROUPS.flatMap((group) => group.views)
-      .filter((view) => view !== "paper" || replaying)
-      .map((view) => {
-        const Icon = Icons[DOCK_TABS[view].icon] as (props: { size?: number }) => React.ReactElement;
-        return { id: `tab-${view}`, group: "Tabs", label: DOCK_TABS[view].label, keywords: DOCK_TABS[view].keywords, icon: <Icon size={15} />, run: () => openDockView(view) };
-      });
-    const panels: PaletteCommand[] = PANELS.map((panel) => {
-      const Icon = Icons[panel.icon] as (props: { size?: number }) => React.ReactElement;
-      return { id: `panel-${panel.id}`, group: "Panels", label: PANEL_NAMES[panel.id].label, keywords: PANEL_NAMES[panel.id].keywords, icon: <Icon size={15} />, run: () => showPanel(panel.id) };
-    });
+    const tabs: PaletteCommand[] = DOCK_TABS.flatMap((tab) =>
+      tab.views.map((view): PaletteCommand => {
+        const meta = DOCK_VIEWS[view];
+        const Icon = Icons[meta.icon] as (props: { size?: number }) => React.ReactElement;
+        return { id: `tab-${view}`, group: "Tabs", label: `${tab.label} › ${meta.label}`, keywords: meta.keywords, icon: <Icon size={15} />, run: () => openDockView(view) };
+      }),
+    );
+    const panels: PaletteCommand[] = [
+      ...PANELS.map((panel): PaletteCommand => {
+        const Icon = Icons[panel.icon] as (props: { size?: number }) => React.ReactElement;
+        return { id: `panel-${panel.id}`, group: "Panels", label: panel.label, keywords: panel.keywords, icon: <Icon size={15} />, run: () => showPanel(panel.id) };
+      }),
+      ...MARKET_ENTRIES.map((entry): PaletteCommand => {
+        const Icon = Icons[entry.icon] as (props: { size?: number }) => React.ReactElement;
+        return { id: `market-${entry.tab}`, group: "Panels", label: entry.label, keywords: entry.keywords, icon: <Icon size={15} />, run: () => showMarketTab(entry.tab) };
+      }),
+    ];
     const resolvedDark = () => typeof document !== "undefined" && document.documentElement.dataset.theme === "dark";
     const actions: PaletteCommand[] = [
       { id: "symbol", group: "Actions", label: "Change symbol", keywords: "search ticker stock", hint: "A–Z", icon: <Icons.search size={15} />, run: () => ui.openSearch() },

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { formatPrice } from "@/core/format";
 import type { MarketRow, SectorStat } from "@/core/screener/screens";
 import type { SectorIndexStat } from "@/core/screener/sectorIndex";
-import { addPresetList, toggleShortlist, updateActiveCell, updateScreener, useTerminal, type SidePanel } from "./store";
+import { addPresetList, toggleShortlist, updateActiveCell, updateScreener, useTerminal, type MarketTab } from "./store";
 import { loadResultsCalendar, refreshScreener, resultsNote, useScreenerFeed, type ResultsEvent } from "@/client/screenerFeed";
 import { openIdea } from "./ideaActions";
 import { SymbolLogo } from "./Watchlist";
@@ -16,8 +16,8 @@ import { istParts } from "@/core/market/session";
 const pct = (value: number, digits = 2) => (Number.isFinite(value) ? `${value >= 0 ? "+" : ""}${value.toFixed(digits)}%` : "—");
 const tone = (value: number) => (value > 0 ? "is-up" : value < 0 ? "is-down" : "");
 
-/** Movers / Sectors / Results: the other sidebar panels (the watchlist is its own component). */
-export function MarketPanel({ panel }: { panel: Exclude<SidePanel, "watchlist" | "alerts" | "options"> }) {
+/** The Market side panel's sub-tabs (#159): Movers, Sectors and the Results calendar. */
+export function MarketPanel({ panel }: { panel: MarketTab }) {
   if (panel === "movers") return <Movers />;
   if (panel === "sectors") return <Sectors />;
   return <Results />;

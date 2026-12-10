@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import type { Tool } from "@/chart/types";
@@ -35,7 +35,8 @@ import { LAYOUTS, addToWatchlist, engines, getState, setTool, toggleWatchlist, u
 import { TerminalUIContext, type TerminalUI } from "./ui";
 import { useScreenerPolling } from "@/client/screenerFeed";
 import { stepIdea } from "./ideaActions";
-import { BottomDock, WidgetBar } from "./Dock";
+import { BottomDock, DOCK_PANEL_ID, WidgetBar } from "./Dock";
+import type { DockView } from "./shellModel";
 import { Splitter } from "./Splitter";
 import { NARROW_MAX_WIDTH, isPhoneWidth } from "./breakpoints";
 import { api } from "@/client/api";
@@ -45,7 +46,7 @@ import { DEFAULT_SIZES, addPresetList, setSizes, setState, type LayoutId } from 
  * Bottom panels that read today's data (Compare scores today's quotes, Day High/Low is a live
  * scan) or periods up to today (backtests, the Lab): off in the Time Machine, with the reason.
  */
-const PAST_OFF: Partial<Record<string, string>> = {
+const PAST_OFF: Partial<Record<DockView, string>> = {
   compare: "Compare (it scores today's data)",
   highlow: "The Day High/Low scan (it is live)",
   backtest: "The backtester (its periods run up to today)",
@@ -91,11 +92,19 @@ function Workspace() {
   const [layoutDialog, setLayoutDialog] = useState<LayoutDialogState | null>(null);
   const [palette, setPalette] = useState(false);
   const [shortcuts, setShortcuts] = useState(false);
+  const centerRef = useRef<HTMLDivElement>(null);
   useScreenerPolling(useTerminal((state) => state.screener.universe));
   // The Time Machine shows a past day: live-only panels and watchers are off.
   const pastDay = useTimeMachine((state) => state.asOf !== null);
   useHighLowPolling(screenerOpen && screenerView === "highlow" && !pastDay);
   usePlanPolling();
+
+  // The dock's sub-view tabs control the open panel: give it the id their aria-controls names.
+  // (The panels are direct children of .tx-center, which their CSS relies on, so no wrapper.)
+  useLayoutEffect(() => {
+    const panel = screenerOpen ? centerRef.current?.querySelector(":scope > .tx-scr") : null;
+    if (panel && !panel.id) panel.id = `${DOCK_PANEL_ID}-panel`;
+  });
 
   // First run after this update: make the full F&O list the default watchlist (once — later changes stick).
   useEffect(() => {
@@ -204,31 +213,10 @@ function Workspace() {
         {/* has-panel: on phones the open bottom panel takes the whole body (globals.css, "Phones"). */}
         <div className={`tx-body ${screenerOpen ? "has-panel" : ""}`}>
           <DrawingToolbar />
-          <div className={`tx-center ${screenerOpen && screenerMax ? "is-max" : ""}`}>
+          <div ref={centerRef} className={`tx-center ${screenerOpen && screenerMax ? "is-max" : ""}`}>
             <ChartGrid layout={layout} cellCount={cellCount} activeCell={activeCell} />
             <LayoutGuide />
-            {screenerOpen &&
-              (pastDay && PAST_OFF[screenerView] ? (
-                <LiveOnly what={PAST_OFF[screenerView]} />
-              ) : screenerView === "compare" ? (
-                <ComparePanel />
-              ) : screenerView === "highlow" ? (
-                <HighLowPanel />
-              ) : screenerView === "backtest" ? (
-                <BacktestPanel />
-              ) : screenerView === "lab" ? (
-                <LabPanel />
-              ) : screenerView === "plan" ? (
-                <PlanPanel />
-              ) : screenerView === "paper" ? (
-                <PaperPanel />
-              ) : screenerView === "flow" ? (
-                <FlowPanel />
-              ) : screenerView === "value" ? (
-                <ValuePanel />
-              ) : (
-                <ScreenerPanel />
-              ))}
+            {screenerOpen && <DockPanel view={screenerView} pastDay={pastDay} />}
             <BottomDock />
           </div>
           {watchlistOpen && <Watchlist />}
@@ -255,6 +243,38 @@ function Workspace() {
       <QualityAlertWatcher />
     </TerminalUIContext.Provider>
   );
+}
+
+/**
+ * The open dock sub-view (#159). Trade: Today, Positions (your open trades, or the replay's
+ * paper trades in the Time Machine), Intraday (Flow), Journal. Scan: Setups (Explore), Compare,
+ * Day high/low. Research: Value, Backtest, Lab.
+ */
+function DockPanel({ view, pastDay }: { view: DockView; pastDay: boolean }) {
+  const off = pastDay ? PAST_OFF[view] : undefined;
+  if (off) return <LiveOnly what={off} />;
+  switch (view) {
+    case "plan":
+      return <PlanPanel part="today" />;
+    case "positions":
+      return pastDay ? <PaperPanel /> : <PlanPanel part="positions" />;
+    case "journal":
+      return <PlanPanel part="journal" />;
+    case "flow":
+      return <FlowPanel />;
+    case "compare":
+      return <ComparePanel />;
+    case "highlow":
+      return <HighLowPanel />;
+    case "value":
+      return <ValuePanel />;
+    case "backtest":
+      return <BacktestPanel />;
+    case "lab":
+      return <LabPanel />;
+    default:
+      return <ScreenerPanel />;
+  }
 }
 
 const MIN_SHARE = 0.2;

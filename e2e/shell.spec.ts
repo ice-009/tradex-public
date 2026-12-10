@@ -1,9 +1,10 @@
-import { expect, openTerminal, test } from "./fixtures";
+import { expect, openDockTab, openTerminal, test } from "./fixtures";
 
-// The terminal's shell (#146): the ⌘K command palette, the Live / Replay pill,
-// the dock's two groups, the collapsible symbol card and the shortcuts list.
+// The terminal's shell (#146, #159): the ⌘K command palette, the Live / Replay
+// pill, the dock's three tabs and their sub-views, the side rail's five panels
+// and the shortcuts list.
 
-test("⌘K finds a side panel and a dock tab; ? lists the shortcuts", async ({ page }) => {
+test("⌘K finds a side panel's sub-tab and any dock sub-view; ? lists the shortcuts", async ({ page }) => {
   await openTerminal(page);
   await page.keyboard.press("Control+k");
   const palette = page.getByRole("dialog", { name: "Command palette" });
@@ -11,13 +12,21 @@ test("⌘K finds a side panel and a dock tab; ? lists the shortcuts", async ({ p
   await palette.getByRole("combobox", { name: "Command" }).fill("sectors");
   await palette.getByRole("option", { name: "Sectors", exact: true }).click();
   await expect(palette).toHaveCount(0);
-  await expect(page.locator(".tx-side-head")).toContainText("Sectors");
+  // Sectors is a sub-tab of the Market panel now.
+  await expect(page.locator(".tx-side").getByRole("tab", { name: "Sectors" })).toHaveAttribute("aria-selected", "true");
 
-  // Initials find a tab: "dhl" → Day High/Low.
+  // Initials find a sub-view: "dhl" → Scan › Day high/low.
   await page.getByRole("button", { name: "Command palette" }).click();
   await page.getByRole("combobox", { name: "Command" }).fill("dhl");
-  await page.getByRole("option", { name: /Day High\/Low/ }).click();
-  await expect(page.locator(".tx-dock-tab.is-active")).toContainText("Day High/Low");
+  await page.getByRole("option", { name: "Scan › Day high/low" }).click();
+  await expect(page.locator(".tx-dock-tab.is-active")).toContainText("Scan");
+  await expect(page.locator(".tx-dock").getByRole("tab", { name: /^Day high\/low/ })).toHaveAttribute("aria-selected", "true");
+
+  // The old tab names still find theirs: "plan" → Trade › Today.
+  await page.getByRole("button", { name: "Command palette" }).click();
+  await page.getByRole("combobox", { name: "Command" }).fill("plan");
+  await expect(page.getByRole("option").first()).toHaveText(/Trade › Today/);
+  await page.keyboard.press("Escape");
 
   await page.keyboard.press("?");
   await expect(page.getByRole("dialog", { name: "Keyboard shortcuts" })).toContainText("Next idea");
@@ -40,21 +49,56 @@ test("the Live pill opens Replay a day; the Replaying chip goes back to live", a
   await expect(pill).not.toContainText("Replaying");
 });
 
-test("the dock groups its tabs and the symbol card starts as a strip, remembered", async ({ page }) => {
+test("three dock tabs with sub-views; each tab reopens on its last one; five side panels", async ({ page }) => {
   await openTerminal(page);
-  await expect(page.getByRole("group", { name: "Trade" })).toContainText("Plan");
-  await expect(page.getByRole("group", { name: "Research" })).toContainText("Backtest");
-  await expect(page.locator(".tx-dock")).not.toContainText("previous / next idea");
+  const dock = page.locator(".tx-dock");
+  await expect(dock.locator(".tx-dock-tab")).toHaveText([/^Trade/, /^Scan/, /^Research/]);
+  await expect(dock).not.toContainText("previous / next idea");
 
-  const strip = page.locator(".tx-symstrip");
-  await expect(strip).toHaveAttribute("aria-expanded", "false");
-  await expect(page.locator(".tx-symcard")).toHaveCount(0);
-  await strip.click();
+  // Trade opens on Today, with its four sub-views as tabs; the open panel is what they control.
+  await openDockTab(page, "Today");
+  const views = dock.getByRole("tablist", { name: "Trade views" });
+  await expect(views.getByRole("tab")).toHaveText([/^Today/, /^Positions/, /^Intraday/, /^Journal/]);
+  await expect(page.locator(`#${await views.getByRole("tab", { selected: true }).getAttribute("aria-controls")}`)).toBeVisible();
+
+  // Pick Journal, go to Scan › Compare, come back: Trade reopens on Journal, and Scan on Compare.
+  await openDockTab(page, "Journal");
+  await expect(page.locator(".tx-coach")).toBeVisible();
+  await openDockTab(page, "Compare");
+  await dock.locator(".tx-dock-tab", { hasText: /^Trade/ }).click();
+  await expect(dock.getByRole("tab", { name: /^Journal/ })).toHaveAttribute("aria-selected", "true");
+  await dock.locator(".tx-dock-tab", { hasText: /^Scan/ }).click();
+  await expect(dock.getByRole("tab", { name: /^Compare/ })).toHaveAttribute("aria-selected", "true");
+  // Arrow keys move along the sub-views (kit Tabs).
+  await dock.getByRole("tab", { name: /^Compare/ }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(dock.getByRole("tab", { name: /^Day high\/low/ })).toHaveAttribute("aria-selected", "true");
+  // Clicking the open tab closes the panel.
+  await dock.locator(".tx-dock-tab", { hasText: /^Scan/ }).click();
+  await expect(page.locator(".tx-center > .tx-scr")).toHaveCount(0);
+
+  // The rail: five panels. Market holds movers, sectors and results; Setup the charted stock's card.
+  const rail = page.getByRole("navigation", { name: "Side panels" });
+  await expect(rail.getByRole("button")).toHaveCount(5);
+  await rail.getByRole("button", { name: "Market panel" }).click();
+  await expect(page.locator(".tx-side").getByRole("tablist", { name: "Market views" }).getByRole("tab")).toHaveText([/^Movers/, /^Sectors/, /^Results/]);
+  await rail.getByRole("button", { name: "Setup panel" }).click();
   await expect(page.locator(".tx-symcard")).toBeVisible();
-  await page.reload();
-  await expect(page.locator(".tx-symstrip")).toHaveAttribute("aria-expanded", "true");
-  await page.locator(".tx-symstrip").click();
-  await expect(page.locator(".tx-symcard")).toHaveCount(0);
+  await expect(page.locator(".tx-side-head")).toContainText("NIFTY");
+});
+
+test("a store from the eight-tab dock moves to its sub-view and panel", async ({ page }) => {
+  // What the terminal saved before #159: the Paper tab open, the results calendar in the sidebar.
+  await page.addInitScript(() => {
+    if (window.sessionStorage.getItem("e2e-old-store")) return;
+    window.sessionStorage.setItem("e2e-old-store", "1");
+    const old = { fnoSeeded: true, futuresDefaults: true, planIntroduced: true, watchlistOpen: true, sidePanel: "results", screener: { open: true, view: "paper" } };
+    window.localStorage.setItem("tradex.terminal.v1", JSON.stringify(old));
+  });
+  await openTerminal(page);
+  // Paper (outside a replay) → Trade › Positions; the results panel → Market › Results.
+  await expect(page.locator(".tx-dock").getByRole("tab", { name: /^Positions/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".tx-side").getByRole("tab", { name: /^Results/ })).toHaveAttribute("aria-selected", "true");
 });
 
 test.describe("tablet (820 px)", () => {

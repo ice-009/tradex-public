@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { getState, openSidePanel, updateScreener, useTerminal, type SidePanel } from "./store";
-import { IconButton } from "./kit";
-import { DOCK_GROUPS, IDEA_VIEWS, type DockView } from "./shellModel";
+import { IconButton, Tabs, cx } from "./kit";
+import { DOCK_TABS, IDEA_VIEWS, badgeText, tabOf, type DockTab, type DockView } from "./shellModel";
 import "./shell.css";
 import { useScreenerFeed } from "@/client/screenerFeed";
 import { stepIdea } from "./ideaActions";
@@ -16,66 +16,99 @@ import { useTimeMachine } from "@/client/timeMachine";
 import { usePaperFeed } from "@/client/paperFeed";
 import { useAlerts } from "@/client/alertsFeed";
 
-/** Each dock tab: its name, short name on a phone, icon and tooltip. Also the command palette's "Tabs". */
-export const DOCK_TABS: Record<DockView, { label: string; short?: string; icon: keyof typeof Icons; title: string; keywords?: string }> = {
-  plan: { label: "Plan", icon: "target", title: "Today's trade plan: which setups to take, how many lots, and what to do with your open trades", keywords: "trades journal coach" },
-  paper: { label: "Paper", icon: "ticket", title: "Paper trades in this Time Machine replay, graded as of the day shown", keywords: "replay trades" },
-  screener: { label: "Explore", icon: "screener", title: "Explore every screen's matches: BTST, swing and 15–30 day setups", keywords: "screener ideas setups btst swing" },
-  compare: { label: "Compare", icon: "list", title: "Score and rank the stocks in a list to pick the best one", keywords: "rank score" },
-  flow: { label: "Flow", icon: "trending", title: "Intraday Flow: the strongest and weakest F&O stocks right now", keywords: "intraday board" },
-  highlow: { label: "Day High/Low", short: "Hi/Lo", icon: "chevronUp", title: "F&O stocks making a new day high or low, in cash or futures. Scans only while this panel is open, to save API calls.", keywords: "breakout new high low" },
-  backtest: { label: "Backtest", icon: "patterns", title: "Backtest the screens as one account: equity curve, drawdown, costs, in- vs out-of-sample", keywords: "equity drawdown" },
-  lab: { label: "Lab", icon: "indicators", title: "Signal Lab: test any signal or screen — quintile returns, long–short spread with Newey–West t-stats, regimes, decay and turnover, net of futures costs", keywords: "signal research quintile" },
-  value: { label: "Value", icon: "star", title: "Value: a full-market long-term shortlist of cheap, good businesses, with a model portfolio and an entry plan", keywords: "fundamentals long term portfolio" },
+/** The dock's three tabs: icon and tooltip. */
+const TAB_META: Record<DockTab, { icon: keyof typeof Icons; title: string }> = {
+  trade: { icon: "ticket", title: "Trade: today's plan ideas, your open positions, the intraday Flow board and your journal" },
+  scan: { icon: "screener", title: "Scan: every screen's setups, Compare a list, and stocks at a new day high or low" },
+  research: { icon: "patterns", title: "Research: the long-term Value screen, the Backtester and the Signal Lab" },
 };
 
-/** Research tabs open maximized: they want the room. */
+/**
+ * Each sub-view: its name in the dock, and how ⌘K finds it (the old tab's name
+ * among the keywords, so "plan", "explore" or "flow" still find it).
+ */
+export const DOCK_VIEWS: Record<DockView, { label: string; icon: keyof typeof Icons; keywords: string }> = {
+  plan: { label: "Today", icon: "target", keywords: "plan ideas setups take lots coach" },
+  positions: { label: "Positions", icon: "ticket", keywords: "open trades paper replay holdings" },
+  flow: { label: "Intraday", icon: "trending", keywords: "flow board strongest weakest" },
+  journal: { label: "Journal", icon: "list", keywords: "closed trades coach review" },
+  screener: { label: "Setups", icon: "screener", keywords: "explore screener ideas btst swing" },
+  compare: { label: "Compare", icon: "list", keywords: "rank score list" },
+  highlow: { label: "Day high/low", icon: "chevronUp", keywords: "breakout new high low hi lo" },
+  value: { label: "Value", icon: "star", keywords: "fundamentals long term portfolio" },
+  backtest: { label: "Backtest", icon: "patterns", keywords: "equity drawdown" },
+  lab: { label: "Lab", icon: "indicators", keywords: "signal research quintile" },
+};
+
+/** Research sub-views (and the Flow board) open maximized: they want the room. */
 const OPENS_MAXIMIZED: readonly DockView[] = ["backtest", "lab", "value", "flow"];
 
-/** Open a dock tab (or close the panel when that tab is already open, as a click on it does). */
-export function toggleDockView(view: DockView) {
-  const { open, view: current } = getState().screener;
-  updateScreener(open && current === view ? { open: false, maximized: false } : { open: true, view, ...(OPENS_MAXIMIZED.includes(view) ? { maximized: true } : {}) });
-}
-
-/** Open a dock tab, leaving it open if it already is (the command palette). */
+/** Open a sub-view (and maximize the panel for those that want the room). */
 export function openDockView(view: DockView) {
   const { open, view: current } = getState().screener;
-  if (!open || current !== view) toggleDockView(view);
+  if (open && current === view) return;
+  updateScreener({ open: true, view, ...(OPENS_MAXIMIZED.includes(view) ? { maximized: true } : {}) });
+}
+
+/** A dock tab's button: open it on its last sub-view, or close the panel when it is already open. */
+export function toggleDockTab(tab: DockTab) {
+  const { open, view, lastViews } = getState().screener;
+  if (open && tabOf(view) === tab) updateScreener({ open: false, maximized: false });
+  else openDockView(lastViews[tab]);
+}
+
+/** The counts behind the dock's badges and sub-tab counts (one place, so they agree). */
+function useDockCounts() {
+  const open = useTerminal((state) => state.screener.open);
+  const view = useTerminal((state) => state.screener.view);
+  const listSize = useTerminal((state) => state.watchlist.length);
+  const hlTotals = useHighLowFeed((feed) => feed.totals);
+  const hlLive = useHighLowFeed((feed) => feed.status === "live");
+  const ideas = useScreenerFeed((feed) => feed.ideas.size);
+  const scanError = useScreenerFeed((feed) => feed.data?.status === "error");
+  const plan = useDailyPlan();
+  const planned = plan?.ideas.filter((idea) => idea.size.status === "ok").length ?? 0;
+  const replaying = useTimeMachine((state) => state.asOf !== null);
+  const paperOpen = usePaperFeed((feed) => (feed.data ? feed.data.summary.open + feed.data.summary.pending : 0));
+  const liveOpen = usePlanFeed((feed) => (feed.trades?.trades ?? []).filter((trade) => trade.status === "open").length);
+  const urgent = usePlanFeed((feed) => Object.values(feed.trades?.tracks ?? {}).filter((track) => track.urgent).length);
+  // In a replay, Positions shows the replay's paper trades.
+  const positions = replaying ? paperOpen : liveOpen;
+  const views: Partial<Record<DockView, number | null>> = {
+    plan: planned || null,
+    positions: positions || null,
+    screener: ideas || null,
+    compare: listSize,
+    highlow: hlTotals.highs + hlTotals.lows || null,
+  };
+  return { open, view, views, planned, positions, replaying, urgent, ideas, scanError, hlLive: hlLive && open && view === "highlow" };
 }
 
 /**
- * Bottom panel strip, always visible under the charts (like a trading
- * platform's bottom panel): its tabs in two groups, Trade and Research, with a
- * divider (#146); the previous / next idea arrows while a list of ideas is open;
- * maximize and collapse. The tabs scroll sideways inside their own strip when
- * they don't fit (phones, iPad portrait), where they show an icon and a short
- * name, so the collapse button stays in reach and the strip never widens the
- * page (#139).
+ * The bottom dock (#159), always visible under the charts: three tabs, Trade,
+ * Scan and Research, each with one badge ("2 open · 5 ideas"); while one is
+ * open, its sub-views follow as kit Tabs with counts; then the previous / next
+ * idea arrows (while a list of ideas is open or the chart is on one), maximize
+ * and collapse. A tab reopens on its last sub-view, and ⌘K jumps to any of them.
+ * When the row doesn't fit (a phone, an iPad, a small laptop with the sidebar
+ * open), the sub-views take a row of their own above the tabs; the strips
+ * scroll sideways inside themselves, so the dock never widens the page (#139).
  */
 export function BottomDock() {
-  const open = useTerminal((state) => state.screener.open);
   const maximized = useTerminal((state) => state.screener.maximized);
-  const view = useTerminal((state) => state.screener.view);
-  const listSize = useTerminal((state) => state.watchlist.length);
   const symbol = useTerminal((state) => state.cells[state.activeCell].symbol);
-  const hlTotals = useHighLowFeed((feed) => feed.totals);
-  const hlStatus = useHighLowFeed((feed) => feed.status);
-  const ideas = useScreenerFeed((feed) => feed.ideas.size);
+  const counts = useDockCounts();
+  const { open, view } = counts;
+  const ideas = counts.ideas;
   const onIdea = useScreenerFeed((feed) => feed.ideas.has(symbol));
-  const status = useScreenerFeed((feed) => feed.data?.status);
-  const plan = useDailyPlan();
-  const planned = plan?.ideas.filter((idea) => idea.size.status === "ok").length ?? 0;
-  const pastDay = useTimeMachine((state) => state.asOf !== null);
-  const paperOpen = usePaperFeed((feed) => (feed.data ? feed.data.summary.open + feed.data.summary.pending : 0));
-  const urgent = usePlanFeed((feed) => Object.values(feed.trades?.tracks ?? {}).filter((track) => track.urgent).length);
   const tabsRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const stacked = useStacked(dockRef, open, view);
+  const activeTab = tabOf(view);
   // The arrows step through the screener's ideas: shown while a list of them is open, or the chart is on one.
   const stepping = ideas > 0 && ((open && IDEA_VIEWS.includes(view)) || onIdea);
 
-  // Keep the open tab in view in the scrolling strip: when it opens (also from elsewhere), when
-  // the strip narrows (the idea arrows appear, the phone turns) and when a tab before it widens
-  // (a count arrives).
+  // Keep the open tab in view in the scrolling strip (a phone, a count arriving).
   useEffect(() => {
     const strip = tabsRef.current;
     if (!strip) return;
@@ -94,81 +127,72 @@ export function BottomDock() {
     return () => observer.disconnect();
   }, [open, view]);
 
-  /** What follows a tab's name: counts, dots. */
-  const extra = (tab: DockView) => {
-    switch (tab) {
-      case "plan":
-        return (
-          <>
-            {planned > 0 && <span className="tx-dock-count">{planned}</span>}
-            {urgent > 0 && <span className="tx-dock-dot is-error" title={`${urgent} open trade${urgent === 1 ? " needs" : "s need"} action today`} />}
-          </>
-        );
-      case "paper":
-        return paperOpen > 0 && <span className="tx-dock-count">{paperOpen}</span>;
-      case "screener":
-        return (
-          <>
-            {ideas > 0 && <span className="tx-dock-count">{ideas}</span>}
-            {status === "error" && <span className="tx-dock-dot is-error" title="No data" />}
-          </>
-        );
-      case "compare":
-        return <span className="tx-dock-count is-muted">{listSize}</span>;
-      case "highlow":
-        return (
-          <>
-            {hlStatus === "live" && open && view === "highlow" && <span className="tx-hl-live" aria-hidden />}
-            <span className="tx-dock-hl">
-              <span className="is-up">▲{hlTotals.highs}</span>
-              <span className="is-down">▼{hlTotals.lows}</span>
-            </span>
-          </>
-        );
-      default:
-        return null;
+  /** The one badge after a tab's name. */
+  const badge = (tab: DockTab) => {
+    if (tab === "trade") {
+      const text = badgeText([
+        [counts.positions, counts.replaying ? "paper" : "open"],
+        [counts.planned, counts.planned === 1 ? "idea" : "ideas"],
+      ]);
+      return (
+        <>
+          {text && <span className="tx-dock-badge">{text}</span>}
+          {counts.urgent > 0 && <span className="tx-dock-dot is-error" title={`${counts.urgent} open trade${counts.urgent === 1 ? " needs" : "s need"} action today`} />}
+        </>
+      );
     }
+    if (tab === "scan")
+      return (
+        <>
+          {counts.ideas > 0 && <span className="tx-dock-badge">{badgeText([[counts.ideas, counts.ideas === 1 ? "setup" : "setups"]])}</span>}
+          {counts.scanError && <span className="tx-dock-dot is-error" title="No data" />}
+          {counts.hlLive && <span className="tx-hl-live" title="Day high/low: scanning live" />}
+        </>
+      );
+    return null;
   };
 
+  const group = DOCK_TABS.find((tab) => tab.id === activeTab)!;
+  const subItems = group.views.map((item) => ({ value: item, label: DOCK_VIEWS[item].label, count: counts.views[item] }));
+
   return (
-    <div className="tx-dock">
-      <div className="tx-dock-tabs" ref={tabsRef}>
-        {DOCK_GROUPS.map((group, index) => (
-          <div key={group.id} className="tx-dock-group" role="group" aria-label={group.label}>
-            {index > 0 && <span className="tx-dock-divider" aria-hidden="true" />}
-            {group.views
-              .filter((tab) => tab !== "paper" || pastDay || view === "paper")
-              .map((tab) => {
-                const meta = DOCK_TABS[tab];
-                const Icon = Icons[meta.icon] as (props: { size?: number }) => React.ReactElement;
-                const active = open && view === tab;
-                return (
-                  <button
-                    type="button"
-                    key={tab}
-                    className={`tx-dock-tab ${active ? "is-active" : ""}`}
-                    aria-pressed={active}
-                    onClick={() => toggleDockView(tab)}
-                    title={meta.title}
-                    data-testid={tab === "paper" ? "dock-paper" : undefined}
-                  >
-                    {/* The full name first: tests and screen readers read it; a phone shows the icon and short name. */}
-                    <span className={meta.short ? "tx-dock-label has-short" : "tx-dock-label"}>{meta.label}</span>
-                    {meta.short && (
-                      <span className="tx-dock-short" aria-hidden="true">
-                        {meta.short}
-                      </span>
-                    )}
-                    <span className="tx-dock-icon" aria-hidden="true">
-                      <Icon size={14} />
-                    </span>
-                    {extra(tab)}
-                  </button>
-                );
-              })}
-          </div>
-        ))}
+    <div ref={dockRef} className={cx("tx-dock", open && "has-sub", stacked && "is-stacked")}>
+      <div className="tx-dock-tabs" ref={tabsRef} role="group" aria-label="Dock">
+        {DOCK_TABS.map((tab) => {
+          const meta = TAB_META[tab.id];
+          const Icon = Icons[meta.icon] as (props: { size?: number }) => React.ReactElement;
+          const active = open && activeTab === tab.id;
+          return (
+            <button
+              type="button"
+              key={tab.id}
+              className={cx("tx-dock-tab", active && "is-active")}
+              aria-pressed={active}
+              onClick={() => toggleDockTab(tab.id)}
+              title={meta.title}
+            >
+              <span className="tx-dock-icon" aria-hidden="true">
+                <Icon size={14} />
+              </span>
+              <span className="tx-dock-label">{tab.label}</span>
+              {badge(tab.id)}
+            </button>
+          );
+        })}
       </div>
+      {open && (
+        <>
+          <span className="tx-dock-divider" aria-hidden="true" />
+          <Tabs
+            id={DOCK_PANEL_ID}
+            label={`${group.label} views`}
+            className="tx-dock-sub"
+            items={subItems}
+            value={view}
+            onChange={(next) => openDockView(next)}
+          />
+        </>
+      )}
       <span className="tx-tb-spacer" />
       {stepping && (
         <span className="tx-dock-steps" role="group" aria-label="Ideas">
@@ -201,34 +225,75 @@ export function BottomDock() {
   );
 }
 
-export const PANELS: Array<{ id: SidePanel; title: string; icon: keyof typeof Icons }> = [
-  { id: "watchlist", title: "Watchlists, details and trade setup", icon: "list" },
-  { id: "movers", title: "Market movers: gainers, losers, volume, 52-week highs", icon: "trending" },
-  { id: "sectors", title: "Sector performance and breadth", icon: "sectors" },
-  { id: "results", title: "Results calendar (NSE)", icon: "calendar" },
-  { id: "options", title: "Options: implied volatility, skew, put–call ratio, max pain and the move the straddle prices (NSE F&O archive)", icon: "options" },
-  { id: "alerts", title: "Alerts: price levels, % moves, plan and trade alerts (checked on the server)", icon: "bell" },
+/**
+ * Whether the dock's row is too narrow for the tabs, the sub-views and the buttons together.
+ * Measured from their own widths (not the strips', which shrink), so stacking doesn't undo itself.
+ */
+function useStacked(ref: React.RefObject<HTMLDivElement | null>, open: boolean, view: DockView): boolean {
+  const [stacked, setStacked] = useState(false);
+  useLayoutEffect(() => {
+    const dock = ref.current;
+    if (!dock || !open) {
+      setStacked(false);
+      return;
+    }
+    const width = (el: Element) => (el as HTMLElement).offsetWidth;
+    const measure = () => {
+      const sub = dock.querySelector(":scope > .tx-dock-sub");
+      if (!sub) return;
+      const tabs = [...sub.children].reduce((sum, tab) => sum + width(tab), 0);
+      const rest = [...dock.children].filter((el) => el !== sub && !el.matches(".tx-tb-spacer, .tx-dock-divider")).reduce((sum, el) => sum + width(el), 0);
+      // + the divider, the gaps and the dock's padding.
+      setStacked(tabs + rest + 40 > dock.clientWidth);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(dock);
+    for (const el of dock.querySelectorAll(".tx-dock-tab, .tx-dock-sub > *")) observer.observe(el);
+    return () => observer.disconnect();
+  }, [ref, open, view]);
+  return stacked;
+}
+
+/** The kit Tabs' id for the dock's sub-views; the open panel carries `${id}-panel` (Terminal.tsx). */
+export const DOCK_PANEL_ID = "tx-dock-view";
+
+/**
+ * The right rail's five side panels (#159), in order. Market holds movers,
+ * sectors and the results calendar as sub-tabs; Setup is the charted stock's
+ * setup card and its day. Also the command palette's "Panels".
+ */
+export const PANELS: Array<{ id: SidePanel; label: string; title: string; icon: keyof typeof Icons; keywords: string }> = [
+  { id: "watchlist", label: "Watchlist", title: "Watchlists", icon: "list", keywords: "lists symbols" },
+  { id: "market", label: "Market", title: "Market: movers, sectors and the results calendar", icon: "trending", keywords: "movers gainers losers sectors breadth results earnings" },
+  { id: "options", label: "Options", title: "Options: implied volatility, skew, put–call ratio, max pain and the move the straddle prices (NSE F&O archive)", icon: "options", keywords: "iv implied volatility pcr max pain straddle" },
+  { id: "alerts", label: "Alerts", title: "Alerts: price levels, % moves, plan and trade alerts (checked on the server)", icon: "bell", keywords: "price level notify telegram push" },
+  { id: "setup", label: "Setup", title: "Setup: the charted stock's trade setup and its day", icon: "target", keywords: "details trade setup order ticket day range" },
 ];
 
-/** Narrow icon strip on the far right: side panels and the bottom panel. (Next / previous idea: the dock's arrows, [ ] and ⌘K.) */
-export function WidgetBar() {
-  const open = useTerminal((state) => state.watchlistOpen);
-  const panel = useTerminal((state) => state.sidePanel);
-  const screenerOpen = useTerminal((state) => state.screener.open);
-  const ideas = useScreenerFeed((feed) => feed.ideas.size);
+/** How many of your stocks (the open list and the screener's ideas) report results within three days. */
+export function useResultsSoon(): number {
   const watchlist = useTerminal((state) => state.watchlist);
   const events = useScreenerFeed((feed) => feed.results?.events);
   const ideaMap = useScreenerFeed((feed) => feed.ideas);
-  const alertRules = useAlerts((state) => state.rules);
-  const armedAlerts = useMemo(() => alertRules.filter((rule) => rule.kind === "move" || rule.triggeredAt === null).length, [alertRules]);
-  const firedAlerts = useAlerts((state) => state.firedLastDay);
-  // Only stocks you'd act on — the open list and current screener ideas — not the whole market.
-  const resultsSoon = useMemo(() => {
+  return useMemo(() => {
     if (!events?.length) return 0;
     const mine = new Set([...watchlist, ...ideaMap.keys()]);
     const today = istParts().day;
     return new Set(events.filter((event) => mine.has(event.symbol) && event.date >= today && event.date <= today + 3 * 86_400_000).map((event) => event.symbol)).size;
   }, [events, watchlist, ideaMap]);
+}
+
+/** Narrow icon strip on the far right: the five side panels. (The bottom panel: the dock under the charts.) */
+export function WidgetBar() {
+  const open = useTerminal((state) => state.watchlistOpen);
+  const panel = useTerminal((state) => state.sidePanel);
+  const symbol = useTerminal((state) => state.cells[state.activeCell].symbol);
+  const setups = useScreenerFeed((feed) => feed.ideas.get(symbol)?.hits.length ?? 0);
+  const alertRules = useAlerts((state) => state.rules);
+  const armedAlerts = useMemo(() => alertRules.filter((rule) => rule.kind === "move" || rule.triggeredAt === null).length, [alertRules]);
+  const firedAlerts = useAlerts((state) => state.firedLastDay);
+  const resultsSoon = useResultsSoon();
 
   return (
     <nav className="tx-widgetbar" aria-label="Side panels">
@@ -240,6 +305,7 @@ export function WidgetBar() {
             key={entry.id}
             className={`tx-widget-btn ${open && panel === entry.id ? "is-active" : ""}`}
             title={entry.title}
+            aria-label={`${entry.label} panel`}
             aria-pressed={open && panel === entry.id}
             onClick={() => openSidePanel(entry.id)}
           >
@@ -249,24 +315,19 @@ export function WidgetBar() {
                 {firedAlerts || armedAlerts}
               </span>
             )}
-            {entry.id === "results" && resultsSoon > 0 && (
+            {entry.id === "market" && resultsSoon > 0 && (
               <span className="tx-widget-badge is-muted" title={`${resultsSoon} of your stocks report results within 3 days`}>
                 {resultsSoon > 99 ? "99+" : resultsSoon}
+              </span>
+            )}
+            {entry.id === "setup" && setups > 0 && (
+              <span className="tx-widget-badge" title={`${symbol}: ${setups} setup${setups === 1 ? "" : "s"} today`}>
+                {setups}
               </span>
             )}
           </button>
         );
       })}
-      <span className="tx-widget-sep" />
-      <button
-        type="button"
-        className={`tx-widget-btn ${screenerOpen ? "is-active" : ""}`}
-        title="Stock screener"
-        onClick={() => updateScreener({ open: !screenerOpen, maximized: false })}
-      >
-        <Icons.screener size={19} />
-        {ideas > 0 && <span className="tx-widget-badge">{ideas > 99 ? "99+" : ideas}</span>}
-      </button>
     </nav>
   );
 }
