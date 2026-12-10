@@ -2,11 +2,23 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { themeTokens } from "@/test/themeTokens";
-import { cx, divergingBar, nextTab, passedCount, placePopover, revealOffset, ringShare, signed, sparkPoints, toneOf } from "./logic";
+import { cx, divergingBar, groupRuns, nextTab, passedCount, placePopover, revealOffset, ringShare, signed, sparkPoints, toneOf } from "./logic";
 
 describe("cx", () => {
   it("joins the truthy class names", () => {
     expect(cx("a", false, null, undefined, "", "b")).toBe("a b");
+  });
+});
+
+describe("groupRuns (Select option groups)", () => {
+  it("keeps the order and groups only neighbours", () => {
+    const runs = groupRuns([{ v: 1 }, { v: 2, group: "A" }, { v: 3, group: "A" }, { v: 4, group: "B" }, { v: 5, group: "A" }]);
+    expect(runs.map((run) => [run.group, run.options.map((option) => option.v)])).toEqual([
+      [undefined, [1]],
+      ["A", [2, 3]],
+      ["B", [4]],
+      ["A", [5]],
+    ]);
   });
 });
 
@@ -112,7 +124,7 @@ describe("kit class names", () => {
 
 // The kit's and Flow's styles use tokens only: a literal colour would ignore the theme.
 describe("kit styles use tokens", () => {
-  const files = ["kit/kit.css", "flow.css", "flowSetup.css", "plan.css", "coach.css", "exposure.css", "ledger.css", "grades.css", "explore.css", "shell.css", "pages.css"].map((file) => [file, readFileSync(path.resolve(__dirname, "..", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")] as const);
+  const files = ["kit/kit.css", "flow.css", "flowSetup.css", "plan.css", "coach.css", "exposure.css", "ledger.css", "grades.css", "explore.css", "shell.css", "pages.css", "backtest.css", "lab.css", "labCard.css", "labTrials.css"].map((file) => [file, readFileSync(path.resolve(__dirname, "..", file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "")] as const);
   it.each(files)("%s has no literal colours", (_, css) => {
     expect(css.match(/#[0-9a-f]{3,8}\b|rgba?\(|hsla?\(/gi) ?? []).toEqual([]);
   });

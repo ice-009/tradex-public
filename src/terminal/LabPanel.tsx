@@ -8,16 +8,19 @@ import { api } from "@/client/api";
 import { COST_PRESETS, type CostPresetId } from "@/core/backtest/costs";
 import { ARCHIVE_START, MARKET_PHASES, phaseById } from "@/core/backtest/phases";
 import { LAB_SIGNALS, findSignal, type SignalGroup } from "@/core/lab/signals";
-import { updateScreener, useTerminal } from "./store";
+import { useTerminal } from "./store";
 import { UNIVERSES } from "./BacktestForm";
 import { fromInputDate, toInputDate } from "./BacktestFormat";
 import { LabResults } from "./LabResults";
-import { Icons } from "./icons";
+import { Button, EmptyState, Field, InfoTip, Pill, Section, Segmented, Select } from "./kit";
+import { DateRange, GhostResults, PeriodControls, PeriodTrackView, RunButton, RunForm, RunHeader, RunningState } from "./BacktestForm";
+import { firstClause, periodTrack, toggleSorted } from "./BacktestForm.logic";
 
 // The Signal Lab (issue #22): pick a signal — a built-in one or any screen —
 // a period and horizons, run it on the server (POST /api/lab/run), read the
 // report. The CLI (`npm run lab`) prints the same report. The form and the last
-// result live at module level so switching dock tabs doesn't lose them.
+// result live at module level so switching dock tabs doesn't lose them. Built
+// on the UI kit and the run-panel parts it shares with Backtest (#149).
 
 const FORM_KEY = "tradex.lab.form";
 
@@ -50,13 +53,18 @@ const DEFAULT_FORM: LabForm = {
   costPreset: "futures-2026",
 };
 
-const PERIODS: Array<{ id: Period; label: string; title: string }> = [
-  { id: "stored", label: "5 years", title: "The stored 5 years of daily bars" },
+const PERIODS: Array<{ id: Exclude<Period, "phase">; label: string; title: string }> = [
+  { id: "stored", label: "5Y", title: "The stored 5 years of daily bars" },
   { id: "2010", label: "Since 2010", title: "From 1 Jan 2010, read from the hub's archive (slower)" },
   { id: "1994", label: "Since 1994", title: "From NSE's first session, read from the hub's archive (slowest)" },
-  { id: "phase", label: "Phase", title: "A market phase" },
   { id: "custom", label: "Custom", title: "Any dates back to 1994" },
 ];
+const BUCKETS = [
+  { value: 3, label: "Terciles" },
+  { value: 5, label: "Quintiles" },
+  { value: 10, label: "Deciles" },
+];
+const YEAR_MS = 365.25 * 86_400_000;
 
 const HORIZONS = [1, 2, 3, 5, 10, 15, 21, 42, 63];
 
@@ -66,6 +74,13 @@ const GROUPS: Array<{ id: SignalGroup; label: string }> = [
   { id: "screen", label: "Screens: matched vs the rest" },
   { id: "screen-score", label: "Screens: score among matches" },
 ];
+const SIGNAL_OPTIONS = GROUPS.flatMap((group) =>
+  LAB_SIGNALS.filter((entry) => entry.group === group.id).map((entry) => ({
+    value: entry.id,
+    label: entry.group === "screen-score" ? entry.name.replace(/ \(score\)$/, "") : entry.name,
+    group: group.label,
+  })),
+);
 
 const saved: { form: LabForm | null; result: LabResponse | null } = { form: null, result: null };
 
@@ -114,6 +129,7 @@ export function LabPanel() {
   const maximized = useTerminal((state) => state.screener.maximized);
   const [form, setForm] = useState<LabForm>(DEFAULT_FORM);
   const [ready, setReady] = useState(false);
+  const [today, setToday] = useState(0);
   const [result, setResult] = useState<LabResponse | null>(saved.result);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -125,6 +141,7 @@ export function LabPanel() {
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- one-time restore from browser storage
     setForm(loadForm());
+    setToday(Date.now());
     setReady(true);
   }, []);
 
@@ -179,27 +196,19 @@ export function LabPanel() {
   const params = form.params[form.signal] ?? {};
   const long = form.period !== "stored";
 
+  const status = running ? `Running · ${elapsed} s` : ok ? `${ok.report.signal.name} · ${ok.report.period.days} sessions · ${ok.report.universe.symbols} stocks` : undefined;
+  // Where the period sits between NSE's first session and today (the stored years are the last five).
+  const span = requestFrom(form);
+  const track = today ? periodTrack({ from: today - 5 * YEAR_MS, to: today }, { from: span.from ?? today - 5 * YEAR_MS, to: span.to ?? today }) : null;
+  const showForm = (
+    <Button size="sm" onClick={() => setFormOpen(true)}>
+      Show settings
+    </Button>
+  );
+
   return (
-    <section className="tx-scr tx-bt tx-lab" style={{ height: maximized ? undefined : `min(${height}px, 42vh)` }}>
-      <header className="tx-scr-head">
-        <span className="tx-bt-title">Signal Lab</span>
-        <span className="tx-scr-status">
-          {running
-            ? `Running… ${elapsed}s${elapsed >= 2 && (signal?.usesScan || long) ? " (screens scan every stock's history, long periods read the hub's archive: up to a minute or more)" : ""}`
-            : ok
-              ? `${ok.report.signal.name} · ${ok.report.period.days} sessions · ${ok.report.universe.symbols} stocks`
-              : "Test any signal: quintiles, long–short spread, regimes, decay, turnover"}
-        </span>
-        <span className="tx-tb-spacer" />
-        <button type="button" className={`tx-icon-btn tx-bt-formtoggle ${formOpen ? "is-on" : ""}`} title={formOpen ? "Hide settings" : "Show settings"} onClick={() => setFormOpen(!formOpen)}>
-          <Icons.gear size={15} />
-        </button>
-        {!maximized && (
-          <button type="button" className="tx-icon-btn" title="Maximize panel (the report needs room)" onClick={() => updateScreener({ maximized: true })}>
-            <Icons.maximize size={15} />
-          </button>
-        )}
-      </header>
+    <section className="tx-scr tx-bt tx-lab" aria-label="Signal Lab" style={{ height: maximized ? undefined : `min(${height}px, 42vh)` }}>
+      <RunHeader title="Signal Lab" status={status} formOpen={formOpen} onToggleForm={() => setFormOpen(!formOpen)} maximized={maximized} />
       {running && (
         <div className="tx-scr-progress tx-bt-progress">
           <div />
@@ -207,181 +216,151 @@ export function LabPanel() {
       )}
       <div className={`tx-bt-body ${formOpen ? "" : "is-form-hidden"}`}>
         {formOpen && (
-          <form
-            className="tx-bt-form"
-            onSubmit={(event) => {
-              event.preventDefault();
+          <RunForm
+            label="Signal Lab settings"
+            onSubmit={() => {
               if (!running && form.horizons.length) run();
             }}
-          >
-            <fieldset className="tx-bt-fieldset">
-              <legend>Signal</legend>
-              <label className="tx-bt-field">
-                <span>Signal or screen</span>
-                <select className="tx-input" value={form.signal} onChange={(event) => onChange({ signal: event.target.value })} aria-label="Signal">
-                  {GROUPS.map((group) => (
-                    <optgroup key={group.id} label={group.label}>
-                      {LAB_SIGNALS.filter((entry) => entry.group === group.id).map((entry) => (
-                        <option key={entry.id} value={entry.id}>
-                          {entry.group === "screen-score" ? entry.name.replace(/ \(score\)$/, "") : entry.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
-              {signal && <p className="tx-bt-hint">{signal.summary}</p>}
-              {signal && signal.params.length > 0 && (
-                <div className="tx-bt-grid2 tx-lab-params">
-                  {signal.params.map((spec) => (
-                    <label key={spec.key} className="tx-bt-field">
-                      <span>{spec.label}</span>
-                      <input
-                        className="tx-input"
-                        type="number"
-                        min={spec.min}
-                        max={spec.max}
-                        step={spec.integer ? 1 : "any"}
-                        value={params[spec.key] ?? spec.default}
-                        onChange={(event) => {
-                          const value = Number(event.target.value);
-                          if (!Number.isFinite(value)) return;
-                          onChange({ params: { ...form.params, [form.signal]: { ...params, [spec.key]: value } } });
-                        }}
-                      />
-                    </label>
-                  ))}
-                </div>
-              )}
-            </fieldset>
-
-            <fieldset className="tx-bt-fieldset">
-              <legend>Data</legend>
-              <label className="tx-bt-field">
-                <span>Universe</span>
-                <select className="tx-input" value={form.universe} onChange={(event) => onChange({ universe: event.target.value })}>
-                  {UNIVERSES.map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="tx-bt-field">
-                <span>Period</span>
-                <div className="tx-bt-seg tx-lab-seg" role="group" aria-label="Period">
-                  {PERIODS.map((p) => (
-                    <button key={p.id} type="button" title={p.title} className={form.period === p.id ? "is-active" : ""} onClick={() => onChange({ period: p.id })}>
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {form.period === "phase" && (
-                <label className="tx-bt-field">
-                  <span>Market phase</span>
-                  <select className="tx-input" value={form.phase} onChange={(event) => onChange({ phase: event.target.value })}>
-                    {MARKET_PHASES.map((phase) => (
-                      <option key={phase.id} value={phase.id}>
-                        {phase.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
-              {form.period === "custom" && (
-                <div className="tx-bt-dates">
-                  <input
-                    className="tx-input"
-                    type="date"
-                    aria-label="From"
-                    min={toInputDate(ARCHIVE_START)}
-                    value={form.from === null ? "" : toInputDate(form.from)}
-                    onChange={(event) => onChange({ from: Number.isFinite(fromInputDate(event.target.value)) ? fromInputDate(event.target.value) : null })}
-                  />
-                  <span className="tx-dim">–</span>
-                  <input
-                    className="tx-input"
-                    type="date"
-                    aria-label="To"
-                    value={form.to === null ? "" : toInputDate(form.to)}
-                    onChange={(event) => onChange({ to: Number.isFinite(fromInputDate(event.target.value)) ? fromInputDate(event.target.value) : null })}
-                  />
-                </div>
-              )}
-              <p className="tx-bt-hint">
-                Daily bars from the hub&apos;s archive: one series per company across ticker renames, and each day&apos;s own F&amp;O list, merged and delisted members
-                included.{" "}
-                {long
-                  ? "Longer periods take longer (a screen over 15 years: a minute or more). Before 2012 NIFTY's regime comes from its equal-weight stand-in; price adjustments are least certain in the oldest years."
-                  : "Warm-up comes from the year before, so the first day is ranked too."}
-              </p>
-            </fieldset>
-
-            <fieldset className="tx-bt-fieldset">
-              <legend>Measure</legend>
-              <div className="tx-bt-field">
-                <span>Horizons (sessions)</span>
-                <div className="tx-lab-horizons">
-                  {HORIZONS.map((h) => (
-                    <label key={h} className="tx-bt-check">
-                      <input
-                        type="checkbox"
-                        checked={form.horizons.includes(h)}
-                        onChange={() => onChange({ horizons: form.horizons.includes(h) ? form.horizons.filter((x) => x !== h) : [...form.horizons, h].sort((a, b) => a - b) })}
-                      />
-                      <span>{h}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-              <div className="tx-bt-field">
-                <span>Buckets</span>
-                <div className="tx-bt-seg" role="group" aria-label="Buckets">
-                  {[3, 5, 10].map((q) => (
-                    <button key={q} type="button" className={form.quantiles === q ? "is-active" : ""} onClick={() => onChange({ quantiles: q })}>
-                      {q === 3 ? "Terciles" : q === 5 ? "Quintiles" : "Deciles"}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <label className="tx-bt-field">
-                <span>Costs</span>
-                <select className="tx-input" value={form.costPreset} onChange={(event) => onChange({ costPreset: event.target.value as CostPresetId })}>
-                  {(Object.keys(COST_PRESETS) as CostPresetId[]).map((id) => (
-                    <option key={id} value={id}>
-                      {COST_PRESETS[id].label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="tx-bt-hint">{COST_PRESETS[form.costPreset].note} Each position pays a full round trip per horizon; the spread pays two (long and short).</p>
-            </fieldset>
-
-            <div className="tx-bt-run">
-              <button type="submit" className="tx-btn" disabled={running || !form.horizons.length}>
+            footer={
+              <RunButton running={running} disabled={!form.horizons.length}>
                 {running ? "Running…" : "Run signal test"}
-              </button>
-            </div>
-          </form>
+              </RunButton>
+            }
+          >
+            <Section variant="plain" title="Signal or screen">
+              <div className="tx-stack tx-bt-stack">
+                <Select label="Signal" aria-label="Signal" hideLabel className="tx-bt-fill" options={SIGNAL_OPTIONS} value={form.signal} onChange={(id) => onChange({ signal: id })} />
+                {signal && (
+                  <p className="tx-lab-desc">
+                    <span>{firstClause(signal.summary)}</span>
+                    <InfoTip label="About this signal">{signal.summary}</InfoTip>
+                  </p>
+                )}
+                {signal && signal.params.length > 0 && (
+                  <div className="tx-bt-grid2">
+                    {signal.params.map((spec) => (
+                      <Field key={spec.key} label={spec.label}>
+                        <input
+                          className="tx-input"
+                          type="number"
+                          min={spec.min}
+                          max={spec.max}
+                          step={spec.integer ? 1 : "any"}
+                          value={params[spec.key] ?? spec.default}
+                          onChange={(event) => {
+                            const value = Number(event.target.value);
+                            if (!Number.isFinite(value)) return;
+                            onChange({ params: { ...form.params, [form.signal]: { ...params, [spec.key]: value } } });
+                          }}
+                        />
+                      </Field>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </Section>
+
+            <Section
+              variant="plain"
+              title="Data"
+              meta={long ? <Pill tone="warn">Archive · slower</Pill> : undefined}
+              info={
+                <>
+                  Daily bars from the hub&apos;s archive: one series per company across ticker renames, and each day&apos;s own F&amp;O list, merged and delisted members included.
+                  Warm-up comes from the year before, so the first day is ranked too.
+                  <br />
+                  <br />
+                  Longer periods take longer (a screen over 15 years: a minute or more). Before 2012 NIFTY&apos;s regime comes from its equal-weight stand-in; price adjustments
+                  are least certain in the oldest years.
+                </>
+              }
+            >
+              <div className="tx-stack tx-bt-stack">
+                <Select label="Universe" className="tx-bt-fill" options={UNIVERSES.map((u) => ({ value: u.id, label: u.label }))} value={form.universe} onChange={(universe) => onChange({ universe })} />
+                <PeriodControls
+                  options={PERIODS.map((p) => ({ value: p.id, label: p.label, title: p.title }))}
+                  value={form.period}
+                  onChange={(id) => onChange({ period: id })}
+                  phase={form.phase}
+                  onPhase={(id) => onChange({ period: "phase", phase: id })}
+                  dates={
+                    form.period === "custom" ? (
+                      <DateRange
+                        from={form.from === null ? "" : toInputDate(form.from)}
+                        to={form.to === null ? "" : toInputDate(form.to)}
+                        min={toInputDate(ARCHIVE_START)}
+                        onFrom={(value) => onChange({ from: Number.isFinite(fromInputDate(value)) ? fromInputDate(value) : null })}
+                        onTo={(value) => onChange({ to: Number.isFinite(fromInputDate(value)) ? fromInputDate(value) : null })}
+                      />
+                    ) : null
+                  }
+                />
+                {track && <PeriodTrackView track={track} />}
+              </div>
+            </Section>
+
+            <Section variant="plain" title="Measure">
+              <div className="tx-stack tx-bt-stack">
+                <div className="tx-lab-field">
+                  <span className="tx-bt-row-label" id="lab-horizons">
+                    Horizons <span className="tx-dim">(sessions)</span>
+                  </span>
+                  <div className="tx-lab-chips" role="group" aria-labelledby="lab-horizons">
+                    {HORIZONS.map((h) => (
+                      <Button key={h} size="sm" pressed={form.horizons.includes(h)} className="tx-lab-chip" onClick={() => onChange({ horizons: toggleSorted(form.horizons, h) })}>
+                        {h}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div className="tx-lab-field">
+                  <span className="tx-bt-row-label">Buckets</span>
+                  <Segmented label="Buckets" size="sm" className="tx-bt-fill" options={BUCKETS} value={form.quantiles} onChange={(quantiles) => onChange({ quantiles })} />
+                </div>
+                <div className="tx-lab-cost">
+                  <Select
+                    label="Costs"
+                    className="tx-bt-fill"
+                    options={(Object.keys(COST_PRESETS) as CostPresetId[]).map((id) => ({ value: id, label: COST_PRESETS[id].label }))}
+                    value={form.costPreset}
+                    onChange={(costPreset) => onChange({ costPreset })}
+                  />
+                  <InfoTip label="About these costs">
+                    {COST_PRESETS[form.costPreset].note} Each position pays a full round trip per horizon; the spread pays two (long and short).
+                  </InfoTip>
+                </div>
+              </div>
+            </Section>
+          </RunForm>
         )}
         <div className="tx-bt-main" ref={mainRef}>
-          {error && <div className="tx-scr-state is-error">{error}</div>}
+          {error && ok && (
+            <EmptyState kind="error" compact title="Signal test failed" onRetry={run}>
+              <InfoTip label="Run error details">{error}</InfoTip>
+            </EmptyState>
+          )}
           {ok ? (
             <LabResults data={ok} />
+          ) : error ? (
+            <EmptyState kind="error" title="Signal test failed" onRetry={form.horizons.length ? run : undefined}>
+              <InfoTip label="Run error details">{error}</InfoTip>
+            </EmptyState>
           ) : (
-            !error && (
-              <div className="tx-bt-empty">
-                <p>
-                  <b>Pick a signal and press Run.</b> Each session, the stocks in that day&apos;s F&amp;O list are ranked into buckets by the signal (Q1 lowest, Q5 highest), and
-                  each bucket&apos;s forward return over the horizons is measured net of futures costs.
-                </p>
-                <p>
-                  The long–short spread (Q5 − Q1) gets a Newey–West t-stat corrected for overlapping returns, split by market regime and into the first 60% / last 40% of the
-                  period; decay shows how fast the edge fades and turnover what it costs to hold. Every run is a trial: the deflated Sharpe ratio counts them all.
-                </p>
-              </div>
-            )
+            <GhostResults kind="lab">
+              {running ? (
+                <RunningState title="Testing the signal" elapsed={elapsed} note={elapsed >= 2 && (signal?.usesScan || long) ? "Archive may take a minute" : null} />
+              ) : (
+                <EmptyState title="Pick a signal → Run" action={formOpen ? undefined : showForm}>
+                  Buckets, spread, decay{" "}
+                  <InfoTip label="How the Signal Lab works">
+                    Each session, the stocks in that day&apos;s F&amp;O list are ranked into buckets by the signal (Q1 lowest, Q5 highest), and each bucket&apos;s forward return
+                    over the horizons is measured net of futures costs. The long–short spread (Q5 − Q1) gets a Newey–West t-stat corrected for overlapping returns, split by
+                    market regime and into the first 60% / last 40% of the period; decay shows how fast the edge fades and turnover what it costs to hold. Every run is a
+                    trial: the deflated Sharpe ratio counts them all.
+                  </InfoTip>
+                </EmptyState>
+              )}
+            </GhostResults>
           )}
         </div>
       </div>

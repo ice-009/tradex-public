@@ -11,7 +11,9 @@ import { GROUP_LABEL } from "@/client/screenerFeed";
 import { openIdea } from "./ideaActions";
 import { EquityChart } from "./BacktestChart";
 import { formatDate, formatPct, formatR, formatRatio, formatRupees } from "./BacktestFormat";
+import { Disclosure, EmptyState, DataTable, DivergingBar, Section, SplitBar, Stat, StatRow, toneOf } from "./kit";
 import { RunStampBar, type Replay } from "./RunStampBar";
+import { shareOfMax, upDown } from "./BacktestForm.logic";
 
 type Ready = Extract<BacktestResponse, { status: "ready" }>;
 
@@ -23,193 +25,182 @@ const replay =
     return answer.status === "ready" ? { stamp: answer.stamp, result: answer.result } : { error: answer.error };
   };
 
-const tone = (value: number | null | undefined) => (value === null || value === undefined || !Number.isFinite(value) || value === 0 ? "" : value > 0 ? "is-up" : "is-down");
+const tone = upDown;
+const winRate = (rate: number | null) => (rate === null ? "—" : `${(rate * 100).toFixed(0)}%`);
+const profitFactor = (pf: number | null, trades: number) => (pf === null ? (trades ? "∞" : "—") : formatRatio(pf));
 
 export function BacktestResults({ data }: { data: Ready }) {
   const { result, runtime } = data;
   const { trade, equity, period, split } = result;
   const months = Math.round((period.sessions / 21) * 10) / 10;
+  const ran = runtime.cached ? "cached" : `ran ${runtime.scanCached ? "" : `${(runtime.scanMs / 1000).toFixed(1)} s scan + `}${runtime.simMs} ms`;
+  const pf = trade.profitFactor;
+  const skipped = [
+    { label: "No free slot", count: result.skipped.noSlot },
+    { label: "Already held", count: result.skipped.held },
+    { label: "Buy-stop not hit", count: result.skipped.notTriggered },
+    { label: "Gapped past a level", count: result.skipped.gapped },
+    { label: "Too small to size", count: result.skipped.tooSmall },
+  ];
+  const skipShare = shareOfMax(skipped.map((entry) => entry.count));
+  const maxR = Math.max(0.25, ...result.byScreen.map((row) => Math.abs(row.stats.avgR ?? 0)));
 
   return (
     <div className="tx-bt-results">
-      <p className="tx-bt-basis">
-        Based on <b>{period.sessions}</b> sessions ({formatDate(period.from)} – {formatDate(period.to)}, ≈{months} months), <b>{result.signals.toLocaleString("en-IN")}</b> signals and{" "}
-        <b>{trade.trades}</b> trades across {data.symbols} stocks. Sized in {result.config.sizing === "lots" ? "whole futures lots" : "whole shares"}, entry at{" "}
-        {result.config.entry === "next-open" ? "the next session's open" : "the signal close"}.{" "}
-        <span className="tx-dim">
-          {runtime.cached ? "Cached result" : `Ran in ${runtime.scanCached ? "" : `${(runtime.scanMs / 1000).toFixed(1)} s scan + `}${runtime.simMs} ms`}.
+      <p className="tx-bt-meta">
+        <span>
+          {formatDate(period.from)} – {formatDate(period.to)}
         </span>
+        <span>≈{months} mo</span>
+        <span>{result.signals.toLocaleString("en-IN")} signals</span>
+        <span>{data.symbols} stocks</span>
+        <span>{result.config.sizing === "lots" ? "Futures lots" : "Shares"}</span>
+        <span>{result.config.entry === "next-open" ? "Next-open entry" : "Close entry"}</span>
+        <span className="tx-dim">{ran}</span>
       </p>
+
+      {result.warnings.length > 0 && (
+        <Disclosure summary={`${result.warnings.length} data notes`}>
+          <ul className="tx-bt-notes">
+            {result.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </Disclosure>
+      )}
+
+      <div className="tx-bt-hero">
+        <div className="tx-bt-kpis">
+          <div className="tx-bt-tiles">
+            <Stat className="tx-bt-tile" size="lg" label="Net R / trade" value={formatR(trade.avgR)} tone={toneOf(trade.avgR)} sub={`${formatRupees(trade.expectancy)} / trade`} />
+            <Stat
+              className="tx-bt-tile"
+              size="lg"
+              label="Win rate"
+              value={winRate(trade.winRate)}
+              sub={<SplitBar up={trade.wins} down={trade.losses} label={`${trade.wins} wins, ${trade.losses} losses`} />}
+            />
+            <Stat className="tx-bt-tile" size="lg" label="Max drawdown" value={formatPct(equity.maxDrawdown)} tone={equity.maxDrawdown < 0 ? "neg" : undefined} sub={`${equity.maxDrawdownSessions} sessions under peak`} />
+            <Stat className="tx-bt-tile" size="lg" label="Trades" value={trade.trades.toLocaleString("en-IN")} sub={`avg ${formatRatio(trade.avgHoldDays, 1)} sessions held`} />
+          </div>
+          <StatRow className="tx-bt-substats" label="More results">
+            <Stat size="sm" label="Total return" value={formatPct(equity.totalReturn)} tone={toneOf(equity.totalReturn)} sub={formatRupees(equity.endEquity - equity.startEquity)} />
+            <Stat size="sm" label="CAGR" value={formatPct(equity.cagr, 1)} tone={toneOf(equity.cagr)} sub={equity.years < 0.95 ? `from ${months} mo` : `${equity.years.toFixed(1)} yrs`} />
+            <Stat size="sm" label="Profit factor" value={profitFactor(pf, trade.trades)} tone={pf === null ? undefined : pf >= 1 ? "pos" : "neg"} />
+            <Stat size="sm" label="Sharpe" value={formatRatio(equity.sharpe)} sub={`Sortino ${formatRatio(equity.sortino)}`} />
+            <Stat size="sm" label="NIFTY buy & hold" value={formatPct(equity.benchReturn)} tone={toneOf(equity.benchReturn)} />
+          </StatRow>
+        </div>
+        <Section title="Equity" className="tx-bt-equity-card" info="Strategy equity against NIFTY bought and held, with the drawdown below. The shaded part is out-of-sample.">
+          <EquityChart curve={result.curve} capital={result.config.capital} splitDate={split.date} />
+        </Section>
+      </div>
+
+      <div className="tx-bt-two">
+        <Section
+          title="In-sample vs out-of-sample"
+          info={`The last ${Math.round(split.fraction * 100)}% of the period is treated as unseen. The screens weren't fitted to the first part, so this checks whether results are stable over time: similar numbers in both columns are reassuring; a much worse out-of-sample column means the result leans on one stretch of the market.`}
+        >
+          <SplitTable inSample={split.inSample} outOfSample={split.outOfSample} fraction={split.fraction} />
+        </Section>
+        <Section title="More statistics" info="Sharpe and Sortino use daily close-to-close equity returns, annualised by √252, with a 0% risk-free rate.">
+          <div className="tx-bt-statgrid">
+            <Stat size="sm" label="Net P&L" value={formatRupees(trade.netPnl)} tone={toneOf(trade.netPnl)} />
+            <Stat size="sm" label="Avg win" value={formatRupees(trade.avgWin)} tone="pos" />
+            <Stat size="sm" label="Avg loss" value={formatRupees(trade.avgLoss)} tone="neg" />
+            <Stat size="sm" label="Losing streak" value={`${trade.longestLosingStreak} trades`} />
+            <Stat size="sm" label="Exposure" value={`${(equity.exposure * 100).toFixed(0)}%`} sub="sessions with a position" />
+            <Stat
+              size="sm"
+              label="Costs paid"
+              value={formatRupees(result.costs.total + result.costs.slippage)}
+              sub={`${formatRupees(result.costs.slippage)} slippage`}
+              title={`Charges ${formatRupees(result.costs.total)}: STT ${formatRupees(result.costs.stt)} · brokerage ${formatRupees(result.costs.brokerage)} · NSE ${formatRupees(result.costs.exchange)} · stamp ${formatRupees(result.costs.stamp)} · GST ${formatRupees(result.costs.gst)} · SEBI ${formatRupees(result.costs.sebi)}`}
+            />
+            <Stat size="sm" label="Best trade" value={result.best ? <TradeRef trade={result.best} /> : "—"} />
+            <Stat size="sm" label="Worst trade" value={result.worst ? <TradeRef trade={result.worst} /> : "—"} />
+          </div>
+          <div className="tx-bt-skips" role="group" aria-label="Signals not taken">
+            <span className="tx-bt-skips-title">Signals not taken</span>
+            {skipped.map((entry, i) => (
+              <div key={entry.label} className="tx-bt-skip">
+                <span>{entry.label}</span>
+                <span className="tx-bt-skip-bar" aria-hidden="true">
+                  <i style={{ width: `${skipShare[i] * 100}%` }} />
+                </span>
+                <b>{entry.count}</b>
+              </div>
+            ))}
+          </div>
+        </Section>
+      </div>
+
+      {result.byScreen.length > 0 && (
+        <Section title="By strategy" meta={`${result.byScreen.length}`}>
+          <DataTable caption="Results by strategy">
+            <thead>
+              <tr>
+                <th className="is-sticky">Strategy</th>
+                <th className="is-num">Hold</th>
+                <th>First signal</th>
+                <th className="is-num">Signals</th>
+                <th className="is-num">Trades</th>
+                <th className="is-num">Win rate</th>
+                <th className="tx-bt-col-r">Avg R</th>
+                <th className="is-num">PF</th>
+                <th className="is-num">Net P&amp;L</th>
+                <th className="is-num">Avg held</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.byScreen.map((row) => (
+                <tr key={row.screenId}>
+                  <td className="is-sticky">
+                    <span className={`tx-bt-strat tx-hz-${row.group}`}>
+                      <span className="tx-hz-dot" />
+                      <span className="tx-dim">{GROUP_LABEL[row.group]}</span> {row.name}
+                    </span>
+                  </td>
+                  <td className="is-num">{row.holdBars}d</td>
+                  <td>{row.firstSignal ? formatDate(row.firstSignal) : "never"}</td>
+                  <td className="is-num">{row.signals}</td>
+                  <td className="is-num">{row.stats.trades}</td>
+                  <td className="is-num">{winRate(row.stats.winRate)}</td>
+                  <td className="tx-bt-col-r">
+                    <DivergingBar value={row.stats.avgR ?? 0} max={maxR} label={`Average ${formatR(row.stats.avgR)} a trade`} valueText={formatR(row.stats.avgR)} />
+                  </td>
+                  <td className="is-num">{profitFactor(row.stats.profitFactor, row.stats.trades)}</td>
+                  <td className={`is-num ${tone(row.stats.netPnl)}`}>{formatRupees(row.stats.netPnl)}</td>
+                  <td className="is-num">{formatRatio(row.stats.avgHoldDays, 1)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        </Section>
+      )}
+
+      <Section title="Monthly returns" info="Each month's strategy return; hover a month for NIFTY's.">
+        <MonthlyHeatmap months={result.monthly} />
+      </Section>
+
+      <Section title="Trades" meta={`${result.trades.length}`} info="Click a row to open its daily chart. OOS marks an out-of-sample trade.">
+        <TradeTable trades={result.trades} />
+      </Section>
 
       {data.stamp && (
         <RunStampBar key={`${data.stamp.hash}:${data.stamp.resultHash}`} stamp={data.stamp} result={result} replay={replay(data)} slow="Scanning every stock's history again from scratch (no cache): up to ~15 s." />
       )}
-
-      {result.warnings.length > 0 && (
-        <ul className="tx-bt-warnings">
-          {result.warnings.map((warning) => (
-            <li key={warning}>{warning}</li>
-          ))}
-        </ul>
-      )}
-
-      <div className="tx-bt-kpis">
-        <Kpi label="Total return" value={formatPct(equity.totalReturn)} tone={tone(equity.totalReturn)} sub={formatRupees(equity.endEquity - equity.startEquity)} />
-        <Kpi label="CAGR" value={formatPct(equity.cagr, 1)} tone={tone(equity.cagr)} sub={equity.years < 0.95 ? `from ${months} mo` : `${equity.years.toFixed(1)} yrs`} />
-        <Kpi label="Max drawdown" value={formatPct(equity.maxDrawdown)} tone={equity.maxDrawdown < 0 ? "is-down" : ""} sub={`${equity.maxDrawdownSessions} sessions below peak`} />
-        <Kpi label="Win rate" value={trade.winRate === null ? "—" : `${(trade.winRate * 100).toFixed(0)}%`} sub={`${trade.wins}W / ${trade.losses}L`} />
-        <Kpi label="Profit factor" value={trade.profitFactor === null ? (trade.trades ? "∞" : "—") : formatRatio(trade.profitFactor)} tone={trade.profitFactor === null ? "" : trade.profitFactor >= 1 ? "is-up" : "is-down"} />
-        <Kpi label="Expectancy" value={formatR(trade.avgR)} tone={tone(trade.avgR)} sub={`${formatRupees(trade.expectancy)} / trade`} />
-        <Kpi label="Sharpe" value={formatRatio(equity.sharpe)} sub={`Sortino ${formatRatio(equity.sortino)}`} />
-        <Kpi label="Trades" value={String(trade.trades)} sub={`avg hold ${formatRatio(trade.avgHoldDays, 1)} sessions`} />
-      </div>
-
-      <section className="tx-bt-card">
-        <EquityChart curve={result.curve} capital={result.config.capital} splitDate={split.date} />
-      </section>
-
-      <div className="tx-bt-two">
-        <section className="tx-bt-card">
-          <h3>In-sample vs out-of-sample</h3>
-          <div className="tx-bt-scroll">
-            <SplitTable inSample={split.inSample} outOfSample={split.outOfSample} fraction={split.fraction} />
-          </div>
-          <p className="tx-bt-hint">
-            The last {Math.round(split.fraction * 100)}% of the period is treated as unseen. The screens weren&apos;t fitted to the first part, so this checks whether results are stable over
-            time: similar numbers in both columns are reassuring; a much worse out-of-sample column means the overall result leans on one stretch of the market.
-          </p>
-        </section>
-        <section className="tx-bt-card">
-          <h3>More statistics</h3>
-          <table className="tx-bt-mini">
-            <tbody>
-              <tr>
-                <th>Net P&amp;L</th>
-                <td className={tone(trade.netPnl)}>{formatRupees(trade.netPnl)}</td>
-              </tr>
-              <tr>
-                <th>Avg win / avg loss</th>
-                <td>
-                  <span className="is-up">{formatRupees(trade.avgWin)}</span> / <span className="is-down">{formatRupees(trade.avgLoss)}</span>
-                </td>
-              </tr>
-              <tr>
-                <th>Best trade</th>
-                <td>{result.best ? <TradeRef trade={result.best} /> : "—"}</td>
-              </tr>
-              <tr>
-                <th>Worst trade</th>
-                <td>{result.worst ? <TradeRef trade={result.worst} /> : "—"}</td>
-              </tr>
-              <tr>
-                <th>Longest losing streak</th>
-                <td>{trade.longestLosingStreak} trades</td>
-              </tr>
-              <tr>
-                <th>Exposure</th>
-                <td>{(equity.exposure * 100).toFixed(0)}% of sessions with a position</td>
-              </tr>
-              <tr>
-                <th>NIFTY buy &amp; hold</th>
-                <td className={tone(equity.benchReturn)}>{formatPct(equity.benchReturn)}</td>
-              </tr>
-              <tr>
-                <th>Costs paid</th>
-                <td>
-                  {formatRupees(result.costs.total)} charges + {formatRupees(result.costs.slippage)} slippage
-                  <div className="tx-dim tx-bt-small">
-                    STT {formatRupees(result.costs.stt)} · brokerage {formatRupees(result.costs.brokerage)} · NSE {formatRupees(result.costs.exchange)} · stamp {formatRupees(result.costs.stamp)} · GST{" "}
-                    {formatRupees(result.costs.gst)} · SEBI {formatRupees(result.costs.sebi)}
-                  </div>
-                </td>
-              </tr>
-              <tr>
-                <th>Signals not taken</th>
-                <td>
-                  {result.skipped.noSlot} no free slot · {result.skipped.held} already held · {result.skipped.notTriggered} buy-stop not hit · {result.skipped.gapped} gapped past a level ·{" "}
-                  {result.skipped.tooSmall} too small to size
-                </td>
-              </tr>
-            </tbody>
-          </table>
-          <p className="tx-bt-hint">Sharpe and Sortino use daily close-to-close equity returns, annualised by √252, with a 0% risk-free rate.</p>
-        </section>
-      </div>
-
-      {result.byScreen.length > 0 && (
-        <section className="tx-bt-card">
-          <h3>By strategy</h3>
-          <div className="tx-bt-scroll">
-            <table className="tx-bt-table">
-              <thead>
-                <tr>
-                  <th className="is-left">Strategy</th>
-                  <th>Hold</th>
-                  <th>First signal</th>
-                  <th>Signals</th>
-                  <th>Trades</th>
-                  <th>Win rate</th>
-                  <th>Avg R</th>
-                  <th>PF</th>
-                  <th>Net P&amp;L</th>
-                  <th>Avg held</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.byScreen.map((row) => (
-                  <tr key={row.screenId} className="is-static">
-                    <td className="is-left">
-                      <span className={`tx-bt-strat tx-hz-${row.group}`}>
-                        <span className="tx-hz-dot" />
-                        {GROUP_LABEL[row.group]} · {row.name}
-                      </span>
-                    </td>
-                    <td>{row.holdBars}d</td>
-                    <td>{row.firstSignal ? formatDate(row.firstSignal) : "never"}</td>
-                    <td>{row.signals}</td>
-                    <td>{row.stats.trades}</td>
-                    <td>{row.stats.winRate === null ? "—" : `${(row.stats.winRate * 100).toFixed(0)}%`}</td>
-                    <td className={tone(row.stats.avgR)}>{formatR(row.stats.avgR)}</td>
-                    <td>{row.stats.profitFactor === null ? (row.stats.trades ? "∞" : "—") : formatRatio(row.stats.profitFactor)}</td>
-                    <td className={tone(row.stats.netPnl)}>{formatRupees(row.stats.netPnl)}</td>
-                    <td>{formatRatio(row.stats.avgHoldDays, 1)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      )}
-
-      <section className="tx-bt-card">
-        <h3>Monthly returns</h3>
-        <MonthlyHeatmap months={result.monthly} />
-      </section>
-
-      <section className="tx-bt-card">
-        <h3>
-          Trades <span className="tx-dim">({result.trades.length}) · click a row to open its daily chart</span>
-        </h3>
-        <TradeTable trades={result.trades} />
-      </section>
-    </div>
-  );
-}
-
-function Kpi({ label, value, sub, tone: toneClass = "" }: { label: string; value: string; sub?: string; tone?: string }) {
-  return (
-    <div className="tx-bt-kpi">
-      <span className="tx-bt-kpi-label">{label}</span>
-      <span className={`tx-bt-kpi-value ${toneClass}`}>{value}</span>
-      {sub && <span className="tx-bt-kpi-sub">{sub}</span>}
     </div>
   );
 }
 
 function TradeRef({ trade }: { trade: BacktestTrade }) {
   return (
-    <button type="button" className="tx-bt-link" onClick={() => openIdea(trade.symbol)}>
-      {trade.symbol} {formatDate(trade.entryDate, false)}: <span className={tone(trade.pnl)}>{formatRupees(trade.pnl)}</span> ({formatR(trade.r)})
+    <button type="button" className="tx-bt-traderef" onClick={() => openIdea(trade.symbol)} title={`Open ${trade.symbol}'s daily chart`}>
+      {trade.symbol} <span className={tone(trade.pnl)}>{formatR(trade.r)}</span>
+      <small>
+        {formatDate(trade.entryDate, false)} · {formatRupees(trade.pnl)}
+      </small>
     </button>
   );
 }
@@ -219,44 +210,46 @@ function SplitTable({ inSample, outOfSample, fraction }: { inSample: SampleStats
     { label: "Period", get: (s) => `${formatDate(s.from, false)} – ${formatDate(s.to, false)}` },
     { label: "Sessions", get: (s) => String(s.equity.sessions) },
     { label: "Trades", get: (s) => String(s.trades.trades) },
-    { label: "Win rate", get: (s) => (s.trades.winRate === null ? "—" : `${(s.trades.winRate * 100).toFixed(0)}%`) },
+    { label: "Win rate", get: (s) => winRate(s.trades.winRate) },
     { label: "Avg R", get: (s) => formatR(s.trades.avgR), num: (s) => s.trades.avgR },
-    { label: "Profit factor", get: (s) => (s.trades.profitFactor === null ? (s.trades.trades ? "∞" : "—") : formatRatio(s.trades.profitFactor)) },
+    { label: "Profit factor", get: (s) => profitFactor(s.trades.profitFactor, s.trades.trades) },
     { label: "Return", get: (s) => formatPct(s.equity.totalReturn), num: (s) => s.equity.totalReturn },
     { label: "Max drawdown", get: (s) => formatPct(s.equity.maxDrawdown), num: (s) => s.equity.maxDrawdown },
     { label: "Sharpe", get: (s) => formatRatio(s.equity.sharpe) },
   ];
   return (
-    <table className="tx-bt-table tx-bt-split">
+    <DataTable dense caption="In-sample against out-of-sample">
       <thead>
         <tr>
-          <th className="is-left" />
-          <th>In-sample ({Math.round((1 - fraction) * 100)}%)</th>
-          <th>Out-of-sample ({Math.round(fraction * 100)}%)</th>
+          <th />
+          <th className="is-num">In ({Math.round((1 - fraction) * 100)}%)</th>
+          <th className="is-num">Out ({Math.round(fraction * 100)}%)</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.label} className="is-static">
-            <th className="is-left">{row.label}</th>
-            <td className={row.num ? tone(row.num(inSample)) : ""}>{row.get(inSample)}</td>
-            <td className={row.num ? tone(row.num(outOfSample)) : ""}>{row.get(outOfSample)}</td>
+          <tr key={row.label}>
+            <th scope="row" className="tx-bt-rowhead">
+              {row.label}
+            </th>
+            <td className={`is-num ${row.num ? tone(row.num(inSample)) : ""}`}>{row.get(inSample)}</td>
+            <td className={`is-num ${row.num ? tone(row.num(outOfSample)) : ""}`}>{row.get(outOfSample)}</td>
           </tr>
         ))}
       </tbody>
-    </table>
+    </DataTable>
   );
 }
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 function MonthlyHeatmap({ months }: { months: MonthReturn[] }) {
-  if (!months.length) return <p className="tx-bt-hint">No months in the period.</p>;
+  if (!months.length) return <EmptyState title="No months in period" compact />;
   const years = [...new Set(months.map((m) => m.year))].sort();
   const scale = Math.max(0.02, ...months.map((m) => Math.abs(m.ret)));
   const yearReturn = (year: number) => months.filter((m) => m.year === year).reduce((acc, m) => acc * (1 + m.ret), 1) - 1;
   return (
-    <div className="tx-bt-scroll">
+    <div className="tx-table-wrap">
       <table className="tx-bt-heat">
         <thead>
           <tr>
@@ -325,16 +318,16 @@ function TradeTable({ trades }: { trades: BacktestTrade[] }) {
     });
   }, [trades, sort]);
 
-  if (!trades.length) return <p className="tx-bt-hint">No trades.</p>;
+  if (!trades.length) return <EmptyState title="No trades in period" compact />;
   return (
-    <div className="tx-bt-scroll tx-bt-trades">
-      <table className="tx-bt-table">
+    <DataTable caption="Trades" maxHeight={460} className="tx-bt-trades">
         <thead>
           <tr>
             {COLUMNS.map((column) => (
-              <th key={column.key} className={column.left ? "is-left" : ""} aria-sort={sort.key === column.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
+              <th key={column.key} className={column.left ? (column.key === "symbol" ? "is-sticky" : "") : "is-num"} aria-sort={sort.key === column.key ? (sort.dir === 1 ? "ascending" : "descending") : undefined}>
                 <button
                   type="button"
+                  className="tx-bt-sort"
                   onClick={() => setSort((current) => (current.key === column.key ? { key: column.key, dir: current.dir === 1 ? -1 : 1 } : { key: column.key, dir: column.left ? 1 : -1 }))}
                 >
                   {column.label}
@@ -348,37 +341,42 @@ function TradeTable({ trades }: { trades: BacktestTrade[] }) {
           {sorted.map((t) => {
             const screen = SCREEN_MAP[t.screenId];
             return (
-              <tr key={t.id} onClick={() => openIdea(t.symbol)} title={`Open ${t.symbol}'s daily chart`}>
-                <td className="is-left">
-                  <b>{t.symbol}</b>
-                  {t.sample === "out" && <span className="tx-bt-oos-tag" title="Out-of-sample trade">OOS</span>}
+              <tr key={t.id} className="is-clickable" onClick={() => openIdea(t.symbol)} title={`Open ${t.symbol}'s daily chart`}>
+                <td className="is-sticky">
+                  <button type="button" className="tx-bt-sym" onClick={(event) => (event.stopPropagation(), openIdea(t.symbol))}>
+                    {t.symbol}
+                  </button>
+                  {t.sample === "out" && (
+                    <span className="tx-bt-oos-tag" title="Out-of-sample trade">
+                      OOS
+                    </span>
+                  )}
                 </td>
-                <td className="is-left">
+                <td>
                   <span className={`tx-bt-strat tx-hz-${screen?.group ?? "swing"}`}>
                     <span className="tx-hz-dot" />
                     {screen?.name ?? t.screenId}
                   </span>
                 </td>
-                <td>{formatDate(t.signalDate, false)}</td>
-                <td title={`${t.lots !== null ? `${t.lots} lot${t.lots === 1 ? "" : "s"} · ` : ""}${t.qty} shares`}>
+                <td className="is-num">{formatDate(t.signalDate, false)}</td>
+                <td className="is-num" title={`${t.lots !== null ? `${t.lots} lot${t.lots === 1 ? "" : "s"} · ` : ""}${t.qty} shares`}>
                   {formatDate(t.entryDate, false)} <span className="tx-dim">@ {formatPrice(t.entryPrice)}</span>
                 </td>
-                <td>
+                <td className="is-num">
                   {formatDate(t.exitDate, false)} <span className="tx-dim">@ {formatPrice(t.exitPrice)}</span>
                 </td>
-                <td className={t.exitReason === "target" ? "is-up" : t.exitReason === "stop" ? "is-down" : ""}>{REASON[t.exitReason]}</td>
-                <td className={tone(t.r)}>{formatR(t.r)}</td>
-                <td className={tone(t.pnl)}>{formatRupees(t.pnl)}</td>
-                <td className={tone(t.pnlPct)}>{formatPct(t.pnlPct / 100)}</td>
-                <td className="tx-dim" title={`Charges ${formatRupees(t.costs)} + slippage ${formatRupees(t.slippage)}`}>
+                <td className={`is-num ${t.exitReason === "target" ? "is-up" : t.exitReason === "stop" ? "is-down" : ""}`}>{REASON[t.exitReason]}</td>
+                <td className={`is-num ${tone(t.r)}`}>{formatR(t.r)}</td>
+                <td className={`is-num ${tone(t.pnl)}`}>{formatRupees(t.pnl)}</td>
+                <td className={`is-num ${tone(t.pnlPct)}`}>{formatPct(t.pnlPct / 100)}</td>
+                <td className="is-num tx-dim" title={`Charges ${formatRupees(t.costs)} + slippage ${formatRupees(t.slippage)}`}>
                   {formatRupees(t.costs + t.slippage)}
                 </td>
-                <td>{t.holdDays}</td>
+                <td className="is-num">{t.holdDays}</td>
               </tr>
             );
           })}
         </tbody>
-      </table>
-    </div>
+    </DataTable>
   );
 }

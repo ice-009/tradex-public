@@ -136,3 +136,14 @@ export interface CheckItem {
 
 /** How many checks pass, for a "5 of 7" ring. */
 export const passedCount = (items: readonly CheckItem[]) => items.filter((item) => item.state === "pass").length;
+
+/** Consecutive options with the same `group` as one run (an <optgroup> when grouped). */
+export function groupRuns<O extends { group?: string }>(options: readonly O[]): Array<{ group: string | undefined; options: O[] }> {
+  const runs: Array<{ group: string | undefined; options: O[] }> = [];
+  for (const option of options) {
+    const last = runs.at(-1);
+    if (last && last.group === option.group) last.options.push(option);
+    else runs.push({ group: option.group, options: [option] });
+  }
+  return runs;
+}

@@ -1,28 +1,41 @@
 /* ============================================================
-   Signal Lab panel (src/terminal/LabPanel.tsx, LabResults.tsx).
-   Builds on backtest.css (form, cards, tables); theme tokens from globals.css.
+   Signal Lab panel (LabPanel.tsx, LabResults.tsx) on the UI kit (#149).
+   Builds on backtest.css (the run panel: form column, ghost, results);
+   tokens only (kit/logic.test.ts checks).
    ============================================================ */
 
-.tx-lab-seg { flex-wrap: wrap; }
-.tx-lab-seg button { flex: 1 0 auto; }
-.tx-lab-horizons { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 4px; }
-.tx-lab-horizons .tx-bt-check { padding-left: 2px; }
-.tx-lab-params { margin-top: 6px; }
+/* Form: the signal's one-line description, horizon chips, costs with their ⓘ. */
+.tx-lab-desc { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; margin: 0; color: var(--text-subtle); font-size: var(--fs-sm); }
+.tx-lab-desc > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tx-lab-field { display: flex; flex-direction: column; gap: var(--sp-1); }
+.tx-lab-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.tx-lab-chip { min-width: 34px; justify-content: center; font-variant-numeric: tabular-nums; }
+.tx-lab-cost { display: flex; align-items: center; gap: var(--sp-1); }
+.tx-lab-cost .tx-select { flex: 1; min-width: 0; }
 
-.tx-lab-wrap { overflow-x: auto; }
-.tx-lab-table td.is-pos { color: var(--pos); }
-.tx-lab-table td.is-neg { color: var(--neg); }
-.tx-lab-table .tx-lab-strong { font-weight: 700; color: var(--foreground); }
+/* Results. */
+.tx-lab-links { display: flex; flex-wrap: wrap; gap: var(--sp-1); margin-left: auto; }
+.tx-lab-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.tx-lab-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+.tx-lab-bars { min-width: 0; }
+.tx-lab-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); align-content: start; }
+.tx-lab-table .tx-lab-strong { color: var(--text); font-weight: var(--fw-semibold); }
 .tx-lab-table thead th[colspan] { text-align: center; }
+.tx-lab-table .tx-lab-group-start { border-left: 1px solid var(--border-subtle); }
 
 .tx-lab-decay svg { overflow: visible; }
 .tx-lab-axis { stroke: var(--border); stroke-width: 1; }
-.tx-lab-tick { fill: var(--text-subtle); font-size: 10px; font-variant-numeric: tabular-nums; }
+.tx-lab-tick { fill: var(--text-subtle); font-size: var(--fs-2xs); font-variant-numeric: tabular-nums; }
 .tx-lab-line { fill: none; stroke: var(--accent); stroke-width: 2; }
 .tx-lab-bar.is-pos { fill: var(--pos); opacity: 0.55; }
 .tx-lab-bar.is-neg { fill: var(--neg); opacity: 0.55; }
 
-/* Links to the report cards (#23). */
-.tx-lab-cardlinks { display: flex; gap: 12px; margin: 0; font-size: 12px; }
-.tx-lab-cardlinks a { color: var(--accent-text); text-decoration: none; }
-.tx-lab-cardlinks a:hover { text-decoration: underline; }
+@container btmain (min-width: 760px) {
+  .tx-lab-hero { grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr); align-items: start; }
+}
+
+.tx-lab-table td.is-pos { color: var(--pos); }
+.tx-lab-table td.is-neg { color: var(--neg); }
+.tx-lab-links a { color: var(--accent-text); font-size: var(--fs-sm); text-decoration: none; }
+.tx-lab-links a:hover { text-decoration: underline; }
+.tx-lab-wrap { min-width: 0; max-width: 100%; }

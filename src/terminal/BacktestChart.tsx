@@ -1,5 +1,6 @@
 "use client";
 
+import { EmptyState } from "./kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { EquityPoint } from "@/core/backtest/metrics";
 import { formatDate, formatRupees, formatPct } from "./BacktestFormat";
@@ -104,6 +105,7 @@ export function EquityChart({ curve, capital, splitDate }: { curve: EquityPoint[
           <i className="tx-bt-key is-dd" /> Drawdown
         </span>
       </div>
+      {curve.length < 2 && <EmptyState title="No equity history yet" compact />}
       {geo && (
         <svg width={width} height={HEIGHT} onPointerMove={onMove} onPointerDown={onMove} onPointerLeave={() => setHover(null)} role="img" aria-label="Equity curve, NIFTY benchmark and drawdown">
           {geo.yTicks.map((v) => (
