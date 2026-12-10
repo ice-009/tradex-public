@@ -1,5 +1,7 @@
 "use client";
 
+import { Disclosure, DataTable, Button, EmptyState, InfoTip, Section, Pill, StatRow, Stat, Callout } from "@/terminal/kit";
+
 import "./supports.css";
 import { useMemo, useState } from "react";
 import type { ValueRow, ValueScreen } from "@/core/value/types";
@@ -19,9 +21,9 @@ import {
   supportLabel,
   SUPPORT_KINDS,
   volumeWords,
-  type DipState,
+  type DipState
 } from "./valueDipModel";
-import { dayLabel, pct, price } from "./valueModel";
+import { dayLabel, num, pct, price } from "./valueModel";
 
 // The Value panel's Dips tab (issue #113): fundamentally strong companies that
 // have pulled back to a support level. It opens with the evidence, plainly:
@@ -38,7 +40,11 @@ const EVIDENCE_URL = "https://github.com/ice-009/tradex-public/blob/main/docs/re
 const SHOWN = 12;
 
 /** The banner's open state, the expanded groups and the groups shown in full survive switching tabs. */
-const kept: { evidenceOpen: boolean; open: Partial<Record<DipState, boolean>>; all: Partial<Record<DipState, boolean>> } = { evidenceOpen: true, open: {}, all: {} };
+const kept: {
+  evidenceOpen: boolean;
+  open: Partial<Record<DipState, boolean>>;
+  all: Partial<Record<DipState, boolean>>;
+} = { evidenceOpen: false, open: {}, all: {} };
 
 export function ValueDips({
   screen,
@@ -47,7 +53,7 @@ export function ValueDips({
   pinned,
   onPin,
   pastDay,
-  onExplore,
+  onExplore
 }: {
   onExplore: (state: DipState) => void;
   screen: ValueScreen;
@@ -63,11 +69,12 @@ export function ValueDips({
 
   return (
     <div className="tx-val-page" data-testid="value-dips">
+      <Callout kind="warning" title="No proven dip edge" />
       <Evidence />
-      <p className="tx-val-intro">
-        {pastDay ? "Time Machine · " : ""}Dips at the close of {dayLabel(screen.asOf)}: good businesses 10–35% under their 52-week high, long trend still rising.{" "}
-        <b>{atSupport}</b> {atSupport === 1 ? "is" : "are"} at a support level.
-      </p>
+      <Disclosure summary="Details">
+        {pastDay ? "Time Machine · " : ""}Dips at the close of {dayLabel(screen.asOf)}: good businesses 10–35% under their 52-week high, long trend still rising. <b>{atSupport}</b>{" "}
+        {atSupport === 1 ? "is" : "are"} at a support level.
+      </Disclosure>
       {groups.map(({ state, rows, left }) => {
         const listed = state === "turning" || state === "at_support";
         const shown = listed || all[state] ? rows : rows.slice(0, SHOWN);
@@ -80,19 +87,28 @@ export function ValueDips({
                 ))}
               </div>
             ) : (
-              <p className="tx-val-sub tx-val-dipempty">{emptyLine(state, atSupport)}</p>
+              <EmptyState
+                compact
+                title={state === "turning" || state === "at_support" ? "No qualifying dips today" : "No companies in this state"}
+                action={<InfoTip label="About this empty list">{emptyLine(state, atSupport)}</InfoTip>}
+              />
             )}
             {left > 0 && (
-              <p className="tx-val-dipmore">
-                {left} more {left === 1 ? "is" : "are"} {listed ? `${DIP_STATES[state].short.toLowerCase()} but not on the Dip list (weaker fundamentals, or past its 25-name cap)` : "in this state but under the quality bar"}.{" "}
-                <button type="button" className="tx-scr-clear" onClick={() => onExplore(state)}>
+              <div className="tx-val-dipmore">
+                <Pill>{left} more</Pill>
+                <InfoTip label="About unlisted dips">
+                  {left} more are {DIP_STATES[state].short.toLowerCase()} but not on the Dip list: weaker fundamentals or the list cap.
+                </InfoTip>
+                <Button size="sm" variant="ghost" onClick={() => onExplore(state)}>
                   See them in Explore →
-                </button>
-              </p>
+                </Button>
+              </div>
             )}
             {shown.length < rows.length && (
               <div className="tx-val-more">
-                <button
+                <Button
+                  size="sm"
+                  variant="ghost"
                   type="button"
                   className="tx-btn"
                   onClick={() => {
@@ -101,7 +117,7 @@ export function ValueDips({
                   }}
                 >
                   Show all {rows.length}
-                </button>
+                </Button>
               </div>
             )}
           </>
@@ -124,16 +140,17 @@ export function ValueDips({
           >
             <summary>
               <h3>{heading}</h3>
-              <span className="tx-val-sub">{DIP_STATES[state].explain} Shown so you know, not to buy.</span>
+              <Pill tone="warn">Watch only</Pill>
             </summary>
             {body}
           </details>
         ) : (
-          <section key={state} className="tx-val-card tx-val-dipgroup" data-state={state} aria-label={DIP_STATES[state].label}>
-            <h3>{heading}</h3>
-            <p className="tx-val-sub">{DIP_STATES[state].explain}</p>
-            {body}
-          </section>
+          <div key={state} data-state={state}>
+            <Section title={DIP_STATES[state].label} meta={<Pill>{rows.length}</Pill>} info={DIP_STATES[state].explain}>
+              <InfoTip label={`About ${DIP_STATES[state].label}`}>{DIP_STATES[state].explain}</InfoTip>
+              {body}
+            </Section>
+          </div>
         );
       })}
     </div>
@@ -141,7 +158,8 @@ export function ValueDips({
 }
 
 function emptyLine(state: DipState, atSupport: number): string {
-  if (state === "turning") return atSupport ? "None turned up on volume in the last session." : "No good business is at a support today. That's normal in strong markets, when good companies trade near their highs.";
+  if (state === "turning")
+    return atSupport ? "None turned up on volume in the last session." : "No good business is at a support today. That's normal in strong markets, when good companies trade near their highs.";
   if (state === "at_support") return atSupport ? "Every dip at a support has turned up (above)." : "Nothing to buy here today; the pullbacks below are the ones to watch.";
   if (state === "pullback") return "No good business is 10–35% under its high with a rising trend.";
   if (state === "broken") return "No good business has broken its support.";
@@ -162,15 +180,14 @@ function Evidence() {
     >
       <summary>
         <Icons.chevronDown size={14} />
-        <b>Read this first:</b> on price alone, buying dips didn&apos;t beat random picks.
+        <b>Dip evidence</b> · No proven edge
       </summary>
       <div className="tx-val-evidencebody">
-        <p>
-          On NSE from 2010 to 2026, no price-only dip rule beat picking stocks at random. Breakouts to new highs on heavy volume did better, and falling knives lost money.
-          So this list only takes companies with good fundamentals, and even then the 2025–26 test found no proven edge: the list beat the market by
-          +1.2% over 120 sessions (not significant), no better than quality stocks near their highs. Treat a dip as a chance to buy a business you
-          already want, in parts, never as a signal on its own, and never a falling knife.
-        </p>
+        <div>
+          On NSE from 2010 to 2026, no price-only dip rule beat picking stocks at random. Breakouts to new highs on heavy volume did better, and falling knives lost money. So this list only takes
+          companies with good fundamentals, and even then the 2025–26 test found no proven edge: the list beat the market by +1.2% over 120 sessions (not significant), no better than quality stocks
+          near their highs. Treat a dip as a chance to buy a business you already want, in parts, never as a signal on its own, and never a falling knife.
+        </div>
         <dl className="tx-val-evidencestats" aria-label="Backtest returns per year, 2010–2026, 20 slots, 60-session holds, after costs">
           <div>
             <dt>Random picks</dt>
@@ -221,7 +238,7 @@ export function SupportLadder({ row }: { row: ValueRow }) {
   const describe = [
     `Price ₹${price(row.price)}`,
     ...ladder.supports.map((mark) => `${supportLabel(mark.level)} ₹${price(mark.price)} (price ${distanceWords(mark.level.distance)})`),
-    ...(ladder.high ? [`52-week high ₹${price(ladder.high.price)}`] : []),
+    ...(ladder.high ? [`52-week high ₹${price(ladder.high.price)}`] : [])
   ].join("; ");
   return (
     <div className="tx-val-ladder" role="img" aria-label={`Support ladder: ${describe}`} data-testid="support-ladder">
@@ -232,7 +249,15 @@ export function SupportLadder({ row }: { row: ValueRow }) {
       </div>
       <div className="tx-val-ladder-track">
         {ladder.high && <i className="tx-val-ladder-high" style={{ left: `${ladder.high.x * 100}%` }} title={`52-week high ₹${price(ladder.high.price)}`} />}
-        {nearest && <b className="tx-val-ladder-gap" style={{ left: `${Math.min(nearest.x, ladder.last.x) * 100}%`, width: `${Math.abs(ladder.last.x - nearest.x) * 100}%` }} />}
+        {nearest && (
+          <b
+            className="tx-val-ladder-gap"
+            style={{
+              left: `${Math.min(nearest.x, ladder.last.x) * 100}%`,
+              width: `${Math.abs(ladder.last.x - nearest.x) * 100}%`
+            }}
+          />
+        )}
         {ladder.supports.map((mark) => (
           <i
             key={`${mark.level.kind}-${mark.price}`}
@@ -265,14 +290,13 @@ function DipFacts({ row }: { row: ValueRow }) {
   const volume = volumeWords(dip.volumeDryUp);
   const pe = peHistoryWords(row);
   return (
-    <ul className="tx-val-dipfacts">
-      <li>
-        <b className="is-down">{pct(dip.offHigh)}</b> off the high · <b>{dip.daysInDip}</b> {dip.daysInDip === 1 ? "session" : "sessions"} in the dip
-        {dip.turnedOn !== null && dip.state === "turning" ? ` · turned up ${dayLabel(dip.turnedOn, false)}` : ""}
-      </li>
-      {volume && <li title="Mean volume of the last 10 sessions ÷ that of the 50 before: under 1 means selling is drying up">{volume}</li>}
-      {pe && <li title="Today's P/E ÷ its median at recent fiscal year-ends: under 1 is cheaper than usual">{pe}</li>}
-    </ul>
+    <StatRow>
+      <Stat size="sm" label="Off high" value={pct(dip.offHigh)} tone="neg" />
+      <Stat size="sm" label="Sessions" value={dip.daysInDip} />
+      {volume && <Stat size="sm" label="Volume" value={`${num(dip.volumeDryUp, 2)}×`} sub={<InfoTip label="Volume comparison">{volume}</InfoTip>} />}
+      {pe && <Stat size="sm" label="P/E vs own" value={`${num(row.peVsHistory, 2)}×`} sub={<InfoTip label="P/E history">{pe}</InfoTip>} />}
+      {dip.turnedOn !== null && dip.state === "turning" && <Pill tone="pos">{dayLabel(dip.turnedOn, false)}</Pill>}
+    </StatRow>
   );
 }
 
@@ -282,21 +306,29 @@ function DipActions({ row, pinned, onPin, quiet = false }: { row: ValueRow; pinn
   const isPinned = pinned.includes(row.symbol);
   return (
     <div className="tx-val-dipactions">
-      <button type="button" className={`tx-btn ${quiet ? "" : "tx-btn-primary"}`} onClick={() => openOnChart(row)} title="Show the daily chart with these support levels drawn">
+      <Button
+        size="sm"
+        variant={quiet ? "secondary" : "primary"}
+        type="button"
+        onClick={() => openOnChart(row)}
+        title="Show the daily chart with these support levels drawn"
+      >
         <Icons.candles size={14} /> Open on chart
-      </button>
-      <button type="button" className="tx-btn" onClick={() => addToWatchlist(row.symbol)} disabled={inWatchlist} title="Add to the open watchlist">
+      </Button>
+      <Button size="sm" variant="ghost" type="button" className="tx-btn" onClick={() => addToWatchlist(row.symbol)} disabled={inWatchlist} title="Add to the open watchlist">
         <Icons.star size={14} /> {inWatchlist ? "In watchlist" : "Watchlist"}
-      </button>
-      <button
+      </Button>
+      <Button
+        size="sm"
+        variant="ghost"
         type="button"
         className={`tx-btn ${isPinned ? "is-active" : ""}`}
-        aria-pressed={isPinned}
+        pressed={isPinned}
         onClick={() => onPin(row.symbol)}
         title={isPinned ? "Remove from Compare" : pinned.length >= MAX_PINNED ? `Pin to Compare (replaces ${pinned[0]}, the oldest of ${MAX_PINNED})` : "Pin to the Compare tab (up to 4)"}
       >
         <Icons.list size={14} /> {isPinned ? "Pinned" : "Compare"}
-      </button>
+      </Button>
     </div>
   );
 }
@@ -307,7 +339,7 @@ function DipCard({
   selected,
   pinned,
   onPin,
-  quiet,
+  quiet
 }: {
   row: ValueRow;
   onOpen: (symbol: string) => void;
@@ -335,11 +367,12 @@ function DipCard({
       <DipFacts row={row} />
       <SupportLadder row={row} />
       {nearest && (
-        <p className="tx-val-dipnearest">
-          <span className="tx-dim">Nearest support</span> {nearest}
-        </p>
+        <div className="tx-val-dipnearest">
+          <span className="tx-dim">Nearest support</span>
+          <InfoTip label="Nearest support">{nearest}</InfoTip>
+        </div>
       )}
-      {dip.note && <p className="tx-val-dipnote">{dip.note}</p>}
+      {dip.note && <InfoTip label="Dip assessment">{dip.note}</InfoTip>}
       <DipActions row={row} pinned={pinned} onPin={onPin} quiet={quiet} />
     </article>
   );
@@ -353,29 +386,28 @@ export function DipSection({ row }: { row: ValueRow }) {
   if (!dip) return null;
   const nearest = nearestSupport(dip);
   return (
-    <section className="tx-val-dipsection" data-testid="drawer-dip">
-      <h4>
-        Dip <DipStateChip state={dip.state} />
-      </h4>
-      <DipFacts row={row} />
-      <SupportLadder row={row} />
-      {dip.supports.length > 0 && (
-        <table className="tx-val-supports" aria-label={`${row.symbol}'s support levels`}>
-          <tbody>
-            {dip.supports.map((level) => (
-              <tr key={`${level.kind}-${level.price}`} className={level === nearest ? "is-nearest" : ""}>
-                <th scope="row" title={SUPPORT_KINDS[level.kind]?.explain}>
-                  {supportLabel(level)}
-                </th>
-                <td>₹{price(level.price)}</td>
-                <td className="tx-dim">price {distanceWords(level.distance)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {dip.note && <p className="tx-val-dipnote">{dip.note}</p>}
-      <p className="tx-val-sub">&ldquo;Open on chart&rdquo; draws these levels. Price-only dips didn&apos;t beat random picks: the business is the reason to own it.</p>
-    </section>
+    <div data-testid="drawer-dip">
+      <Section title="Dip" meta={<DipStateChip state={dip.state} />}>
+        <DipFacts row={row} />
+        <SupportLadder row={row} />
+        {dip.supports.length > 0 && (
+          <DataTable caption={`${row.symbol}'s support levels`} className="tx-val-supports">
+            <tbody>
+              {dip.supports.map((level) => (
+                <tr key={`${level.kind}-${level.price}`} className={level === nearest ? "is-nearest" : ""}>
+                  <th scope="row" title={SUPPORT_KINDS[level.kind]?.explain}>
+                    {supportLabel(level)}
+                  </th>
+                  <td className="is-num">₹{price(level.price)}</td>
+                  <td className="tx-dim">price {distanceWords(level.distance)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </DataTable>
+        )}
+        {dip.note && <InfoTip label="Dip assessment">{dip.note}</InfoTip>}
+        <Disclosure summary="Details">&ldquo;Open on chart&rdquo; draws these levels. Price-only dips didn&apos;t beat random picks: the business is the reason to own it.</Disclosure>
+      </Section>
+    </div>
   );
 }

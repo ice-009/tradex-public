@@ -1,5 +1,7 @@
 "use client";
 
+import { DataTable, Section, Disclosure, Select, Button, EmptyState } from "@/terminal/kit";
+
 import { useMemo, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { ValueRow, ValueScreen, ValueStrategy } from "@/core/value/types";
 import { useWidth } from "./ValueCharts";
@@ -19,22 +21,14 @@ interface MapFilters {
   sector: string;
   strategy: ValueStrategy | "";
 }
-const kept: { filters: MapFilters } = { filters: { passingOnly: false, listedOnly: false, sector: "", strategy: "" } };
+const kept: { filters: MapFilters } = {
+  filters: { passingOnly: false, listedOnly: false, sector: "", strategy: "" }
+};
 
 const MAP_H = 420;
 const PAD = { top: 12, right: 16, bottom: 34, left: 40 };
 
-export function ValueMap({
-  screen,
-  onOpen,
-  selected,
-  onExploreSector,
-}: {
-  screen: ValueScreen;
-  onOpen: (symbol: string) => void;
-  selected: string | null;
-  onExploreSector: (sector: string) => void;
-}) {
+export function ValueMap({ screen, onOpen, selected, onExploreSector }: { screen: ValueScreen; onOpen: (symbol: string) => void; selected: string | null; onExploreSector: (sector: string) => void }) {
   const [filters, setFiltersState] = useState<MapFilters>(kept.filters);
   const setFilters = (patch: Partial<MapFilters>) => {
     const next = { ...filters, ...patch };
@@ -44,22 +38,26 @@ export function ValueMap({
   const sectors = useMemo(() => sectorsOf(screen.rows), [screen.rows]);
   const scored = useMemo(() => screen.rows.filter((row) => row.scores.value !== null && row.scores.quality !== null), [screen.rows]);
   const visible = useMemo(
-    () =>
-      scored.filter(
-        (row) =>
-          (!filters.passingOnly || row.passes) &&
-          (!filters.listedOnly || row.lists.length > 0) &&
-          (!filters.strategy || row.strategies.includes(filters.strategy)),
-      ),
-    [scored, filters.passingOnly, filters.listedOnly, filters.strategy],
+    () => scored.filter((row) => (!filters.passingOnly || row.passes) && (!filters.listedOnly || row.lists.length > 0) && (!filters.strategy || row.strategies.includes(filters.strategy))),
+    [scored, filters.passingOnly, filters.listedOnly, filters.strategy]
   );
   const counts = useMemo(() => {
-    const out: Record<Quadrant, number> = { cheap_good: 0, good: 0, cheap: 0, neither: 0 };
+    const out: Record<Quadrant, number> = {
+      cheap_good: 0,
+      good: 0,
+      cheap: 0,
+      neither: 0
+    };
     for (const row of visible) if (!filters.sector || row.sector === filters.sector) out[quadrantOf(row)!] += 1;
     return out;
   }, [visible, filters.sector]);
   const groupCounts = useMemo(() => {
-    const out: Record<MapGroup, number> = { core: 0, small: 0, fin: 0, other: 0 };
+    const out: Record<MapGroup, number> = {
+      core: 0,
+      small: 0,
+      fin: 0,
+      other: 0
+    };
     for (const row of visible) out[mapGroupOf(row)] += 1;
     return out;
   }, [visible]);
@@ -67,31 +65,51 @@ export function ValueMap({
 
   return (
     <div className="tx-val-page">
-      <section className="tx-val-card">
-        <h3>
-          Value map <span className="tx-dim">right = cheaper, up = better business; bubble size = market cap</span>
-        </h3>
+      <Section
+        title="Value map"
+        info={
+          <>
+            <span className="tx-dim">right = cheaper, up = better business; bubble size = market cap</span>
+          </>
+        }
+      >
         <div className="tx-val-filters" role="group" aria-label="Map filters">
-          <button type="button" className={`tx-scr-chip ${filters.passingOnly ? "is-active" : ""}`} aria-pressed={filters.passingOnly} onClick={() => setFilters({ passingOnly: !filters.passingOnly })}>
+          <Button
+            size="sm"
+            type="button"
+            className={`tx-scr-chip ${filters.passingOnly ? "is-active" : ""}`}
+            pressed={filters.passingOnly}
+            onClick={() => setFilters({ passingOnly: !filters.passingOnly })}
+          >
             Pass the red flags
-          </button>
-          <button type="button" className={`tx-scr-chip ${filters.listedOnly ? "is-active" : ""}`} aria-pressed={filters.listedOnly} onClick={() => setFilters({ listedOnly: !filters.listedOnly })}>
+          </Button>
+          <Button
+            size="sm"
+            type="button"
+            className={`tx-scr-chip ${filters.listedOnly ? "is-active" : ""}`}
+            pressed={filters.listedOnly}
+            onClick={() => setFilters({ listedOnly: !filters.listedOnly })}
+          >
             On a shortlist
-          </button>
-          <select className="tx-input" aria-label="Picked by" value={filters.strategy} onChange={(event) => setFilters({ strategy: event.target.value as MapFilters["strategy"] })}>
-            <option value="">Any or no strategy</option>
-            {STRATEGY_ORDER.map((id) => (
-              <option key={id} value={id}>
-                {STRATEGIES[id].name}
-              </option>
-            ))}
-          </select>
-          <select className="tx-input" aria-label="Highlight a sector" value={filters.sector} onChange={(event) => setFilters({ sector: event.target.value })}>
-            <option value="">Highlight a sector…</option>
-            {sectors.map((sector) => (
-              <option key={sector}>{sector}</option>
-            ))}
-          </select>
+          </Button>
+          <Select
+            label="Picked by" aria-label="Picked by"
+            value={filters.strategy}
+            options={[
+              { value: "", label: "Any strategy" },
+              ...STRATEGY_ORDER.map((id) => ({
+                value: id,
+                label: STRATEGIES[id].name
+              }))
+            ]}
+            onChange={(value) => setFilters({ strategy: value as MapFilters["strategy"] })}
+          />
+          <Select
+            label="Highlight a sector" aria-label="Highlight a sector"
+            value={filters.sector}
+            options={[{ value: "", label: "All sectors" }, ...sectors.map((value) => ({ value, label: value }))]}
+            onChange={(value) => setFilters({ sector: value })}
+          />
           <span className="tx-val-count">
             {visible.length.toLocaleString("en-IN")} of {scored.length.toLocaleString("en-IN")} companies
           </span>
@@ -103,7 +121,7 @@ export function ValueMap({
             </li>
           ))}
         </ul>
-        <Scatter rows={visible} sector={filters.sector} selected={selected} onOpen={onOpen} />
+        {visible.length ? <Scatter rows={visible} sector={filters.sector} selected={selected} onOpen={onOpen} /> : <EmptyState compact title="No companies match these filters" />}
         <ul className="tx-val-quads">
           {(["cheap_good", "good", "cheap", "neither"] as Quadrant[]).map((q) => (
             <li key={q} title={QUADRANTS[q].explain}>
@@ -111,11 +129,10 @@ export function ValueMap({
             </li>
           ))}
         </ul>
-        <p className="tx-val-sub">
-          Scores are percentile ranks within non-financials or within financials, so a bank and a cement maker sit on comparable scales. Use Explore for the same companies as a
-          table.
-        </p>
-      </section>
+        <Disclosure summary="Details">
+          Scores are percentile ranks within non-financials or within financials, so a bank and a cement maker sit on comparable scales. Use Explore for the same companies as a table.
+        </Disclosure>
+      </Section>
 
       <SectorGrid cells={grid} onExploreSector={onExploreSector} />
     </div>
@@ -149,7 +166,7 @@ function Scatter({ rows, sector, selected, onOpen }: { rows: ValueRow[]; sector:
         x: PAD.left + row.scores.value! * plotW,
         y: PAD.top + (1 - row.scores.quality!) * plotH,
         r: bubbleRadius(row.marketCap, maxCap),
-        group: mapGroupOf(row),
+        group: mapGroupOf(row)
       }));
   }, [rows, plotW, plotH]);
   // Keyboard order: best composite first.
@@ -159,7 +176,7 @@ function Scatter({ rows, sector, selected, onOpen }: { rows: ValueRow[]; sector:
         .map((point, index) => ({ index, total: point.row.scores.total ?? -1 }))
         .sort((a, b) => b.total - a.total)
         .map((entry) => entry.index),
-    [points],
+    [points]
   );
 
   const active = hover ?? (cursor !== null ? keyOrder[cursor] : null);
@@ -301,14 +318,18 @@ function SectorGrid({ cells, onExploreSector }: { cells: SectorCell[]; onExplore
   };
   const valueShade = span((cell) => cell.value);
   const qualityShade = span((cell) => cell.quality);
-  if (!cells.length) return null;
+  if (!cells.length) return <EmptyState compact title="No sector data available" />;
   return (
-    <section className="tx-val-card">
-      <h3>
-        Sectors at a glance <span className="tx-dim">medians of the scored companies, cheapest first; darker = higher in this table. Select a sector to explore it.</span>
-      </h3>
+    <Section
+      title="Sectors at a glance"
+      info={
+        <>
+          <span className="tx-dim">medians of the scored companies, cheapest first; darker = higher in this table. Select a sector to explore it.</span>
+        </>
+      }
+    >
       <div className="tx-val-tablewrap">
-        <table className="tx-scr-table tx-val-table tx-val-heat" aria-label="Sector medians">
+        <DataTable caption="Sector medians" className="tx-val-table tx-val-heat">
           <thead>
             <tr>
               <th className="is-left">Sector</th>
@@ -316,18 +337,26 @@ function SectorGrid({ cells, onExploreSector }: { cells: SectorCell[]; onExplore
               <th title="Median value score, 0–100 (higher = cheaper)">Value</th>
               <th title="Median quality score, 0–100">Quality</th>
               <th title="Median 1-year price return">1y return</th>
-              <th className="is-p3" title="Median P/E of the profitable companies">P/E</th>
+              <th className="is-p3" title="Median P/E of the profitable companies">
+                P/E
+              </th>
             </tr>
           </thead>
           <tbody>
             {cells.map((cell) => (
-              <tr key={cell.sector} data-sector={cell.sector} tabIndex={0} onClick={() => onExploreSector(cell.sector)} onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && (event.preventDefault(), onExploreSector(cell.sector))}>
+              <tr
+                key={cell.sector}
+                data-sector={cell.sector}
+                tabIndex={0}
+                onClick={() => onExploreSector(cell.sector)}
+                onKeyDown={(event) => (event.key === "Enter" || event.key === " ") && (event.preventDefault(), onExploreSector(cell.sector))}
+              >
                 <td className="is-left">
                   <span className="tx-val-ellipsis" title={cell.sector}>
                     {cell.sector}
                   </span>
                 </td>
-                <td>
+                <td className="is-num">
                   {cell.count} <span className="tx-dim">· {cell.passing} pass</span>
                 </td>
                 <HeatCell value={cell.value} intensity={valueShade(cell.value)} tone="s1" text={cell.value === null ? "–" : String(Math.round(cell.value * 100))} />
@@ -337,9 +366,9 @@ function SectorGrid({ cells, onExploreSector }: { cells: SectorCell[]; onExplore
               </tr>
             ))}
           </tbody>
-        </table>
+        </DataTable>
       </div>
-    </section>
+    </Section>
   );
 }
 
