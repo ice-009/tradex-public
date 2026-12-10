@@ -23,6 +23,7 @@
     "flow:retest": "jiti scripts/research/flow/retest.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
     "@prisma/adapter-better-sqlite3": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "@types/bcryptjs": "^3.0.0",

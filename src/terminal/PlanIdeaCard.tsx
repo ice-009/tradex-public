@@ -20,6 +20,8 @@ import { useTerminal } from "./store";
 import { useVisibleLiveTick } from "./LivePrice";
 import { Icons } from "./icons";
 import { ReceiptLine } from "./Receipt";
+import { ExplainButton } from "./AiExplain";
+import { planIdeaFacts } from "./aiFacts";
 import { useScreenReceipts } from "./useReceipts";
 import { clockLabel, clockNow, dateValue, entryMoment, liveLine, rewardRisk, rupees, signedPct, spanLabel } from "./planFormat";
 
@@ -108,6 +110,7 @@ export function IdeaCard({ idea, rank, evidence, trades }: { idea: PlanIdea; ran
       </span>
       <span className="tx-plan-actions">
         <IconButton size="sm" label="Save this plan on the chart as a Long Position" icon={<Icons.long size={15} />} onClick={() => drawPlanOnChart({ screen, row: idea.row, rr: riskReward(idea.row) })} />
+        <ExplainButton symbol={idea.symbol} kind="plan" asOf={idea.row.live ? undefined : idea.row.date} facts={(context) => planIdeaFacts(idea, context)} />
         <TookItButton idea={idea} taking={taking} onClick={() => setTaking(!taking)} />
       </span>
       <div className="tx-plan-levels">
