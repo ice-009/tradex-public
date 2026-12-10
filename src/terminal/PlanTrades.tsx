@@ -20,7 +20,7 @@ import { ExplainButton } from "./AiExplain";
 import { positionFacts } from "./aiFacts";
 import { dateValue, day, entryTime, setupName } from "./planFormat";
 import { TradeCard, TradeDetail } from "./trade/TradeCard";
-import { exitLabel, rCell, sizeText } from "./trade/tradeModel";
+import { exitLabel, rCell, sizeText, urgentLabel } from "./trade/tradeModel";
 
 // Trade › Positions and Journal: your open trades as TradeCards (#162: the
 // day of the hold in the status, the stop → target bar with the price now, R
@@ -117,8 +117,8 @@ function OpenTradeRow({ trade, track: stored }: { trade: TradeDto; track: TradeT
       openTitle={`${setupName(trade)} · ${size.title} ${trade.side === "short" ? "sold short" : "bought"} at ${formatPrice(trade.entryPrice)} on ${day(trade.entryDay)}`}
       flags={
         track?.urgent ? (
-          <Pill tone="warn" icon={<Glyph.warning size={12} />} className="tx-plan-action" title={trailNote ? `${track.text} · ${trailNote}` : track.text}>
-            {track.text}
+          <Pill tone="warn" icon={<Glyph.warning size={12} />} className="tx-trade-urgent" title={trailNote ? `${track.text} · ${trailNote}` : track.text}>
+            {urgentLabel(track.action, trade.exitRule)}
           </Pill>
         ) : undefined
       }
@@ -140,7 +140,7 @@ function OpenTradeRow({ trade, track: stored }: { trade: TradeDto; track: TradeT
       details={
         <>
           <TradeDetail label="Setup">{setupName(trade)}</TradeDetail>
-          {track && !track.urgent && <TradeDetail label="Today">{track.text}</TradeDetail>}
+          {track && <TradeDetail label="Today">{track.text}</TradeDetail>}
           {trailNote && <TradeDetail label="Trail">{trailNote}</TradeDetail>}
           <TradeDetail label="Taken">
             {day(trade.entryDay)} · fill {formatPrice(trade.entryPrice)} (plan {formatPrice(trade.plannedEntry)}) · {size.title}

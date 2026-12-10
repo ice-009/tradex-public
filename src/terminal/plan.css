@@ -69,9 +69,6 @@
 .tx-plan-reasons li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 2px var(--sp-2); }
 .tx-plan-reasons li > span { min-width: 0; padding-top: 1px; }
 
-/* ---------- Open trades: TradeCards (trade/trade.css, #162) ---------- */
-.tx-plan-action.tx-pill { display: block; max-width: min(100%, 36ch); overflow: hidden; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
-
 /* ---------- Journal ---------- */
 .tx-plan-won { display: inline-flex; align-items: center; gap: 6px; }
 .tx-plan-summary { gap: var(--sp-2) var(--sp-5); }

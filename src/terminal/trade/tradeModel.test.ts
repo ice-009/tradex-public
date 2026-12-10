@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closedStatus, exitLabel, flowOutcomeStatus, ladderLabel, paperStatus, plannedRR, rCell, rText, sideText, sizeText, STATUS } from "./tradeModel";
+import { closedStatus, exitLabel, urgentLabel, flowOutcomeStatus, ladderLabel, paperStatus, plannedRR, rCell, rText, sideText, sizeText, STATUS } from "./tradeModel";
 
 describe("trade status", () => {
   it("names a closed trade by why it closed", () => {
@@ -78,6 +78,18 @@ describe("exit label", () => {
     expect(exitLabel("intraday", 1)).toBe("3:15 PM");
     expect(exitLabel("trail-low:10", 25)).toBe("Trail 10d");
     expect(exitLabel("stop-target", 25)).toBe("25 sessions");
+  });
+});
+
+describe("urgent label", () => {
+  it("names an urgent exit in at most three words", () => {
+    expect(urgentLabel("sell-open", "next-open")).toBe("Exit at open");
+    expect(urgentLabel("stop", "stop-target")).toBe("Stop hit");
+    expect(urgentLabel("target", "stop-target")).toBe("Target hit");
+    expect(urgentLabel("trail", "trail-low:10")).toBe("Trail exit");
+    expect(urgentLabel("time", "intraday")).toBe("Exit intraday");
+    expect(urgentLabel("time", "stop-target")).toBe("Time exit");
+    for (const action of ["sell-open", "stop", "target", "trail", "time", "other"]) expect(urgentLabel(action, "x").split(" ").length).toBeLessThanOrEqual(3);
   });
 });
 

@@ -100,6 +100,28 @@ export function exitLabel(rule: string, holdSessions: number): string {
   return `${holdSessions} sessions`;
 }
 
+/**
+ * An open trade's urgent exit in two or three words for its line-1 pill
+ * ("Exit at open", "Stop hit"); the tracker's full sentence goes in the pill's
+ * title and the expand area. Keyed by the tracker's action (core/plan/tracker.ts).
+ */
+export function urgentLabel(action: string, exitRule: string): string {
+  switch (action) {
+    case "sell-open":
+      return "Exit at open";
+    case "stop":
+      return "Stop hit";
+    case "target":
+      return "Target hit";
+    case "trail":
+      return "Trail exit";
+    case "time":
+      return exitRule === "intraday" ? "Exit intraday" : "Time exit";
+    default:
+      return "Act today";
+  }
+}
+
 export interface LadderLevels {
   stop: number;
   entry: number;

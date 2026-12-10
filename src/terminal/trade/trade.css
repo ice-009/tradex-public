@@ -37,7 +37,7 @@
 .tx-trade-symbol { flex: none; padding: 0; border: 0; border-radius: var(--r-sm); background: none; color: var(--text); font: inherit; font-size: var(--fs-md); font-weight: var(--fw-semibold); letter-spacing: 0.01em; text-align: left; }
 button.tx-trade-symbol { cursor: pointer; }
 button.tx-trade-symbol:hover { color: var(--accent-text); }
-.tx-trade-head > .tx-pill { flex: none; }
+.tx-trade-head > .tx-pill { flex: none; white-space: nowrap; }
 .tx-trade-meta { min-width: 0; overflow: hidden; color: var(--text-subtle); font-size: var(--fs-sm); white-space: nowrap; text-overflow: ellipsis; }
 .tx-trade-act { grid-area: act; display: inline-flex; align-items: center; gap: var(--sp-1); align-self: start; }
 .tx-trade-chevron { transition: transform var(--dur-fast) var(--ease); }
