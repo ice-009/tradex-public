@@ -1,6 +1,8 @@
 import { useState } from "react";
-import type { FlowBoard, FlowRow } from "@/core/flow/types";
-import { Button, DataTable, Disclosure, DivergingBar, EmptyState, Pill, Section, Select, Sparkline, type Tone } from "./kit";
+import type { FlowBoard, FlowPickRecord, FlowRow } from "@/core/flow/types";
+import { Button, DataTable, Disclosure, DivergingBar, EmptyState, Glyph, Pill, Section, Select, Sparkline, type Tone } from "./kit";
+import { TradeCard, TradeDetail } from "./trade/TradeCard";
+import { flowOutcomeStatus, plannedRR, rCell } from "./trade/tradeModel";
 import {
   BLOCK_LABEL,
   BUILTIN_VIEWS,
@@ -14,6 +16,7 @@ import {
   filterRows,
   filtersActive,
   istTime,
+  lastPrice,
   num,
   outcomePill,
   pct,
@@ -32,7 +35,8 @@ import {
 // The Flow tab's Rankings and Market views (#130), on the UI kit (#145): the
 // filters on one compact row, each board a table whose strength is a bar from
 // one centre line (bull right, bear left, one scale for both boards), states
-// as pills, and the Market view's sector flow as the same diverging bars.
+// as pills, today's logged setups as TradeCards (#162), and the Market view's
+// sector flow as the same diverging bars.
 
 const VIEW_KEY = "tradex.flow.views.v1";
 function loadViews() {
@@ -236,37 +240,11 @@ export function FlowRankings({ board, onSelect }: { board: FlowBoard; onSelect: 
         info={board.mode === "watch" ? "Logged by the same rules as picks so the forward record builds up. Not buy signals until the research gate passes." : "Scored after the close (15:35): filled or not, and the result in R."}
       >
         {board.picksToday.length ? (
-          <DataTable dense caption="Today’s setups">
-            <thead>
-              <tr>
-                <th>Time</th>
-                <th>Symbol</th>
-                <th>Side</th>
-                <th className="is-num">Entry</th>
-                <th className="is-num">Stop</th>
-                <th>Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {board.picksToday.map((p) => {
-                const outcome = outcomePill(p.outcome);
-                return (
-                  <tr key={p.id}>
-                    <td>{istTime(p.pickedAt)}</td>
-                    <td className="flow-strong">{p.symbol}</td>
-                    <td>
-                      <Pill tone={p.side === "bull" ? "pos" : "neg"}>{SIDE_LABEL[p.side]}</Pill>
-                    </td>
-                    <td className="is-num">{price(p.z)}</td>
-                    <td className="is-num">{price(p.s1)}</td>
-                    <td>
-                      <Pill tone={outcome.tone}>{outcome.label}</Pill>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </DataTable>
+          <ul className="tx-trade-list" aria-label="Today’s setups">
+            {board.picksToday.map((p) => (
+              <FlowPickCard key={p.id} pick={p} board={board} onSelect={onSelect} />
+            ))}
+          </ul>
         ) : (
           <p className="flow-dim flow-none">None yet today.</p>
         )}
@@ -366,5 +344,54 @@ export function FlowMarketView({ board }: { board: FlowBoard }) {
         </Disclosure>
       </Section>
     </div>
+  );
+}
+
+/**
+ * One of today's logged setups as a TradeCard (#162): the side, the cash or
+ * futures board it came from, its 15:35 score as the status, Z (entry), S1
+ * (stop) and T1 on the bar, the R it made or the R:R it planned. "Log" opens
+ * the setup sheet, where it goes into your journal.
+ */
+function FlowPickCard({ pick, board, onSelect }: { pick: FlowPickRecord; board: FlowBoard; onSelect: (row: FlowRow) => void }) {
+  const row = board[pick.side].find((r) => r.symbol === pick.symbol) ?? null;
+  const outcome = outcomePill(pick.outcome);
+  const status = flowOutcomeStatus(pick.outcome);
+  const rr = plannedRR(pick.z, pick.s1, pick.t1);
+  return (
+    <TradeCard
+      symbol={pick.symbol}
+      side={pick.side === "bull" ? "long" : "short"}
+      instrument={pick.instrument}
+      status={status}
+      statusText={pick.outcome ? undefined : "Awaiting 15:35"}
+      statusTitle={outcome.label}
+      meta={`${istTime(pick.pickedAt)} · #${pick.rank}`}
+      onOpen={row ? () => onSelect(row) : undefined}
+      openTitle={`Open the ${pick.symbol} setup`}
+      levels={{ stop: pick.s1, entry: pick.z, target: pick.t1, last: pick.outcome?.exitPrice ?? (row ? lastPrice(row) : null), entryName: "Z", lastName: pick.outcome?.exitPrice ? "exit" : "now", exitText: "3:15 PM" }}
+      r={pick.outcome?.r !== null && pick.outcome?.r !== undefined ? rCell("final", pick.outcome.r, 2) : rCell("planned", rr)}
+      size={null}
+      action={
+        row && !pick.outcome ? (
+          <Button size="sm" icon={<Glyph.book size={14} />} onClick={() => onSelect(row)}>
+            Log
+          </Button>
+        ) : undefined
+      }
+      details={
+        <>
+          <TradeDetail label="Picked">
+            {istTime(pick.pickedAt)} IST · rank {pick.rank} · strength {num(pick.strength)}
+          </TradeDetail>
+          {(pick.t2 !== null || pick.t3 !== null) && (
+            <TradeDetail label="Targets">
+              {[pick.t1, pick.t2, pick.t3].map((t, i) => (t === null ? null : `T${i + 1} ${price(t)}`)).filter(Boolean).join(" · ")}
+            </TradeDetail>
+          )}
+          <TradeDetail label="Result">{outcome.label}</TradeDetail>
+        </>
+      }
+    />
   );
 }

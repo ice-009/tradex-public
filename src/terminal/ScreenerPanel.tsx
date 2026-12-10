@@ -18,6 +18,8 @@ import { grade, type SetupScore } from "@/core/screener/score";
 import { ResultsBadge } from "./MarketPanel";
 import { Icons } from "./icons";
 import { useVisibleLiveTick } from "./LivePrice";
+import { TradeCard, TradeDetail } from "./trade/TradeCard";
+import { rCell } from "./trade/tradeModel";
 import { isBuyStop, planStatus } from "@/core/screener/planStatus";
 import { isNewSetup } from "@/core/screener/fresh";
 import { BTST_WINDOW, mutedReason } from "@/core/screener/btstAlerts";
@@ -131,6 +133,8 @@ export function ScreenerPanel() {
   const [query, setQuery] = useState("");
   const dragRef = useRef<{ startY: number; startHeight: number } | null>(null);
   const tableRef = useRef<HTMLDivElement>(null);
+  // The row whose TradeCard preview is open under it (#162): a click opens it, a second click closes it.
+  const [preview, setPreview] = useState<string | null>(null);
 
   const allView = prefs.group === "all";
   const screen = SCREEN_MAP[prefs.screenId] ?? SCREENS[0];
@@ -220,6 +224,7 @@ export function ScreenerPanel() {
     else if (key === "arrowup" || key === "k") step(-1);
     else if (key === "w" && current) toggleShortlist(current.symbol);
     else if (key === "p" && current) drawPlanOnChart(current.hit);
+    else if (key === "enter" && current) setPreview(preview === current.symbol ? null : current.symbol);
     else return;
     // Keep these keys away from the chart's pan/zoom and the type-to-search shortcut.
     event.preventDefault();
@@ -300,7 +305,7 @@ export function ScreenerPanel() {
     );
   else
     body = (
-      <div className="ex-table" ref={tableRef} tabIndex={0} onKeyDown={onTableKey} aria-label="Trade ideas: ↑/↓ to step, W to shortlist, P to plan">
+      <div className="ex-table" ref={tableRef} tabIndex={0} onKeyDown={onTableKey} aria-label="Trade ideas: ↑/↓ to step, Enter to preview, W to shortlist, P to plan">
         <DataTable caption="Trade ideas">
           <thead>
             <tr>
@@ -346,6 +351,8 @@ export function ScreenerPanel() {
                 shortlisted={shortlisted.has(symbol)}
                 firstScanAt={firstScanAt}
                 now={now}
+                previewed={preview === symbol}
+                onPreview={() => setPreview(preview === symbol ? null : symbol)}
               />
             ))}
           </tbody>
@@ -673,6 +680,8 @@ function ScreenerRowView({
   shortlisted,
   firstScanAt,
   now,
+  previewed,
+  onPreview,
 }: {
   symbol: string;
   idea: TradeIdea;
@@ -687,6 +696,8 @@ function ScreenerRowView({
   shortlisted: boolean;
   firstScanAt: number;
   now: number;
+  previewed: boolean;
+  onPreview: () => void;
 }) {
   const { ref, tick } = useVisibleLiveTick<HTMLTableRowElement>(symbol);
   const rr = riskReward(row);
@@ -700,114 +711,164 @@ function ScreenerRowView({
   const stale = status.kind === "stop-broken" || status.kind === "moved" || status.kind === "far";
   const more = idea.hits.length - 1;
   return (
-    <tr ref={ref} className={cx("is-clickable", active && "is-active", stale && "ex-stale")} onClick={() => openIdea(symbol, hit.screen.id)}>
-      <td className="is-sticky ex-sym" title={`${idea.name}${idea.industry ? ` · ${idea.industry}` : ""}`}>
-        <span className="tx-scr-symbol">{symbol}</span>
-        {isNew && newest ? (
-          <Pill tone="accent" title={`New setup: first matched at ${new Date(newest).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" })}`}>
-            New
-          </Pill>
-        ) : null}
-        <ResultsBadge symbol={symbol} compact />
-        {row.warnings?.length ? (
-          <span className="ex-warn" role="img" aria-label="Warnings" title={row.warnings.join("\n")}>
-            <Glyph.warning size={13} />
-          </span>
-        ) : null}
-        {idea.live && !isNew && (
-          <Pill tone="pos" dot title="Includes today's live candle">
-            Live
-          </Pill>
-        )}
-        <SymbolJumpChip symbol={symbol} compact />
-      </td>
-      <td className="is-num ex-col-price" title={tick ? `Live · ${new Date(tick.ts).toLocaleTimeString("en-IN", { hour12: false })}` : "From the last screener scan"}>
-        {formatPrice(price)}
-      </td>
-      <td className={`is-num tx-tone tone-${change > 0 ? "pos" : change < 0 ? "neg" : "neutral"}`}>
-        {change >= 0 ? "+" : ""}
-        {change.toFixed(2)}%
-      </td>
-      {allView ? (
-        <td className="ex-col-setups" title={idea.hits.map((entry) => `${GROUP_LABEL[entry.screen.group]} · ${entry.screen.name}`).join("\n")}>
-          <span className="ex-setups">
-            <span className={`ex-setup tx-hz-${hit.screen.group}`}>
-              <span className="ex-setup-name">{hit.screen.name}</span>
+    <>
+      <tr
+        ref={ref}
+        className={cx("is-clickable", active && "is-active", stale && "ex-stale")}
+        aria-expanded={previewed}
+        onClick={() => {
+          openIdea(symbol, hit.screen.id);
+          onPreview();
+        }}
+      >
+        <td className="is-sticky ex-sym" title={`${idea.name}${idea.industry ? ` · ${idea.industry}` : ""}`}>
+          <span className="tx-scr-symbol">{symbol}</span>
+          {isNew && newest ? (
+            <Pill tone="accent" title={`New setup: first matched at ${new Date(newest).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" })}`}>
+              New
+            </Pill>
+          ) : null}
+          <ResultsBadge symbol={symbol} compact />
+          {row.warnings?.length ? (
+            <span className="ex-warn" role="img" aria-label="Warnings" title={row.warnings.join("\n")}>
+              <Glyph.warning size={13} />
             </span>
-            {more > 0 && <span className="ex-setup-more">+{more}</span>}
-          </span>
-        </td>
-      ) : (
-        <>
-          <td className="is-num ex-col-extra">{Number.isFinite(row.volRatio) ? `${row.volRatio.toFixed(1)}×` : "—"}</td>
-          <td className="is-num ex-col-extra">{row.deliveryPct !== null ? `${row.deliveryPct.toFixed(0)}%` : "—"}</td>
-          <td className="is-num ex-col-extra">{Number.isFinite(row.rsi14) ? row.rsi14.toFixed(0) : "—"}</td>
-          <td className="is-num ex-col-extra">{Number.isFinite(row.rsRank) ? row.rsRank : "—"}</td>
-          <td className="ex-col-signals">
-            <span className="ex-tags">
-              {row.tags.map((tag) => (
-                <span key={tag} className="tx-tag">
-                  {tag}
-                </span>
-              ))}
-              {row.oi && <OiChip fact={row.oi} />}
-              {row.options && <IvChip fact={row.options} />}
-            </span>
-          </td>
-        </>
-      )}
-      <td className="is-num" title={status.kind === "ok" ? (buyStop ? "Buy-stop: enter only on a break above this price" : "Enter at the close") : status.detail}>
-        <span className="ex-entry">
-          {status.kind !== "ok" && (
-            <Pill tone={STATUS_TONE[status.kind]} className="ex-plan-status">
-              {shortStatus(status)}
+          ) : null}
+          {idea.live && !isNew && (
+            <Pill tone="pos" dot title="Includes today's live candle">
+              Live
             </Pill>
           )}
-          {buyStop && (
-            <span className="ex-dim ex-buystop" aria-label="Buy-stop">
-              ↑
+          <SymbolJumpChip symbol={symbol} compact />
+        </td>
+        <td className="is-num ex-col-price" title={tick ? `Live · ${new Date(tick.ts).toLocaleTimeString("en-IN", { hour12: false })}` : "From the last screener scan"}>
+          {formatPrice(price)}
+        </td>
+        <td className={`is-num tx-tone tone-${change > 0 ? "pos" : change < 0 ? "neg" : "neutral"}`}>
+          {change >= 0 ? "+" : ""}
+          {change.toFixed(2)}%
+        </td>
+        {allView ? (
+          <td className="ex-col-setups" title={idea.hits.map((entry) => `${GROUP_LABEL[entry.screen.group]} · ${entry.screen.name}`).join("\n")}>
+            <span className="ex-setups">
+              <span className={`ex-setup tx-hz-${hit.screen.group}`}>
+                <span className="ex-setup-name">{hit.screen.name}</span>
+              </span>
+              {more > 0 && <span className="ex-setup-more">+{more}</span>}
             </span>
-          )}
-          {formatPrice(row.plan.entry)}
-        </span>
-      </td>
-      <td className="is-num tx-tone tone-neg">{formatPrice(row.plan.stop)}</td>
-      <td className="is-num tx-tone tone-pos">{row.plan.target !== null ? formatPrice(row.plan.target) : "trail"}</td>
-      <td className="ex-col-rr">
-        <PlanBarCell plan={row.plan} rr={rr} />
-      </td>
-      <td className="ex-col-score">
-        <ScoreCell score={score} receipts={factorReceipts} receipt={receipt} />
-      </td>
-      <td className="is-num ex-col-track">
-        <TrackCell record={record} />
-      </td>
-      <td className="ex-col-actions">
-        <span className="ex-actions">
-          <IconButton
-            size="sm"
-            className="ex-plan-btn"
-            label="Save this plan on the chart as a Long Position (P)"
-            icon={<Icons.long size={15} />}
-            onClick={(event) => {
-              event.stopPropagation();
-              drawPlanOnChart(hit);
-            }}
-          />
-          <IconButton
-            size="sm"
-            className="ex-star"
-            label={shortlisted ? "Remove from shortlist (W)" : "Shortlist (W)"}
-            pressed={shortlisted}
-            icon={<Icons.star size={15} filled={shortlisted} />}
-            onClick={(event) => {
-              event.stopPropagation();
-              toggleShortlist(symbol);
-            }}
-          />
-        </span>
-      </td>
-    </tr>
+          </td>
+        ) : (
+          <>
+            <td className="is-num ex-col-extra">{Number.isFinite(row.volRatio) ? `${row.volRatio.toFixed(1)}×` : "—"}</td>
+            <td className="is-num ex-col-extra">{row.deliveryPct !== null ? `${row.deliveryPct.toFixed(0)}%` : "—"}</td>
+            <td className="is-num ex-col-extra">{Number.isFinite(row.rsi14) ? row.rsi14.toFixed(0) : "—"}</td>
+            <td className="is-num ex-col-extra">{Number.isFinite(row.rsRank) ? row.rsRank : "—"}</td>
+            <td className="ex-col-signals">
+              <span className="ex-tags">
+                {row.tags.map((tag) => (
+                  <span key={tag} className="tx-tag">
+                    {tag}
+                  </span>
+                ))}
+                {row.oi && <OiChip fact={row.oi} />}
+                {row.options && <IvChip fact={row.options} />}
+              </span>
+            </td>
+          </>
+        )}
+        <td className="is-num" title={status.kind === "ok" ? (buyStop ? "Buy-stop: enter only on a break above this price" : "Enter at the close") : status.detail}>
+          <span className="ex-entry">
+            {status.kind !== "ok" && (
+              <Pill tone={STATUS_TONE[status.kind]} className="ex-plan-status">
+                {shortStatus(status)}
+              </Pill>
+            )}
+            {buyStop && (
+              <span className="ex-dim ex-buystop" aria-label="Buy-stop">
+                ↑
+              </span>
+            )}
+            {formatPrice(row.plan.entry)}
+          </span>
+        </td>
+        <td className="is-num tx-tone tone-neg">{formatPrice(row.plan.stop)}</td>
+        <td className="is-num tx-tone tone-pos">{row.plan.target !== null ? formatPrice(row.plan.target) : "trail"}</td>
+        <td className="ex-col-rr">
+          <PlanBarCell plan={row.plan} rr={rr} />
+        </td>
+        <td className="ex-col-score">
+          <ScoreCell score={score} receipts={factorReceipts} receipt={receipt} />
+        </td>
+        <td className="is-num ex-col-track">
+          <TrackCell record={record} />
+        </td>
+        <td className="ex-col-actions">
+          <span className="ex-actions">
+            <IconButton
+              size="sm"
+              className="ex-plan-btn"
+              label="Save this plan on the chart as a Long Position (P)"
+              icon={<Icons.long size={15} />}
+              onClick={(event) => {
+                event.stopPropagation();
+                drawPlanOnChart(hit);
+              }}
+            />
+            <IconButton
+              size="sm"
+              className="ex-star"
+              label={shortlisted ? "Remove from shortlist (W)" : "Shortlist (W)"}
+              pressed={shortlisted}
+              icon={<Icons.star size={15} filled={shortlisted} />}
+              onClick={(event) => {
+                event.stopPropagation();
+                toggleShortlist(symbol);
+              }}
+            />
+          </span>
+        </td>
+      </tr>
+      {previewed && (
+        <tr className="ex-preview">
+          <td colSpan={99}>
+            <IdeaPreview symbol={symbol} hit={hit} row={row} rr={rr} last={tick?.ltp ?? null} buyStop={buyStop} score={score} record={record} />
+          </td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+/** An Explore row's TradeCard preview (#162): the setup as a trade, its bar with the price now, R:R; signals, score and track record behind the chevron. Sized in Today's plan, not here. */
+function IdeaPreview({ symbol, hit, row, rr, last, buyStop, score, record }: { symbol: string; hit: SetupHit; row: ScreenerRow; rr: number | null; last: number | null; buyStop: boolean; score: SetupScore | null; record?: TrackRecord }) {
+  return (
+    <TradeCard
+      as="div"
+      className="ex-preview-card"
+      symbol={symbol}
+      side="long"
+      instrument="futures"
+      status="idea"
+      meta={`${GROUP_LABEL[hit.screen.group]} · ${hit.screen.name}`}
+      defaultExpanded
+      levels={{ stop: row.plan.stop, entry: row.plan.entry, target: row.plan.target, last, entryName: buyStop ? "Buy-stop" : "Entry", exitText: row.plan.target === null ? "Trail" : undefined }}
+      r={rCell("planned", rr)}
+      size={null}
+      action={
+        <Button size="sm" icon={<Icons.long size={14} />} onClick={() => drawPlanOnChart(hit)} title="Save this plan on the chart as a Long Position (P)">
+          Save on chart
+        </Button>
+      }
+      details={
+        <>
+          <TradeDetail label="Exit">{row.plan.exit}</TradeDetail>
+          {row.tags.length > 0 && <TradeDetail label="Signals">{row.tags.join(" · ")}</TradeDetail>}
+          {score && <TradeDetail label="Score">{`${score.total} / 100 · ${grade(score.total).letter}`}</TradeDetail>}
+          {record && <TradeDetail label="Track">{record.verdict}</TradeDetail>}
+          {row.warnings?.length ? <TradeDetail label="Warnings">{row.warnings.join(" · ")}</TradeDetail> : null}
+        </>
+      }
+    />
   );
 }
 

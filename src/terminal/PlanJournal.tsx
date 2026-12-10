@@ -1,18 +1,22 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { TradesResponse } from "@/contracts/api";
+import type { TradeDto, TradesResponse } from "@/contracts/api";
 import { formatPrice } from "@/core/format";
 import { istParts } from "@/core/market/session";
 import { signedR } from "@/core/plan/evidence";
 import { EXIT_REASONS, realisedR, slippageR } from "@/core/plan/journal";
-import { Button, DataTable, EmptyState, ProgressRing, Section, Sparkline, Stat, StatRow, cx, toneOf } from "./kit";
+import { Button, EmptyState, ProgressRing, Section, Sparkline, Stat, StatRow, cx, toneOf } from "./kit";
+import { openIdea } from "./ideaActions";
+import { TradeCard, TradeDetail } from "./trade/TradeCard";
+import { closedStatus, rCell, sizeText } from "./trade/tradeModel";
 import { cumulative, day, setupName, signedRupees } from "./planFormat";
 
 // The journal of closed trades in the Plan tab: the record at a glance (won as
 // a ring, R per trade and in total, the path of R trade by trade as a
 // sparkline, slippage against the plan) and the trades themselves behind
-// "Show trades".
+// "Show trades", each a TradeCard (#162): how it closed, the bar with the
+// exit on it, the R it made; the plan against your fills behind the chevron.
 
 /** Slippage in R, signed for the reader: positive = you did better than the plan. */
 const slip = (value: number | null) => (value === null ? "—" : `${value > 0 ? "−" : "+"}${Math.abs(value).toFixed(2)}R`);
@@ -67,52 +71,54 @@ export function Journal({ trades }: { trades: TradesResponse | null }) {
         />
       </StatRow>
       {open && (
-        <DataTable dense caption="Closed trades" className="tx-plan-closed">
-          <thead>
-            <tr>
-              <th>Closed</th>
-              <th className="is-sticky">Stock</th>
-              <th>Setup</th>
-              <th className="is-num" title="Your fill (plan)">
-                Entry
-              </th>
-              <th className="is-num" title="Your fill (plan)">
-                Exit
-              </th>
-              <th>Why</th>
-              <th className="is-num" title="Before charges, on the planned risk">
-                R
-              </th>
-              <th className="is-num" title="Entry + exit slippage against the plan, R (negative = worse)">
-                Slip
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {closed.map((trade) => {
-              const r = realisedR({ ...trade, exitPrice: trade.exitPrice ?? trade.entryPrice });
-              const s = slippageR({ ...trade, exitPrice: trade.exitPrice ?? trade.entryPrice, plannedExit: trade.plannedExit });
-              const total = s.entry + (s.exit ?? 0);
-              return (
-                <tr key={trade.id} title={trade.notes ?? undefined}>
-                  <td>{trade.exitAt ? day(istParts(trade.exitAt).day) : "—"}</td>
-                  <td className="is-sticky">{trade.symbol}</td>
-                  <td>{setupName(trade)}</td>
-                  <td className="is-num">
-                    {formatPrice(trade.entryPrice)} <span className="tx-plan-quiet">({formatPrice(trade.plannedEntry)})</span>
-                  </td>
-                  <td className="is-num">
-                    {formatPrice(trade.exitPrice ?? NaN)} {trade.plannedExit !== null && <span className="tx-plan-quiet">({formatPrice(trade.plannedExit)})</span>}
-                  </td>
-                  <td>{EXIT_REASONS.find((entry) => entry.id === trade.exitReason)?.label ?? "—"}</td>
-                  <td className={cx("is-num tx-tone", `tone-${toneOf(r)}`)}>{signedR(r)}</td>
-                  <td className={cx("is-num", total > 0 && "tx-tone tone-neg")}>{slip(total)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </DataTable>
+        <ul className="tx-trade-list tx-plan-closed" aria-label="Closed trades">
+          {closed.map((trade) => (
+            <ClosedTrade key={trade.id} trade={trade} />
+          ))}
+        </ul>
       )}
     </Section>
+  );
+}
+
+/** A closed trade as a TradeCard: how it closed, the bar with the exit on it, the R it made and the size; the plan against your fills, slippage and notes behind the chevron. */
+function ClosedTrade({ trade }: { trade: TradeDto }) {
+  const exitPrice = trade.exitPrice ?? trade.entryPrice;
+  const r = realisedR({ ...trade, exitPrice });
+  const s = slippageR({ ...trade, exitPrice, plannedExit: trade.plannedExit });
+  const total = s.entry + (s.exit ?? 0);
+  const why = EXIT_REASONS.find((entry) => entry.id === trade.exitReason)?.label ?? "—";
+  const closedOn = trade.exitAt ? day(istParts(trade.exitAt).day) : "—";
+  return (
+    <TradeCard
+      symbol={trade.symbol}
+      side={trade.side}
+      instrument={trade.instrument}
+      status={closedStatus(trade.exitReason)}
+      meta={`${setupName(trade)} · ${closedOn}`}
+      onOpen={() => openIdea(trade.symbol)}
+      levels={{ stop: trade.stop, entry: trade.entryPrice, target: trade.target, last: trade.exitPrice, entryName: "Fill", lastName: "exit", exitText: why }}
+      r={{ ...rCell("final", r, 2), title: "Before charges, on the planned risk" }}
+      size={sizeText(trade)}
+      details={
+        <>
+          <TradeDetail label="Closed">
+            {closedOn} · {why}
+          </TradeDetail>
+          <TradeDetail label="Entry">
+            {formatPrice(trade.entryPrice)} <span className="tx-plan-quiet">(plan {formatPrice(trade.plannedEntry)})</span>
+          </TradeDetail>
+          <TradeDetail label="Exit">
+            {formatPrice(trade.exitPrice ?? NaN)} {trade.plannedExit !== null && <span className="tx-plan-quiet">(plan {formatPrice(trade.plannedExit)})</span>}
+          </TradeDetail>
+          <TradeDetail label="Slippage">
+            <span className={cx(total > 0 && "tx-tone tone-neg")} title="Entry + exit slippage against the plan, R (negative = worse)">
+              {slip(total)}
+            </span>
+          </TradeDetail>
+          {trade.notes && <TradeDetail label="Notes">{trade.notes}</TradeDetail>}
+        </>
+      }
+    />
   );
 }

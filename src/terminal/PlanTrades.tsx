@@ -10,7 +10,7 @@ import { EXIT_REASONS, realisedR, type ExitReason } from "@/core/plan/journal";
 import { withLivePrice, type TradeTrack } from "@/core/plan/tracker";
 import { closeTrade, editTrade, removeTrade } from "@/client/planFeed";
 import { useTimeMachine } from "@/client/timeMachine";
-import { Button, EmptyState, Field, Glyph, IconButton, Pill, PriceRange, ProgressRing, Section, Select, cx, toneOf } from "./kit";
+import { Button, EmptyState, Field, Glyph, Pill, Section, Select, cx } from "./kit";
 import { openIdea } from "./ideaActions";
 import { useLiveTick } from "./LivePrice";
 import { Icons } from "./icons";
@@ -19,16 +19,17 @@ import { Journal } from "./PlanJournal";
 import { ExplainButton } from "./AiExplain";
 import { positionFacts } from "./aiFacts";
 import { dateValue, day, entryTime, setupName } from "./planFormat";
+import { TradeCard, TradeDetail } from "./trade/TradeCard";
+import { exitLabel, rCell, sizeText } from "./trade/tradeModel";
 
-// The Plan tab's right column: your open trades (each with its day of the
-// hold as a ring, R so far, the stop → target bar with the price now on it,
-// and today's action), the journal and the coach. Live records, so
-// the Time Machine shows one quiet line instead.
+// Trade › Positions and Journal: your open trades as TradeCards (#162: the
+// day of the hold in the status, the stop → target bar with the price now, R
+// so far, the size, Close; today's action, Edit and ✦ Explain behind the
+// chevron, an urgent exit as a pill on line 1), the journal and the coach.
+// Live records, so the Time Machine shows one quiet line instead.
 
 const REASON_FOR: Record<TradeTrack["action"], ExitReason> = { "sell-open": "open", overnight: "open", stop: "stop", target: "target", trail: "trail", time: "time", hold: "manual" };
 
-/** "3 lots (525)" for futures, "40 shares" for cash. */
-const sizeText = (trade: TradeDto) => (trade.instrument === "cash" ? `${trade.quantity} share${trade.quantity === 1 ? "" : "s"}` : `${trade.lots} lot${trade.lots === 1 ? "" : "s"} (${trade.quantity})`);
 
 /** Your open trades, journal and coach; in the Time Machine (a past day) they're live records, so not shown. */
 /** Open trades, the journal and the coach; `part` shows one Trade sub-view's share (#159): Positions or Journal. */
@@ -81,7 +82,7 @@ function OpenTrades({ trades, error }: { trades: TradesResponse | null; error: s
           Press “I took it” after you order.
         </EmptyState>
       ) : (
-        <ul className="tx-plan-open">
+        <ul className="tx-trade-list tx-plan-open">
           {open.map((trade) => (
             <OpenTradeRow key={trade.id} trade={trade} track={trades.tracks[trade.id] ?? null} />
           ))}
@@ -96,59 +97,61 @@ function OpenTradeRow({ trade, track: stored }: { trade: TradeDto; track: TradeT
   const [mode, setMode] = useState<"close" | "edit" | null>(null);
   const track = stored ? withLivePrice(stored, trade, tick?.ltp) : null;
   const btst = trade.exitRule === "next-open";
+  const flow = trade.source === "flow";
   const trail = trailSessions(trade.exitRule);
-  const kind = btst ? "BTST" : trade.source === "flow" ? `Flow · ${trade.side}` : null;
-  const trailNote = trail && track?.action === "hold" && track.trailStop === null ? `Trail starts after ${trail} sessions` : undefined;
+  const trailNote = trail && track?.action === "hold" && track.trailStop === null ? `Trail starts after ${trail} sessions` : null;
+  // The status carries where the trade is: the day of a swing's hold, or what kind of trade it is.
+  const statusText = track && !btst && !flow ? `Open · day ${track.session}/${trade.holdSessions}` : btst ? "Open · BTST" : flow ? "Open · Flow" : undefined;
+  const size = sizeText(trade);
   return (
-    <li className={cx("tx-plan-trade", track?.urgent && "is-urgent")}>
-      <button type="button" className="tx-plan-trade-main" onClick={() => openIdea(trade.symbol)} title={`${setupName(trade)} · ${sizeText(trade)} ${trade.side === "short" ? "sold short" : "bought"} at ${formatPrice(trade.entryPrice)} on ${day(trade.entryDay)}`}>
-        <b className="tx-plan-symbol">{trade.symbol}</b>
-        {kind && <Pill>{kind}</Pill>}
-      </button>
-      {track && !btst && trade.source !== "flow" ? (
-        <span className="tx-plan-trade-day">
-          <ProgressRing value={track.session} max={trade.holdSessions} text={String(track.session)} label={`Day ${track.session} of ${trade.holdSessions}`} tone={track.session >= trade.holdSessions ? "warn" : "accent"} />
-          <small>/{trade.holdSessions}</small>
-        </span>
-      ) : (
-        <span className="tx-plan-trade-day" />
-      )}
-      <span className="tx-plan-trade-r">
-        {track && (
-          <span className={cx("tx-tone", `tone-${toneOf(track.r)}`)} title={`${signedR(track.r, 2)} at ${formatPrice(track.price)}${track.live ? " (live)" : " (last close)"}`}>
-            {signedR(track.r, 1)}
-          </span>
-        )}
-      </span>
-      <span className="tx-plan-actions">
+    <TradeCard
+      symbol={trade.symbol}
+      side={trade.side}
+      instrument={trade.instrument}
+      status="open"
+      statusText={statusText}
+      statusTitle={track ? track.text : undefined}
+      urgent={track?.urgent}
+      className="tx-plan-trade"
+      onOpen={() => openIdea(trade.symbol)}
+      openTitle={`${setupName(trade)} · ${size.title} ${trade.side === "short" ? "sold short" : "bought"} at ${formatPrice(trade.entryPrice)} on ${day(trade.entryDay)}`}
+      flags={
+        track?.urgent ? (
+          <Pill tone="warn" icon={<Glyph.warning size={12} />} className="tx-plan-action" title={trailNote ? `${track.text} · ${trailNote}` : track.text}>
+            {track.text}
+          </Pill>
+        ) : undefined
+      }
+      levels={{ stop: trade.stop, entry: trade.entryPrice, target: trade.target, last: track?.price ?? null, entryName: "Fill", exitText: exitLabel(trade.exitRule, trade.holdSessions) }}
+      r={track ? { ...rCell("now", track.r), title: `${signedR(track.r, 2)} at ${formatPrice(track.price)}${track.live ? " (live)" : " (last close)"}` } : rCell("now", null)}
+      size={size}
+      action={
         <Button size="sm" variant={mode === "close" ? "ghost" : "secondary"} onClick={() => setMode(mode === "close" ? null : "close")}>
           {mode === "close" ? "Cancel" : "Close"}
         </Button>
-        <IconButton size="sm" label="Edit fill, lots or notes" icon={<Icons.gear size={14} />} pressed={mode === "edit"} onClick={() => setMode(mode === "edit" ? null : "edit")} />
-        <ExplainButton symbol={trade.symbol} kind="position" facts={(context) => positionFacts(trade, track, context)} />
-      </span>
-      <div className="tx-plan-trade-line">
-        <PriceRange
-          stop={trade.stop}
-          entry={trade.entryPrice}
-          target={trade.target}
-          last={track?.price ?? null}
-          className="tx-plan-range"
-          label={`Stop ${formatPrice(trade.stop)}, entry ${formatPrice(trade.entryPrice)}${trade.target !== null ? `, target ${formatPrice(trade.target)}` : ""}${track ? `, now ${formatPrice(track.price)}` : ""}`}
-        />
-        {track?.urgent ? (
-          <Pill tone="warn" icon={<Glyph.warning size={12} />} className="tx-plan-action" title={trailNote}>
-            {track.text}
-          </Pill>
-        ) : (
-          <span className="tx-plan-action" title={trailNote}>
-            {track?.text ?? "…"}
-          </span>
-        )}
-      </div>
+      }
+      onShowOnChart={() => openIdea(trade.symbol)}
+      explain={<ExplainButton symbol={trade.symbol} kind="position" facts={(context) => positionFacts(trade, track, context)} />}
+      more={
+        <Button size="sm" variant="ghost" icon={<Icons.gear size={14} />} pressed={mode === "edit"} onClick={() => setMode(mode === "edit" ? null : "edit")} title="Edit fill, lots or notes">
+          Edit
+        </Button>
+      }
+      details={
+        <>
+          <TradeDetail label="Setup">{setupName(trade)}</TradeDetail>
+          {track && !track.urgent && <TradeDetail label="Today">{track.text}</TradeDetail>}
+          {trailNote && <TradeDetail label="Trail">{trailNote}</TradeDetail>}
+          <TradeDetail label="Taken">
+            {day(trade.entryDay)} · fill {formatPrice(trade.entryPrice)} (plan {formatPrice(trade.plannedEntry)}) · {size.title}
+          </TradeDetail>
+          {trade.notes && <TradeDetail label="Notes">{trade.notes}</TradeDetail>}
+        </>
+      }
+    >
       {mode === "close" && <CloseForm trade={trade} price={tick?.ltp ?? track?.price ?? trade.entryPrice} reason={track ? REASON_FOR[track.action] : "manual"} onDone={() => setMode(null)} />}
       {mode === "edit" && <EditForm trade={trade} onDone={() => setMode(null)} />}
-    </li>
+    </TradeCard>
   );
 }
 
