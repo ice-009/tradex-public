@@ -15,6 +15,7 @@ import {
   InfoTip,
   PanelHeader,
   Pill,
+  PriceRange,
   ProgressRing,
   Section,
   Segmented,
@@ -120,6 +121,8 @@ export function KitGallery() {
                 <Sparkline values={[3, 4, 3.5, 5, 4.6, 6, 6.4]} label="Day path" tone="pos" />
                 <ProgressRing value={3} max={5} label="3 of 5 slots used" />
                 <SplitBar up={34} down={12} label="Breadth: 34 up, 12 down" />
+                <PriceRange stop={923.3} entry={958.05} target={1020} last={971} label="Stop 923.30, entry 958.05, target 1,020, last 971" />
+                <PriceRange stop={1657.4} entry={1713.6} target={null} label="Stop 1,657.40, entry 1,713.60, trailing exit" />
               </div>
             </Section>
             <Section title="Checks">
@@ -190,6 +193,9 @@ export function KitGallery() {
             </EmptyState>
             <EmptyState compact kind="error" title="Couldn’t load" onRetry={() => {}}>
               The hub did not answer.
+            </EmptyState>
+            <EmptyState inline title="No open trades">
+              Take an idea to track it here.
             </EmptyState>
           </div>
         </TabPanel>

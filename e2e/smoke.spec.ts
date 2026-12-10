@@ -107,28 +107,31 @@ test("open a signal's report card (#23)", async ({ page }) => {
 test("open the plan", async ({ page }) => {
   await openDockTab(page, "Plan");
   const plan = page.locator(".tx-plan-section").first();
-  await expect(plan).toContainText("TODAY'S PLAN");
+  await expect(plan).toContainText("Today's plan");
   await expect(plan).toContainText(/slots free/);
   // The evidence (every screen replayed over the stored history) is computed, and the plan lists ideas.
   await expect(plan.locator(".tx-plan-ideas li").first()).toBeVisible({ timeout: 60_000 });
   await expect(plan).not.toContainText("couldn't be computed");
-  await expect(page.getByText("Show the evidence")).toBeVisible();
+  await expect(page.getByText("How setups are picked")).toBeVisible();
+  // Exposure, the sealed plan and the graded record live in one "Record & risk" disclosure (#147), closed by default.
+  await page.getByText("Record & risk").click();
   // The sealed plan (#33): its section reads the ledger (the job is off in these runs and says so; serve-app seeds
   // nine seals on the stub's bars, e2e/seed-ledger.ts), and the chain verifies.
   const sealed = page.locator(".tx-ledger");
-  await expect(sealed).toContainText("SEALED PLAN");
+  await expect(sealed).toContainText("Sealed plan");
   await expect(sealed).toContainText("Sealing is switched off");
   await sealed.getByRole("button", { name: "Verify the chain" }).click();
   await expect(sealed.locator(".tx-ledger-verify")).toContainText("All 9 seals verify end to end");
   // The graded plan (#34): every seeded idea settled on the stub's bars, and each setup judged — too few to say yet.
   const graded = page.locator(".tx-grades");
-  await expect(graded).toContainText("GRADED");
-  await expect(graded).toContainText(/\d+ of 16 sealed ideas closed since/, { timeout: 60_000 });
-  await expect(graded).toContainText("too few trades to say anything about the plan yet");
-  await expect(graded).toContainText(/Default book: \d+ trades? closed/);
-  await expect(graded).toContainText(/Slippage vs plan: close seals [+−]\d\.\d\dR/);
+  await expect(graded).toContainText("Graded");
+  await expect(graded.getByRole("img", { name: /^\d+ of 16 sealed ideas closed$/ })).toBeVisible({ timeout: 60_000 });
+  await expect(graded).toContainText(/since \d+ \w+/);
+  await expect(graded).toContainText("too few to judge");
+  await expect(graded.locator(".tx-stat", { hasText: "Default book" })).toContainText(/\d+ trades?/);
+  await expect(graded.locator(".tx-stat", { hasText: "Slippage vs plan" })).toContainText(/[+−]\d\.\d\dR.*close seals/);
   await expect(graded.locator(".tx-grades-setups tr", { hasText: "Pullback to 25 EMA in uptrend" })).toContainText(/Too few|No backtest to compare/);
-  await graded.getByRole("button", { name: /Show the graded ideas/ }).click();
+  await graded.getByRole("button", { name: /Graded ideas/ }).click();
   await expect(graded.locator(".tx-grades-ideas tbody tr").first()).toBeVisible();
   await expect(graded.locator(".tx-grades-ideas")).toContainText(/target|stop|time exit/);
   // The same through the API: the default book and no demotions on so few trades.
@@ -138,15 +141,19 @@ test("open the plan", async ({ page }) => {
   expect(grades.summary.ideas).toBe(16);
   expect(grades.demoted).toEqual({});
   // Every idea carries its receipt (#29): the tested period and expectancy, and a link to its screen's report card.
-  const receipt = plan.locator(".tx-plan-ideas li").first().locator(".tx-receipt");
+  // Since #147 it sits behind the idea's ⓘ ("Evidence for …").
+  const first = plan.locator(".tx-plan-ideas li").first();
+  const receipt = first.locator(".tx-receipt");
   await expect(receipt).toContainText(/R\/trade/);
+  await first.getByRole("button", { name: /^Evidence for / }).click();
   await expect(receipt.getByRole("link", { name: /^Report card: / })).toHaveAttribute("href", /^\/lab\/screen%3A/);
+  await page.keyboard.press("Escape");
 
   // Capital too small for any lot: no ideas, and the plan says what would fit the closest one.
   await page.getByTitle("Capital, risk per trade, most open trades").click();
   const capital = page.locator(".tx-plan-settings input").first();
   await capital.fill("10000");
-  await expect(plan.locator(".tx-plan-toobig")).toContainText(/The closest: one lot of \S+ .* risks ₹[\d,]+ — it needs ≥ ₹[\d.]+(L|Cr) capital at 1% risk/);
+  await expect(plan.locator(".tx-plan-toobig")).toContainText(/Closest: one lot of \S+ risks ₹[\d,]+ — needs ≥ ₹[\d.]+(L|Cr) capital at 1% risk/);
   await expect(plan.locator(".tx-plan-ideas")).toHaveCount(0);
   await expect(plan.locator(".tx-plan-leftout")).toBeVisible();
   await expect(plan.getByRole("button", { name: "Sizing settings" })).toBeVisible();
@@ -158,14 +165,15 @@ test("see the plan's exposure, and size it by correlation (#40)", async ({ page 
   await openDockTab(page, "Plan");
   const ideas = page.locator(".tx-plan-section").first().locator(".tx-plan-ideas li");
   await expect(ideas.first()).toBeVisible({ timeout: 60_000 });
+  await page.getByText("Record & risk").click();
   const exposure = page.locator(".tx-exposure");
-  await expect(exposure).toContainText("EXPOSURE");
+  await expect(exposure).toContainText("Exposure");
   // Every planned idea is a row; the risk model is built from the stored daily returns.
   await expect(exposure.locator(".tx-exposure-table tbody tr")).toHaveCount(await ideas.count());
   await expect(exposure.locator(".tx-exposure-totals")).toContainText(/Correlated₹[\d,]+ · [\d.]+R/);
   await expect(exposure).toContainText(/Correlations of daily returns over 120 sessions/);
   // What-if: untick the first idea and the gross risk at the stops drops.
-  const atStops = exposure.locator(".tx-exposure-totals > span").nth(1).locator("b");
+  const atStops = exposure.locator(".tx-exposure-totals .tx-stat-value").nth(1);
   const before = await atStops.textContent();
   await exposure.locator(".tx-exposure-table input[type=checkbox]").first().uncheck();
   await expect(atStops).not.toHaveText(before ?? "");

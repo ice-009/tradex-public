@@ -14,12 +14,15 @@ import { useLedgerFeed } from "@/client/ledgerFeed";
 import { useTimeMachine } from "@/client/timeMachine";
 import { useTerminal } from "./store";
 import { useLiveRanking } from "./usePlan";
+import { Button, Callout, DataTable, Disclosure, EmptyState, Glyph, InfoTip, Pill, Section, cx } from "./kit";
 
 // The sealed plan (#33) in the Plan tab: today's plan as the server sealed it
 // at 3:15 PM (and on the evening's final bars), how the live plan has moved
 // since, and the ledger of past days with each seal's hash and a "Verify"
 // button that checks the whole chain on the server. The rules are in
-// src/core/plan/seal.ts; this file only shows them.
+// src/core/plan/seal.ts; this file only shows them. On the UI kit (#147): the
+// last 30 days as a chain of links, Verify and Export as secondary actions,
+// the day-by-day table behind a disclosure.
 
 const time = (at: number) => new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 const dayLabel = (day: number) => new Date(day).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
@@ -29,51 +32,101 @@ const EMPTY: string[] = [];
 
 export function PlanLedger() {
   const pastDay = useTimeMachine((state) => state.info?.label ?? state.asOf);
-  // Its own note (not LiveOnlyNote): the journal column already shows that one in the Time Machine.
-  if (pastDay) return <p className="tx-scr-note tx-ledger-past">The sealed-plan ledger is a live record, made by the server each day at {windowLabel(SEAL_WINDOWS.close.from)}, so it isn&apos;t shown as of {pastDay}.</p>;
+  // Its own line (not LiveOnlyNote): the journal column already shows that one in the Time Machine.
+  if (pastDay)
+    return (
+      <Section className="tx-plan-section tx-ledger" title="Sealed plan">
+        <EmptyState inline className="tx-ledger-past" icon={<Glyph.clock size={14} />} title="Live record only">
+          Not shown as of {pastDay}.
+        </EmptyState>
+      </Section>
+    );
   return <LedgerSection />;
 }
 
 function LedgerSection() {
   const { ledger, error, verification, verifying, verify } = useLedgerFeed();
-  const [open, setOpen] = useState(false);
   const ready = ledger?.status === "ready" ? ledger : null;
   const today = ready ? ready.entries.filter((record) => record.day === ready.today) : [];
   const close = today.find((record) => record.kind === "close") ?? null;
   const final = today.find((record) => record.kind === "final") ?? null;
+  const verified = verification?.status === "ready" ? (verification.verification.ok && verification.anchors.ok ? "ok" : "bad") : null;
   return (
-    <section className="tx-plan-section tx-ledger">
-      <div className="tx-plan-title">
-        SEALED PLAN <span className="tx-dim">(a tamper-evident record, {windowLabel(SEAL_WINDOWS.close.from)})</span>
-        {ready?.head && (
-          <span className="tx-plan-slots" title={`Newest seal #${ready.head.seq}: ${ready.head.hash}`}>
-            {ready.total} seal{ready.total === 1 ? "" : "s"} · head <code>{shortHash(ready.head.hash)}</code>
+    <Section
+      className="tx-plan-section tx-ledger"
+      title="Sealed plan"
+      info={`A tamper-evident record: the server seals today's plan at ${windowLabel(SEAL_WINDOWS.close.from)} (and again on the evening's final bars), each seal hashed and linked to the one before. Verify checks the whole chain on the server; Export downloads every seal as JSON, and \`npm run ledger -- verify --file <it>\` checks it anywhere.`}
+      meta={
+        ready?.head ? (
+          <span title={`Newest seal #${ready.head.seq}: ${ready.head.hash}`}>
+            {ready.total} seal{ready.total === 1 ? "" : "s"} · <code>{shortHash(ready.head.hash)}</code>
           </span>
-        )}
-      </div>
-      {!ledger ? (
-        <div className="tx-plan-empty">{error ? `The ledger couldn't be read: ${error}` : "Reading the ledger…"}</div>
-      ) : ledger.status !== "ready" ? (
-        <div className="tx-plan-empty">{ledger.error}</div>
-      ) : (
-        <>
-          <TodaySeal ledger={ledger} close={close} final={final} />
-          <div className="tx-ledger-actions">
-            <button type="button" className="tx-scr-clear" onClick={() => setOpen(!open)}>
-              {open ? "Hide the ledger" : `Show the ledger (${ledger.entries.length} seal${ledger.entries.length === 1 ? "" : "s"}, 30 days)`}
-            </button>
-            <button type="button" className="tx-btn-outline tx-btn-sm" onClick={verify} disabled={verifying || !ledger.total} title="Check every seal's hash and link on the server, from the first to the newest">
-              {verifying ? "Verifying…" : "Verify the chain"}
-            </button>
-            <a className="tx-scr-clear" href="/api/plan/ledger?from=2000-01-01" download="tradex-plan-ledger.json" title="Every seal as JSON: `npm run ledger -- verify --file <it>` checks it anywhere">
+        ) : undefined
+      }
+      actions={
+        ready ? (
+          <>
+            <Button size="sm" icon={<Glyph.check size={14} />} onClick={verify} busy={verifying} disabled={!ready.total} title="Check every seal's hash and link on the server, from the first to the newest">
+              Verify the chain
+            </Button>
+            <a className="tx-btn tx-btn-ghost tx-btn-sm" href="/api/plan/ledger?from=2000-01-01" download="tradex-plan-ledger.json" title="Every seal as JSON: `npm run ledger -- verify --file <it>` checks it anywhere">
               Export
             </a>
-          </div>
+          </>
+        ) : undefined
+      }
+    >
+      {!ledger ? (
+        error ? (
+          <EmptyState inline kind="error" title="Couldn't read the ledger">
+            {error}
+          </EmptyState>
+        ) : (
+          <EmptyState inline kind="loading" title="Reading the ledger" />
+        )
+      ) : ledger.status !== "ready" ? (
+        <EmptyState inline kind="error" title="No ledger">
+          {ledger.error}
+        </EmptyState>
+      ) : (
+        <div className="tx-stack">
+          <Chain ledger={ledger} verified={verified} />
+          <TodaySeal ledger={ledger} close={close} final={final} />
           {verification && <VerifyResult result={verification} />}
-          {open && <LedgerTable ledger={ledger} />}
-        </>
+          {ledger.entries.length > 0 && (
+            <Disclosure summary={`Ledger · ${ledger.entries.length} seal${ledger.entries.length === 1 ? "" : "s"}, 30 days`}>
+              <LedgerTable ledger={ledger} />
+            </Disclosure>
+          )}
+        </div>
       )}
-    </section>
+    </Section>
+  );
+}
+
+/** The last 30 days of seals as a chain of links, oldest first: a filled link per day sealed, a ring when it also has a final seal. */
+function Chain({ ledger, verified }: { ledger: Extract<PlanLedgerResponse, { status: "ready" }>; verified: "ok" | "bad" | null }) {
+  const days = useMemo(() => {
+    const byDay = new Map<number, Partial<Record<SealKind, LedgerRecord>>>();
+    for (const record of ledger.entries) byDay.set(record.day, { ...byDay.get(record.day), [record.kind]: record });
+    return [...byDay].sort((a, b) => a[0] - b[0]);
+  }, [ledger.entries]);
+  if (!days.length) return null;
+  return (
+    <ol className={cx("tx-ledger-chain", verified && `is-${verified}`)} aria-label={`Seal chain: ${days.length} day${days.length === 1 ? "" : "s"}${verified === "ok" ? ", verified" : verified === "bad" ? ", broken" : ""}`}>
+      {days.map(([day, seals]) => {
+        const shown = seals.final ?? seals.close!;
+        return (
+          <li
+            key={day}
+            className={cx(seals.close && "has-close", seals.final && "has-final")}
+            title={`${dayLabel(day)} · ${[seals.close && `sealed ${shortHash(seals.close.hash)}`, seals.final && `final ${shortHash(seals.final.hash)}`].filter(Boolean).join(" · ")} · ${shown.plan.ideas.length} idea${shown.plan.ideas.length === 1 ? "" : "s"}`}
+          >
+            <span>{shown.plan.ideas.length}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -82,13 +135,22 @@ function TodaySeal({ ledger, close, final }: { ledger: Extract<PlanLedgerRespons
   const { minutes } = istParts();
   const attempt = job.recent.find((item) => item.day === ledger.today && item.kind === "close" && item.outcome !== "sealed");
   if (!close) {
+    let title = "No seal today";
     let text: string;
-    if (!job.enabled) text = `Not sealing: ${job.reason}`;
-    else if (attempt) text = `Not sealed today: ${attempt.reason}`;
-    else if (job.nextCloseAt && istParts(job.nextCloseAt).day === ledger.today) text = `Today's plan is sealed at ${time(job.nextCloseAt)}; from then on the live plan below is compared with it.`;
-    else if (minutes >= SEAL_WINDOWS.close.to) text = `No seal today${job.nextCloseAt ? `; the next one is ${dayLabel(istParts(job.nextCloseAt).day)} at ${time(job.nextCloseAt)}` : ""}.`;
-    else text = `No seal today (not a trading day${job.calendar ? "" : " — weekends only, the hub's calendar wasn't read"})${job.nextCloseAt ? `; next ${dayLabel(istParts(job.nextCloseAt).day)} ${time(job.nextCloseAt)}` : ""}.`;
-    return <div className="tx-plan-empty">{text}</div>;
+    if (!job.enabled) text = job.reason ?? "Sealing is off.";
+    else if (attempt) {
+      title = "Not sealed today";
+      text = attempt.reason ?? "";
+    } else if (job.nextCloseAt && istParts(job.nextCloseAt).day === ledger.today) {
+      title = `Sealed at ${time(job.nextCloseAt)}`;
+      text = "Then the live plan is compared with it.";
+    } else if (minutes >= SEAL_WINDOWS.close.to) text = job.nextCloseAt ? `Next ${dayLabel(istParts(job.nextCloseAt).day)} ${time(job.nextCloseAt)}.` : "";
+    else text = `Not a trading day${job.calendar ? "" : " (weekends only: no hub calendar)"}${job.nextCloseAt ? `; next ${dayLabel(istParts(job.nextCloseAt).day)} ${time(job.nextCloseAt)}` : ""}.`;
+    return (
+      <EmptyState inline icon={<Glyph.clock size={14} />} title={title}>
+        {text}
+      </EmptyState>
+    );
   }
   return (
     <div className="tx-ledger-today">
@@ -105,17 +167,19 @@ function SealLine({ record }: { record: LedgerRecord }) {
   const ideas = record.plan.ideas;
   return (
     <p className="tx-ledger-line" title={`#${record.seq} · ${record.hash}\nPrevious: ${record.prevHash}\nInputs: ${record.stamp.hash}`}>
-      <b>{KIND_LABEL[record.kind]}</b> {time(record.sealedAt)}
-      {record.kind === "final" ? " on the day's final bars" : record.plan.live ? " on live prices" : ""} · <code>{shortHash(record.hash)}</code> ·{" "}
+      <Pill tone="accent" icon={<Glyph.check size={11} />}>
+        {KIND_LABEL[record.kind]} {time(record.sealedAt)}
+      </Pill>
+      <code>{shortHash(record.hash)}</code>
       {ideas.length ? (
-        <>
-          {ideas.length} idea{ideas.length === 1 ? "" : "s"}: {ideas.slice(0, 8).map((idea) => idea.symbol).join(", ")}
+        <span>
+          {ideas.slice(0, 8).map((idea) => idea.symbol).join(" · ")}
           {ideas.length > 8 ? ` +${ideas.length - 8}` : ""}
-          {record.plan.reference.take.length > 0 && <span className="tx-dim"> · default book {record.plan.reference.take.map((take) => take.symbol).join(", ")}</span>}
-        </>
+        </span>
       ) : (
-        "no ideas (not trading was the plan)"
+        <span className="tx-plan-quiet">No ideas</span>
       )}
+      {record.plan.reference.take.length > 0 && <span className="tx-plan-quiet" title="The default book's takes">book {record.plan.reference.take.map((take) => take.symbol).join(", ")}</span>}
     </p>
   );
 }
@@ -126,64 +190,65 @@ function Drift({ record }: { record: LedgerRecord }) {
   const watch = useMemo(() => (record ? record.plan.ideas.map((idea) => idea.symbol) : EMPTY), [record]);
   const live = useLiveRanking(watch);
   const drift: SealDrift | null = useMemo(() => (live ? compareToSeal(record.plan, live) : null), [record, live]);
-  if (universe !== "fno") return <p className="tx-scr-note">The seal is of the F&amp;O list; switch Explore to it to compare the live plan with it.</p>;
+  if (universe !== "fno") return <p className="tx-ledger-drift tx-plan-quiet">Switch Explore to F&amp;O to compare with the seal.</p>;
   if (!drift) return null;
-  if (drift.same) return <p className="tx-ledger-drift is-same">Live plan now: the same as sealed.</p>;
+  if (drift.same)
+    return (
+      <p className="tx-ledger-drift">
+        <Pill tone="pos">Live = sealed</Pill>
+      </p>
+    );
   return (
-    <p className="tx-ledger-drift">
-      Live plan since the seal:
-      {drift.stateChanged && <span> market state now {live?.state ?? "unknown"};</span>}
-      {drift.added.length > 0 && (
-        <span className="is-added" title={drift.added.map((item) => `${item.symbol} (${screenName(item.screenId)})`).join("\n")}>
-          {" "}
-          +{drift.added.map((item) => item.symbol).join(", ")}
-        </span>
-      )}
-      {drift.dropped.length > 0 && (
-        <span className="is-dropped" title={drift.dropped.map((item) => `${item.symbol}: ${item.why}`).join("\n")}>
-          {" "}
-          −{drift.dropped.map((item) => `${item.symbol} (${item.why})`).join(", ")}
-        </span>
-      )}
-      {drift.changed.length > 0 && <span> · {drift.changed.map((item) => `${item.symbol} ${item.what}`).join("; ")}</span>}
-      . The seal is what counts for the record.
+    <p className="tx-ledger-drift" title="The live plan since the seal. The seal is what counts for the record.">
+      <span className="tx-plan-quiet">Live since</span>
+      {drift.stateChanged && <Pill tone="warn">market {live?.state ?? "unknown"}</Pill>}
+      {drift.added.map((item) => (
+        <Pill key={`+${item.symbol}`} tone="pos" title={`${item.symbol} (${screenName(item.screenId)})`}>
+          +{item.symbol}
+        </Pill>
+      ))}
+      {drift.dropped.map((item) => (
+        <Pill key={`-${item.symbol}`} tone="neg" title={`${item.symbol}: ${item.why}`}>
+          −{item.symbol}
+        </Pill>
+      ))}
+      {drift.changed.map((item) => (
+        <Pill key={`~${item.symbol}`} title={item.what}>
+          {item.symbol} {item.what}
+        </Pill>
+      ))}
     </p>
   );
 }
 
 function VerifyResult({ result }: { result: PlanLedgerVerifyResponse }) {
-  if (result.status !== "ready") return <div className="tx-ledger-verify is-bad">{result.error}</div>;
+  if (result.status !== "ready")
+    return (
+      <Callout kind="danger" className="tx-ledger-verify" title="Couldn't verify" role="status">
+        {result.error}
+      </Callout>
+    );
   const { verification, anchors, gaps } = result;
   const ok = verification.ok && anchors.ok;
+  const gapText =
+    gaps.close.length > 0 || gaps.final.length > 0
+      ? `Trading days with no seal${gaps.calendar ? "" : " (weekends only; no calendar)"}: ${gaps.close.length ? `close ${gaps.close.slice(-6).map(dayLabel).join(", ")}${gaps.close.length > 6 ? ` and ${gaps.close.length - 6} more` : ""}` : ""}${gaps.close.length && gaps.final.length ? "; " : ""}${gaps.final.length ? `final ${gaps.final.slice(-6).map(dayLabel).join(", ")}${gaps.final.length > 6 ? ` and ${gaps.final.length - 6} more` : ""}` : ""}. A missing day is a gap, never a removed seal (that breaks the chain).`
+      : null;
   return (
-    <div className={`tx-ledger-verify ${ok ? "is-ok" : "is-bad"}`}>
-      {verification.ok ? (
-        <b>
-          ✓ All {verification.count} seal{verification.count === 1 ? "" : "s"} verify end to end
-          {verification.head ? ` (newest #${verification.head.seq} ${shortHash(verification.head.hash)})` : ""}.
-        </b>
-      ) : (
-        <>
-          <b>
-            ✗ The chain breaks at #{verification.firstBad}: {verification.problems.length} problem{verification.problems.length === 1 ? "" : "s"}.
-          </b>
-          <ul>
-            {verification.problems.slice(0, 8).map((problem) => (
-              <li key={`${problem.index}-${problem.kind}`}>{problem.message}</li>
-            ))}
-          </ul>
-        </>
-      )}
-      {anchors.checked > 0 && <span> {anchors.ok ? `${anchors.checked} published hash${anchors.checked === 1 ? "" : "es"} match.` : anchors.problems.slice(0, 3).join(" ")}</span>}
-      {(gaps.close.length > 0 || gaps.final.length > 0) && (
-        <span className="tx-dim">
-          {" "}
-          Trading days with no seal{gaps.calendar ? "" : " (weekends only; no calendar)"}: {gaps.close.length ? `close ${gaps.close.slice(-6).map(dayLabel).join(", ")}${gaps.close.length > 6 ? ` and ${gaps.close.length - 6} more` : ""}` : ""}
-          {gaps.close.length && gaps.final.length ? "; " : ""}
-          {gaps.final.length ? `final ${gaps.final.slice(-6).map(dayLabel).join(", ")}${gaps.final.length > 6 ? ` and ${gaps.final.length - 6} more` : ""}` : ""}. A missing day is a gap, never a removed seal (that breaks the chain).
-        </span>
-      )}
-    </div>
+    <Callout
+      kind={ok ? "info" : "danger"}
+      role="status"
+      className={cx("tx-ledger-verify", ok ? "is-ok" : "is-bad")}
+      title={
+        verification.ok
+          ? `✓ All ${verification.count} seal${verification.count === 1 ? "" : "s"} verify end to end${verification.head ? ` (newest #${verification.head.seq} ${shortHash(verification.head.hash)})` : ""}.`
+          : `✗ The chain breaks at #${verification.firstBad}: ${verification.problems.length} problem${verification.problems.length === 1 ? "" : "s"}.`
+      }
+    >
+      {!verification.ok && verification.problems.slice(0, 8).map((problem) => <span key={`${problem.index}-${problem.kind}`} className="tx-plan-tip-line">{problem.message}</span>)}
+      {anchors.checked > 0 && <span>{anchors.ok ? `${anchors.checked} published hash${anchors.checked === 1 ? "" : "es"} match.` : anchors.problems.slice(0, 3).join(" ")}</span>}
+      {gapText && <InfoTip label="Days with no seal">{gapText}</InfoTip>}
+    </Callout>
   );
 }
 
@@ -194,9 +259,9 @@ function LedgerTable({ ledger }: { ledger: Extract<PlanLedgerResponse, { status:
     for (const record of ledger.entries) byDay.set(record.day, { ...byDay.get(record.day), [record.kind]: record });
     return [...byDay].sort((a, b) => b[0] - a[0]);
   }, [ledger.entries]);
-  if (!days.length) return <p className="tx-scr-note">No seals in the last 30 days yet.</p>;
+  if (!days.length) return <EmptyState inline title="No seals in 30 days" />;
   return (
-    <table className="tx-ledger-table">
+    <DataTable dense caption="Seals by day" className="tx-ledger-table">
       <thead>
         <tr>
           <th>Day</th>
@@ -209,7 +274,7 @@ function LedgerTable({ ledger }: { ledger: Extract<PlanLedgerResponse, { status:
           <DayRows key={day} day={day} seals={seals} open={openDay === day} onToggle={() => setOpenDay(openDay === day ? null : day)} />
         ))}
       </tbody>
-    </table>
+    </DataTable>
   );
 }
 
@@ -221,32 +286,32 @@ function DayRows({ day, seals, open, onToggle }: { day: number; seals: Partial<R
         <code>{shortHash(record.hash)}</code> · {record.plan.ideas.length} idea{record.plan.ideas.length === 1 ? "" : "s"}
       </span>
     ) : (
-      <span className="tx-dim">—</span>
+      <span className="tx-plan-quiet">—</span>
     );
   return (
     <>
-      <tr className="tx-ledger-row" onClick={onToggle}>
+      <tr className={cx("tx-ledger-row is-clickable", open && "is-active")} tabIndex={0} aria-expanded={open} onClick={onToggle} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onToggle(); } }}>
         <td>{dayLabel(day)}</td>
         <td>{cell(seals.close)}</td>
         <td>{cell(seals.final)}</td>
       </tr>
       {open && (
         <tr>
-          <td colSpan={3}>
+          <td colSpan={3} className="is-wrap">
             {shown.plan.ideas.length ? (
               <ol className="tx-ledger-ideas">
                 {shown.plan.ideas.map((idea) => (
                   <li key={idea.symbol}>
-                    <b>{idea.symbol}</b> <span className="tx-dim">{screenName(idea.screenId)}</span> · {idea.entry.kind === "buy-stop" ? "buy-stop" : "buy"} {formatPrice(idea.entry.price)} · stop {formatPrice(idea.stop)} · {exitShort(idea.exitRule, idea, idea.holdSessions)} ·{" "}
+                    <b>{idea.symbol}</b> <span className="tx-plan-quiet">{screenName(idea.screenId)}</span> · {idea.entry.kind === "buy-stop" ? "buy-stop" : "buy"} {formatPrice(idea.entry.price)} · stop {formatPrice(idea.stop)} · {exitShort(idea.exitRule, idea, idea.holdSessions)} ·{" "}
                     {idea.expectedR >= 0 ? "+" : ""}
                     {idea.expectedR.toFixed(2)}R
                   </li>
                 ))}
               </ol>
             ) : (
-              <span className="tx-dim">No ideas that day.</span>
+              <span className="tx-plan-quiet">No ideas that day.</span>
             )}
-            <div className="tx-dim tx-ledger-stamp">
+            <div className="tx-plan-quiet tx-ledger-stamp">
               {shown.kind === "final" ? "Final" : "Close"} seal #{shown.seq}: {shown.hash} · inputs {shortHash(shown.stamp.hash)} (commit {shown.stamp.code.commit.slice(0, 7)}) · market {shown.plan.state ?? "unknown"}
             </div>
           </td>

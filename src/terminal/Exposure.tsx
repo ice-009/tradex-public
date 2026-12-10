@@ -10,6 +10,7 @@ import { portfolioExposure, riskPosition, type Exposure, type RiskPosition } fro
 import { SCREEN_MAP } from "@/core/screener/screens";
 import { useTimeMachine } from "@/client/timeMachine";
 import { openIdea } from "./ideaActions";
+import { DataTable, EmptyState, Pill, Section, Stat, StatRow } from "./kit";
 import { StressTest } from "./StressTest";
 import { usePrefs } from "./uiPrefs";
 import type { PlanRisk } from "./usePlan";
@@ -18,7 +19,9 @@ import type { PlanRisk } from "./usePlan";
 // together — notional, ₹ at risk at the stops, by sector, beta to NIFTY,
 // clusters of stocks that move together and a small correlation map — and a
 // what-if: tick an idea in or out and see the totals move. The numbers are
-// src/core/risk's (exposure.ts); this file only shows them.
+// src/core/risk's (exposure.ts); this file only shows them. Since #147 it
+// sits in the Plan tab's "Record & risk" disclosure, on the UI kit: totals as
+// Stats, the notes behind the section's ⓘ.
 
 const rupees = (value: number) => `₹${formatPrice(value, 0)}`;
 const pct = (value: number, digits = 0) => `${(value * 100).toFixed(digits)}%`;
@@ -49,7 +52,6 @@ export function ExposureSection({ plan, risk }: { plan: Plan | null; risk: PlanR
   const maxCorrRisk = usePrefs((prefs) => prefs.maxCorrRisk);
   const corrSizing = usePrefs((prefs) => prefs.corrSizing);
   const pastDay = useTimeMachine((state) => state.asOf !== null);
-  const [open, setOpen] = useState(true);
   // What-if: ideas left out of the "with plan" totals (sized ideas start in, skipped ones out).
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const perTrade = (capital * riskPct) / 100;
@@ -76,30 +78,82 @@ export function ExposureSection({ plan, risk }: { plan: Plan | null; risk: PlanR
     !rows.length ? null : !returns ? "Loading daily returns…" : returns.status === "syncing" ? `Reading daily bars up to that day (${returns.progress.done}/${returns.progress.total})…` : returns.status === "error" ? `No daily returns: ${returns.error}. Correlations fall back to industries.` : !model ? "Too little history for correlations: they fall back to industries." : null;
   const budget = maxCorrRisk * perTrade;
 
-  return (
-    <section className="tx-plan-section tx-exposure">
-      <div className="tx-plan-title">
-        EXPOSURE <span className="tx-dim">open + planned</span>
-        <button type="button" className="tx-scr-clear tx-exposure-toggle" onClick={() => setOpen(!open)}>
-          {open ? "Hide" : "Show"}
-        </button>
-      </div>
-      {!open ? null : !rows.length ? (
-        <div className="tx-plan-empty">{pastDay ? "No ideas in the plan for that day." : "No open trades and no ideas in the plan: nothing at risk."}</div>
-      ) : (
+  const note = (
+    <>
+      Your open trades and the plan&apos;s ideas together: notional, ₹ lost if every stop is hit, by sector, beta to NIFTY, and clusters of stocks that move together. Untick an idea to see
+      the totals without it.{" "}
+      {model && (
         <>
+          Correlations of daily returns over {model.sessions} sessions{model.to ? ` to ${dayLabel(model.to)}` : ""}, shrunk {Math.round(model.shrinkage * 100)}% toward their average (
+          {model.meanCorrelation.toFixed(2)}) so that chance highs and lows count less.
+          {all.uncovered.length > 0 ? ` No history for ${all.uncovered.join(", ")}: assumed ρ 0.6 within an industry, 0.3 across.` : ""} Correlated risk = √(rᵀCr) of the ₹ at the stops: the sum
+          if they all move as one.{" "}
+          {!corrSizing ? "Correlation-aware sizing is off (plan settings ⚙): ideas are sized on their own." : `Sizing holds each cluster to ${maxCorrRisk}× the risk per trade (${rupees(budget)}).`}
+        </>
+      )}
+      {returns?.status === "ready" && returns.notes.length > 0 ? ` ${returns.notes.join(" ")}` : ""}
+    </>
+  );
+
+  return (
+    <Section className="tx-plan-section tx-exposure" title="Exposure" meta="open + planned" info={note}>
+      {!rows.length ? (
+        <EmptyState inline title="Nothing at risk">
+          {pastDay ? "No ideas in the plan for that day." : "No open trades, no ideas."}
+        </EmptyState>
+      ) : (
+        <div className="tx-stack">
+          {status && (
+            <EmptyState inline kind={returns?.status === "error" ? "error" : !returns || returns.status === "syncing" ? "loading" : "empty"} title="Correlations">
+              {status}
+            </EmptyState>
+          )}
           <Totals before={before} after={after} perTrade={perTrade} hasOpen={risk.open.length > 0} />
-          <table className="tx-scr-track tx-exposure-table">
+          <div className="tx-exposure-grid">
+            <Sectors exposure={after} />
+            <Heatmap exposure={all} threshold={threshold} />
+          </div>
+          {after.clusters.length > 0 && (
+            <ul className="tx-exposure-clusters" aria-label="Clusters that move together">
+              {after.clusters.map((cluster) => {
+                const over = cluster.correlatedRisk > budget * 1.001;
+                return (
+                  <li
+                    key={cluster.symbols.join(",")}
+                    className={over ? "is-over" : undefined}
+                    title={`${cluster.symbols.join(" · ")} move together: ${rupees(cluster.correlatedRisk)} correlated risk of ${rupees(cluster.grossRisk)} at their stops${
+                      over ? (corrSizing ? ` — over the ${maxCorrRisk}× budget from open trades alone (sizing only cuts new ideas)` : ` — over a ${maxCorrRisk}× budget: correlation-aware sizing (⚙) would cut the plan's part`) : ""
+                    }`}
+                  >
+                    <b>{cluster.symbols.join(" · ")}</b>
+                    <Pill tone={over ? "warn" : "neutral"}>{(cluster.correlatedRisk / perTrade).toFixed(1)}× a trade</Pill>
+                    <span>{rupees(cluster.correlatedRisk)} correlated</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <DataTable dense caption="Positions and ideas" className="tx-exposure-table">
             <thead>
               <tr>
-                <th title="Tick an idea to count it in the totals (what-if)" />
-                <th className="is-left">Stock</th>
-                <th className="is-left">Industry</th>
-                <th title="Open trade's quantity, or the plan's lots">Size</th>
-                <th>Notional</th>
-                <th title="₹ lost if the stop is hit from the last price (open) or the entry (plan)">At stop</th>
-                <th title="Beta to NIFTY over the window">β</th>
-                <th title="Daily volatility over the window">σ/day</th>
+                <th title="Tick an idea to count it in the totals (what-if)">
+                  <span className="tx-sr-only">Counted</span>
+                </th>
+                <th className="is-sticky">Stock</th>
+                <th>Industry</th>
+                <th className="is-num" title="Open trade's quantity, or the plan's lots">
+                  Size
+                </th>
+                <th className="is-num">Notional</th>
+                <th className="is-num" title="₹ lost if the stop is hit from the last price (open) or the entry (plan)">
+                  At stop
+                </th>
+                <th className="is-num" title="Beta to NIFTY over the window">
+                  β
+                </th>
+                <th className="is-num" title="Daily volatility over the window">
+                  σ/day
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -113,56 +167,29 @@ export function ExposureSection({ plan, risk }: { plan: Plan | null; risk: PlanR
                         <input type="checkbox" checked={checked} aria-label={`Count ${row.position.symbol} in the totals`} onChange={(event) => setToggled({ ...toggled, [row.position.symbol]: event.target.checked })} />
                       ) : null}
                     </td>
-                    <td className="is-left">
+                    <td className="is-sticky">
                       <button type="button" className="tx-exposure-symbol" onClick={() => openIdea(row.position.symbol, row.idea?.screenId)} title={row.idea ? `${SCREEN_MAP[row.idea.screenId]?.name ?? ""}${row.idea.correlation ? `\n${row.idea.correlation.text}` : ""}` : "Open trade"}>
                         {row.position.symbol}
                       </button>{" "}
-                      <span className={`tx-exposure-kind is-${row.skipped ? "skipped" : row.position.kind}`}>{row.skipped ? "skipped" : row.position.kind === "open" ? "open" : "plan"}</span>
+                      <Pill tone={row.skipped ? "warn" : row.position.kind === "open" ? "accent" : "neutral"}>{row.skipped ? "skipped" : row.position.kind === "open" ? "open" : "plan"}</Pill>
                     </td>
-                    <td className="is-left" title={row.position.industry}>
+                    <td className="tx-exposure-industry" title={row.position.industry}>
                       {row.position.industry || "—"}
                     </td>
-                    <td>{row.lots !== null ? `${row.lots} lot${row.lots === 1 ? "" : "s"}` : row.position.qty}</td>
-                    <td>{lakhs(row.position.notional)}</td>
-                    <td>{rupees(row.position.risk)}</td>
-                    <td>{meta?.beta != null ? meta.beta.toFixed(2) : "—"}</td>
-                    <td>{meta?.vol != null ? pct(meta.vol, 1) : "—"}</td>
+                    <td className="is-num">{row.lots !== null ? `${row.lots} lot${row.lots === 1 ? "" : "s"}` : row.position.qty}</td>
+                    <td className="is-num">{lakhs(row.position.notional)}</td>
+                    <td className="is-num">{rupees(row.position.risk)}</td>
+                    <td className="is-num">{meta?.beta != null ? meta.beta.toFixed(2) : "—"}</td>
+                    <td className="is-num">{meta?.vol != null ? pct(meta.vol, 1) : "—"}</td>
                   </tr>
                 );
               })}
             </tbody>
-          </table>
-          <div className="tx-exposure-grid">
-            <Sectors exposure={after} />
-            <Heatmap exposure={all} threshold={threshold} />
-          </div>
-          {after.clusters.length > 0 && (
-            <ul className="tx-exposure-clusters">
-              {after.clusters.map((cluster) => (
-                <li key={cluster.symbols.join(",")} className={cluster.correlatedRisk > budget * 1.001 ? "is-over" : undefined}>
-                  <b>{cluster.symbols.join(" · ")}</b> move together: {rupees(cluster.correlatedRisk)} correlated risk ({(cluster.correlatedRisk / perTrade).toFixed(1)}× a trade&apos;s risk) of {rupees(cluster.grossRisk)} at their stops
-                  {cluster.correlatedRisk > budget * 1.001
-                    ? corrSizing
-                      ? ` — over the ${maxCorrRisk}× budget from open trades alone (sizing only cuts new ideas)`
-                      : ` — over a ${maxCorrRisk}× budget: correlation-aware sizing (⚙) would cut the plan's part`
-                    : ""}
-                </li>
-              ))}
-            </ul>
-          )}
+          </DataTable>
           <StressTest positions={after.positions} beta={model?.beta ?? {}} perTrade={perTrade} />
-          {status && <p className="tx-scr-note">{status}</p>}
-          {model && (
-            <p className="tx-scr-note">
-              Correlations of daily returns over {model.sessions} sessions{model.to ? ` to ${dayLabel(model.to)}` : ""}, shrunk {Math.round(model.shrinkage * 100)}% toward their average ({model.meanCorrelation.toFixed(2)}) so that chance highs and lows count less.
-              {all.uncovered.length > 0 ? ` No history for ${all.uncovered.join(", ")}: assumed ρ 0.6 within an industry, 0.3 across.` : ""} Correlated risk = √(rᵀCr) of the ₹ at the stops: the sum if they all move as one.
-              {!corrSizing ? " Correlation-aware sizing is off (plan settings ⚙): ideas are sized on their own." : ` Sizing holds each cluster to ${maxCorrRisk}× the risk per trade (${rupees(budget)}).`}
-            </p>
-          )}
-          {returns?.status === "ready" && returns.notes.length > 0 && <p className="tx-scr-note">{returns.notes.join(" ")}</p>}
-        </>
+        </div>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -178,15 +205,11 @@ function Totals({ before, after, perTrade, hasOpen }: { before: Exposure; after:
     { label: "Worst 5% day", title: "Mean loss on the worst 5% of the window's days, had you held these positions (historical; stops ignored)", value: (e) => (e.tailLoss === null ? "—" : rupees(e.tailLoss)) },
   ];
   return (
-    <div className="tx-exposure-totals">
+    <StatRow className="tx-exposure-totals" label="Exposure totals">
       {items.map((item) => (
-        <span key={item.label} title={item.title}>
-          <span className="tx-dim">{item.label}</span>
-          {hasOpen && <span className="tx-exposure-before">{item.value(before)} →</span>}
-          <b>{item.value(after)}</b>
-        </span>
+        <Stat key={item.label} size="sm" label={item.label} title={item.title} value={item.value(after)} sub={hasOpen ? `open only ${item.value(before)}` : undefined} />
       ))}
-    </div>
+    </StatRow>
   );
 }
 
@@ -222,7 +245,7 @@ function Heatmap({ exposure, threshold }: { exposure: Exposure; threshold: numbe
       {shown.map((a, i) => (
         <HeatRow key={a} symbol={a} cells={shown.map((b, j) => ({ b, rho: rho[i][j], assumed: assumed[i][j] }))} threshold={threshold} />
       ))}
-      {symbols.length > shown.length && <span className="tx-dim tx-exposure-heat-more">+{symbols.length - shown.length} more not shown</span>}
+      {symbols.length > shown.length && <span className="tx-plan-quiet tx-exposure-heat-more">+{symbols.length - shown.length} more not shown</span>}
     </div>
   );
 }
@@ -240,21 +263,5 @@ function HeatRow({ symbol, cells, threshold }: { symbol: string; cells: Array<{ 
         />
       ))}
     </>
-  );
-}
-
-/** Ideas correlation-aware sizing set aside (their cluster was already at the budget): listed, not hidden. */
-export function CorrelatedList({ plan }: { plan: Plan }) {
-  return (
-    <div className="tx-plan-unsized">
-      <span className="tx-dim" title="Correlation-aware sizing (plan settings): these move with your open trades or the ideas above them, and their cluster already carries its correlated-risk budget. They don't take a slot.">
-        Skipped, correlated:
-      </span>
-      {plan.correlated.map((idea) => (
-        <button type="button" key={idea.symbol} className="tx-plan-chip" onClick={() => openIdea(idea.symbol, idea.screenId)} title={`${SCREEN_MAP[idea.screenId]?.name} · ${idea.entry.text}\n${idea.correlation?.text ?? ""}`}>
-          {idea.symbol} <span className="tx-dim">ρ {idea.correlation?.peers[0]?.rho.toFixed(2)} {idea.correlation?.peers[0]?.symbol}</span>
-        </button>
-      ))}
-    </div>
   );
 }

@@ -16,6 +16,8 @@ export { cx, passedCount, signed, toneOf, type CheckItem, type CheckState, type 
 export { PanelHeader, type PanelHeaderProps } from "./PanelHeader";
 export { Disclosure, Section, type DisclosureProps, type SectionProps } from "./Section";
 export { Segmented, type SegmentedOption, type SegmentedProps } from "./Segmented";
+export { PriceRange, type PriceRangeProps } from "./PriceRange";
+export { priceRangeLayout, type PriceRangeLayout } from "./rangeLayout";
 export { Field, Select, type FieldProps, type SelectOption, type SelectProps } from "./Select";
 export { Pill, Stat, StatRow, type PillProps, type StatProps } from "./Stat";
 export { TabPanel, Tabs, type TabItem, type TabsProps } from "./Tabs";
