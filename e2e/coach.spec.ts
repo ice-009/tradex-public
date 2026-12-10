@@ -27,9 +27,9 @@ test("the coach explains an empty journal, then reviews closed trades (#42)", as
   const past = await (await request.get("/api/trades/coach?asOf=2026-10-01")).json();
   expect(past.status).toBe("past");
 
-  // No closed trades: a short explanation in the Plan tab, not empty tables.
+  // No closed trades: a short explanation in Trade › Journal, not empty tables.
   await openTerminal(page);
-  await openDockTab(page, "Plan");
+  await openDockTab(page, "Journal");
   const coach = page.locator(".tx-coach");
   await expect(coach).toContainText("Coach");
   await expect(coach.locator(".tx-coach-empty")).toContainText("No closed trades yet");
@@ -111,9 +111,9 @@ test("the coach explains an empty journal, then reviews closed trades (#42)", as
     expect(finding.text).toMatch(/^Too few trades/);
   }
 
-  // The Plan tab's coach section shows the same (the journal reloads on its own every few minutes: reload the page).
+  // Trade › Journal's coach section shows the same (the journal reloads on its own every few minutes: reload the page).
   await page.reload();
-  await openDockTab(page, "Plan");
+  await openDockTab(page, "Journal");
   await expect(coach).toContainText("3 closed · 1 open");
   await expect(coach.locator('[data-finding="winners-vs-plan"]')).toContainText("Too few trades");
   await expect(coach.locator('[data-rule="entry"]')).toContainText("1 of 4");

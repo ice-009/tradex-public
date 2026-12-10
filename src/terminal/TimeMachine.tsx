@@ -179,7 +179,7 @@ export function ReplayBar() {
       <button
         type="button"
         className="tx-tm-paper-chip"
-        onClick={() => updateScreener({ open: true, view: "paper" })}
+        onClick={() => updateScreener({ open: true, view: "positions" })}
         title="Your paper trades in this replay, graded as of the day shown"
         data-testid="paper-chip"
       >

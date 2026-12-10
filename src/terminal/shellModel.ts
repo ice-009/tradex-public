@@ -3,7 +3,9 @@ import type { ApiUsageResponse } from "@/contracts/api";
 import type { Tone } from "./kit";
 
 // Pure helpers for the terminal's shell (#146): the top bar's Live / Replay pill
-// and hub dot, the ⌘K command palette's matching, and the dock's tab groups.
+// and hub dot, the ⌘K command palette's matching, the dock's three tabs and
+// their sub-views (#159), and the side rail's panels, with the migrations of
+// stored choices from the older layouts.
 // Kept apart from the components so they can be tested without a browser.
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -106,13 +108,89 @@ export function filterCommands<T extends Command>(commands: readonly T[], query:
     .map((entry) => entry.command);
 }
 
-export type DockView = "plan" | "paper" | "screener" | "compare" | "highlow" | "backtest" | "lab" | "value" | "flow";
+/**
+ * The dock's three tabs (#159): Trade (what to do today), Scan (finding ideas)
+ * and Research (testing). Each holds sub-views; `screener.view` in the store is
+ * the open sub-view, and the tab follows from it.
+ */
+export type DockTab = "trade" | "scan" | "research";
 
-/** The dock's tabs in two groups: trading today, then research. Paper shows only in a replay. */
-export const DOCK_GROUPS: ReadonlyArray<{ id: "trade" | "research"; label: string; views: readonly DockView[] }> = [
-  { id: "trade", label: "Trade", views: ["plan", "paper", "screener", "compare", "flow", "highlow"] },
-  { id: "research", label: "Research", views: ["backtest", "lab", "value"] },
+/**
+ * A dock sub-view. The ids are the old tab names where a sub-view is an old tab
+ * (plan = Today, screener = Setups, flow = Intraday), so stored choices and
+ * callers such as `updateScreener({ view: "screener" })` keep working.
+ */
+export type DockView = "plan" | "positions" | "flow" | "journal" | "screener" | "compare" | "highlow" | "value" | "backtest" | "lab";
+
+/** The tabs and their sub-views, in order. */
+export const DOCK_TABS: ReadonlyArray<{ id: DockTab; label: string; views: readonly DockView[] }> = [
+  { id: "trade", label: "Trade", views: ["plan", "positions", "flow", "journal"] },
+  { id: "scan", label: "Scan", views: ["screener", "compare", "highlow"] },
+  { id: "research", label: "Research", views: ["value", "backtest", "lab"] },
 ];
+
+/** The tab a sub-view belongs to. */
+export function tabOf(view: DockView): DockTab {
+  return DOCK_TABS.find((tab) => tab.views.includes(view))?.id ?? "trade";
+}
+
+/** Each tab's first sub-view: where it opens before you pick one. */
+export const DEFAULT_VIEWS: Readonly<Record<DockTab, DockView>> = { trade: "plan", scan: "screener", research: "value" };
+
+const VIEWS = new Set<string>(DOCK_TABS.flatMap((tab) => tab.views));
+
+/**
+ * A stored or linked view as a sub-view of today's dock. Before #159 the dock
+ * had eight tabs and a Paper tab in a replay: each lands on the sub-view that
+ * holds it now (paper → Trade › Positions, which shows paper trades while
+ * replaying); anything unknown → Trade › Today.
+ */
+export function migrateView(view: unknown): DockView {
+  if (view === "paper") return "positions";
+  if (view === "explore" || view === "setups") return "screener";
+  if (view === "today") return "plan";
+  if (view === "intraday") return "flow";
+  return typeof view === "string" && VIEWS.has(view) ? (view as DockView) : "plan";
+}
+
+/** The last sub-view of each tab, from a stored value (anything missing or out of place → the tab's first). */
+export function migrateLastViews(saved: unknown, current: DockView): Record<DockTab, DockView> {
+  const out: Record<DockTab, DockView> = { ...DEFAULT_VIEWS };
+  const stored = saved && typeof saved === "object" ? (saved as Record<string, unknown>) : {};
+  for (const tab of DOCK_TABS) {
+    const view = migrateView(stored[tab.id]);
+    if (tab.views.includes(view)) out[tab.id] = view;
+  }
+  out[tabOf(current)] = current;
+  return out;
+}
+
+/** "2 open · 5 ideas": the parts that aren't zero, joined; empty when all are. */
+export function badgeText(parts: ReadonlyArray<readonly [number, string]>): string {
+  return parts
+    .filter(([count]) => count > 0)
+    .map(([count, word]) => `${count} ${word}`)
+    .join(" · ");
+}
 
 /** Panels that list ideas: the previous / next idea arrows show while one is open. */
 export const IDEA_VIEWS: readonly DockView[] = ["plan", "screener"];
+
+/**
+ * The right rail's five side panels (#159). Market holds what were three
+ * panels (movers, sectors, the results calendar) as sub-tabs; Setup is the
+ * charted stock's setup card and the day's numbers, which used to sit under
+ * every panel.
+ */
+export type SidePanel = "watchlist" | "market" | "options" | "alerts" | "setup";
+export type MarketTab = "movers" | "sectors" | "results";
+
+const SIDE_PANELS = new Set<string>(["watchlist", "market", "options", "alerts", "setup"]);
+const MARKET_TABS = new Set<string>(["movers", "sectors", "results"]);
+
+/** A stored side panel (and Market sub-tab) as today's rail has them: the old movers / sectors / results panels open Market on that tab. */
+export function migrateSidePanel(panel: unknown, tab: unknown): { sidePanel: SidePanel; marketTab: MarketTab } {
+  const marketTab: MarketTab = typeof tab === "string" && MARKET_TABS.has(tab) ? (tab as MarketTab) : "movers";
+  if (typeof panel === "string" && MARKET_TABS.has(panel)) return { sidePanel: "market", marketTab: panel as MarketTab };
+  return { sidePanel: typeof panel === "string" && SIDE_PANELS.has(panel) ? (panel as SidePanel) : "watchlist", marketTab };
+}

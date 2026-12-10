@@ -81,10 +81,28 @@ export async function pickInterval(page: Page, label: string) {
   await chartReady(page);
 }
 
-/** A bottom-dock tab (Plan, Explore, Compare, Day High/Low, Backtest). */
-export async function openDockTab(page: Page, name: string) {
-  const tab = page.locator(".tx-dock-tab", { hasText: new RegExp(`^${name}`) });
-  // Clicking the open tab closes the panel.
-  if (!(await tab.getAttribute("class"))?.includes("is-active")) await tab.click();
-  await expect(tab).toHaveClass(/is-active/);
+/** Each dock sub-view's tab (#159): Trade, Scan or Research. */
+const DOCK_TAB_OF: Record<string, "Trade" | "Scan" | "Research"> = {
+  Today: "Trade",
+  Positions: "Trade",
+  Intraday: "Trade",
+  Journal: "Trade",
+  Setups: "Scan",
+  Compare: "Scan",
+  "Day high/low": "Scan",
+  Value: "Research",
+  Backtest: "Research",
+  Lab: "Research",
+};
+
+/** Open a bottom-dock sub-view (Today, Positions, Intraday, Journal, Setups, Compare, Day high/low, Value, Backtest, Lab). */
+export async function openDockTab(page: Page, name: keyof typeof DOCK_TAB_OF) {
+  const dock = page.locator(".tx-dock");
+  // Clicking the open tab closes the panel: click its tab only when it isn't the open one.
+  const tab = dock.locator(".tx-dock-tab", { hasText: new RegExp(`^${DOCK_TAB_OF[name]}`) });
+  if ((await tab.getAttribute("aria-pressed")) !== "true") await tab.click();
+  await expect(tab).toHaveAttribute("aria-pressed", "true");
+  const view = dock.getByRole("tab", { name: new RegExp(`^${name.replace("/", "\\/")}`) });
+  if ((await view.getAttribute("aria-selected")) !== "true") await view.click();
+  await expect(view).toHaveAttribute("aria-selected", "true");
 }

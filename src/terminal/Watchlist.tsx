@@ -12,15 +12,17 @@ import {
   moveInWatchlist,
   removeFromWatchlist,
   renameList,
+  setMarketTab,
   setSizes,
   setWatchlistSort,
   switchList,
   toggleWatchlist,
   updateActiveCell,
   useTerminal,
+  type MarketTab,
   type WatchlistSortKey,
 } from "./store";
-import { Button, EmptyState, IconButton, PanelHeader, Pill } from "./kit";
+import { Button, EmptyState, IconButton, PanelHeader, Pill, TabPanel, Tabs, signed, toneOf } from "./kit";
 import "./sidePanels.css";
 import { Splitter } from "./Splitter";
 import { MarketPanel } from "./MarketPanel";
@@ -33,7 +35,8 @@ import { useTerminalUI } from "./ui";
 import { SetupCard } from "./SetupCard";
 import { useScreenerFeed } from "@/client/screenerFeed";
 import { SymbolJumpChip } from "./JumpChip";
-import { SymbolDetails, SymbolStrip, useSymbolCardOpen } from "./SymbolDetails";
+import { SymbolDetails } from "./SymbolDetails";
+import { useResultsSoon } from "./Dock";
 
 interface QuoteState extends Quote {
   dir: "up" | "down" | null;
@@ -129,7 +132,12 @@ const SORT_COLUMNS: Array<{ key: WatchlistSortKey; label: string }> = [
   { key: "ch", label: "Chg" },
   { key: "chp", label: "Chg%" },
 ];
-const PANEL_TITLE = { movers: "Market movers", sectors: "Sectors", results: "Results calendar", alerts: "Alerts", options: "Options" } as const;
+const PANEL_TITLE = { market: "Market", alerts: "Alerts", options: "Options" } as const;
+const MARKET_TABS: ReadonlyArray<{ value: MarketTab; label: string }> = [
+  { value: "movers", label: "Movers" },
+  { value: "sectors", label: "Sectors" },
+  { value: "results", label: "Results" },
+];
 const MIN_SIDEBAR = 260;
 const MAX_SIDEBAR = 620;
 const ROW_HEIGHT_FALLBACK = 32;
@@ -139,14 +147,16 @@ export function Watchlist() {
   const sort = useTerminal((state) => state.watchlistSort);
   const sizes = useTerminal((state) => state.sizes);
   const panel = useTerminal((state) => state.sidePanel);
+  const marketTab = useTerminal((state) => state.marketTab);
   const activeSymbol = useTerminal((state) => state.cells[state.activeCell].symbol);
   const ui = useTerminalUI();
-  const detailsOpen = useSymbolCardOpen();
+  const resultsSoon = useResultsSoon();
+  const hasSetup = useScreenerFeed((feed) => feed.ideas.has(activeSymbol));
+  const screened = useScreenerFeed((feed) => Boolean(feed.data));
   const symbols = useMemo(
     () => (watchlist.includes(activeSymbol) ? watchlist : [...watchlist, activeSymbol]),
     [watchlist, activeSymbol],
   );
-  const asideRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Which rows are on screen (± a few), so only those stream live ticks.
   const [visibleRange, setVisibleRange] = useState<[number, number]>([0, 30]);
@@ -176,7 +186,7 @@ export function Watchlist() {
   }, [panel]);
   const { quotes, queue } = useQuotes(symbols);
   const ideas = useScreenerFeed((feed) => feed.ideas);
-  const resizeStart = useRef({ width: sizes.sidebarWidth, split: sizes.sidebarSplit, height: 1 });
+  const resizeStart = useRef({ width: sizes.sidebarWidth });
   const [drag, setDrag] = useState<{ symbol: string; index: number } | null>(null);
 
   const rows = useMemo(() => {
@@ -215,18 +225,27 @@ export function Watchlist() {
   };
 
   return (
-    <aside ref={asideRef} className="tx-side" style={{ width: sizes.sidebarWidth }}>
+    <aside className="tx-side" style={{ width: sizes.sidebarWidth }}>
       <Splitter
         axis="x"
         label="Resize watchlist"
         className="tx-side-split"
-        onStart={() => (resizeStart.current = { ...resizeStart.current, width: sizes.sidebarWidth })}
+        onStart={() => (resizeStart.current = { width: sizes.sidebarWidth })}
         onDrag={(dx) =>
           setSizes({ sidebarWidth: Math.round(Math.min(MAX_SIDEBAR, window.innerWidth * 0.5, Math.max(MIN_SIDEBAR, resizeStart.current.width - dx))) })
         }
         onReset={() => setSizes({ sidebarWidth: DEFAULT_SIZES.sidebarWidth })}
       />
-      <PanelHeader className="tx-side-head side-header" title={panel === "watchlist" ? <ListMenu /> : PANEL_TITLE[panel]} actions={<>
+      <PanelHeader
+        className={`tx-side-head side-header ${panel === "market" ? "is-tabbed" : ""}`}
+        title={panel === "watchlist" ? <ListMenu /> : panel === "setup" ? activeSymbol : PANEL_TITLE[panel]}
+        tabs={
+          panel === "market" ? (
+            <Tabs id="tx-market" label="Market views" items={MARKET_TABS.map((tab) => ({ ...tab, count: tab.value === "results" && resultsSoon ? resultsSoon : null }))} value={marketTab} onChange={setMarketTab} />
+          ) : undefined
+        }
+        actions={<>
+        {panel === "setup" && quotes[activeSymbol] && <SetupQuote quote={quotes[activeSymbol]} />}
         {panel === "watchlist" && Object.values(quotes).some((quote) => quote.delayed) && <Pill title="Last stored quotes">EOD</Pill>}
         {panel === "watchlist" && <IconButton label="Add symbol" icon={<Icons.plus size={16} />} onClick={() => ui.openSearch({ mode: "watchlist" })} />}
         <IconButton label="Close panel" icon={<Icons.x size={16} />} onClick={toggleWatchlist} />
@@ -324,30 +343,37 @@ export function Watchlist() {
         )}
       </div>
         </>
+      ) : panel === "alerts" ? (
+        <AlertsPanel />
+      ) : panel === "options" ? (
+        <OptionsPanel symbol={activeSymbol} />
+      ) : panel === "market" ? (
+        <TabPanel tabsId="tx-market" value={marketTab} className="tx-side-tabpanel">
+          <MarketPanel panel={marketTab} />
+        </TabPanel>
       ) : (
-        panel === "alerts" ? <AlertsPanel /> : panel === "options" ? <OptionsPanel symbol={activeSymbol} /> : <MarketPanel panel={panel} />
-      )}
-      {/* The symbol card: a strip by default, so the panel above gets the full height (#146). */}
-      {detailsOpen && (
-        <Splitter
-          axis="y"
-          label="Resize list and setup panel"
-          className="tx-side-hsplit"
-          onStart={() => (resizeStart.current = { ...resizeStart.current, split: sizes.sidebarSplit, height: asideRef.current?.offsetHeight ?? 1 })}
-          onDrag={(dy) => setSizes({ sidebarSplit: Math.min(0.85, Math.max(0.15, resizeStart.current.split + dy / resizeStart.current.height)) })}
-          onReset={() => setSizes({ sidebarSplit: DEFAULT_SIZES.sidebarSplit })}
-        />
-      )}
-      <div className={`tx-side-bottom ${detailsOpen ? "" : "is-collapsed"}`} style={detailsOpen ? { flexBasis: `${(1 - sizes.sidebarSplit) * 100}%` } : undefined}>
-        <SymbolStrip symbol={activeSymbol} quote={quotes[activeSymbol]} open={detailsOpen} />
-        {detailsOpen && (
-          <div id="tx-symcard">
+        // Setup: the charted stock's setup card and its day, the panel's full height (#159).
+        <div className="tx-side-setup" id="tx-symcard">
+          {hasSetup ? (
             <SetupCard key={activeSymbol} symbol={activeSymbol} />
-            <SymbolDetails symbol={activeSymbol} quote={quotes[activeSymbol]} />
-          </div>
-        )}
-      </div>
+          ) : (
+            screened && <EmptyState inline className="tx-side-nosetup" icon={<Icons.target size={14} />} title="No setup today">
+              No screen matches {activeSymbol}.
+            </EmptyState>
+          )}
+          <SymbolDetails symbol={activeSymbol} quote={quotes[activeSymbol]} />
+        </div>
+      )}
     </aside>
+  );
+}
+
+/** The Setup panel's subtitle: the charted stock's last price and change. */
+function SetupQuote({ quote }: { quote: Quote }) {
+  return (
+    <span className="tx-side-quote">
+      {formatPrice(quote.ltp)} <span className={`tx-tone tone-${toneOf(quote.ch)}`}>{signed(quote.chp, 2)}%</span>
+    </span>
   );
 }
 

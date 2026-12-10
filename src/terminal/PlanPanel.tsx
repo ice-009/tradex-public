@@ -20,15 +20,19 @@ import { PlanRecord } from "./PlanRecord";
 import { PlanEvidence } from "./PlanEvidence";
 import { day, gapPct, rupees, signedPct } from "./planFormat";
 
-// The Plan tab (#147, on the UI kit): one header line with the market (its
+// The Plan panel (#147, on the UI kit): one header line with the market (its
 // state as a pill and NIFTY against its 200-day average as a bar), the risk
-// per trade and how fresh the matches are; under it today's plan (PlanIdeas)
-// beside your open trades, journal and coach (PlanTrades, PlanJournal, Coach);
-// and at the foot two closed disclosures, "Record & risk" (exposure, the
-// sealed plan, the graded record) and "How setups are picked" (the evidence).
+// per trade and how fresh the matches are. Since #159 it draws three of the
+// Trade tab's sub-views: Today (today's plan, PlanIdeas, with two closed
+// disclosures at the foot, "Record & risk" and "How setups are picked"),
+// Positions (your open trades, PlanTrades) and Journal (PlanJournal, Coach).
 // The rules are in src/core/plan; these files only show them.
 
-export function PlanPanel() {
+/** The Trade tab's sub-views drawn by this panel (#159): Today (the plan), Positions (open trades), Journal (with the coach). */
+export type PlanPart = "today" | "positions" | "journal";
+const PART_TITLE: Record<PlanPart, string> = { today: "Today", positions: "Positions", journal: "Journal" };
+
+export function PlanPanel({ part = "today" }: { part?: PlanPart }) {
   const height = useTerminal((state) => state.screener.height);
   const maximized = useTerminal((state) => state.screener.maximized);
   const data = useScreenerFeed((feed) => feed.data);
@@ -44,7 +48,7 @@ export function PlanPanel() {
   return (
     <section className="tx-scr tx-plan" aria-label="Trade plan" style={{ height: maximized ? undefined : `min(${height}px, 42vh)` }}>
       <PanelHeader
-        title="Plan"
+        title={PART_TITLE[part]}
         tabs={<MarketStrip state={state} data={data} />}
         actions={
           <>
@@ -57,19 +61,22 @@ export function PlanPanel() {
       {settingsOpen && <PlanSettings />}
 
       <div className="tx-plan-body">
-        <div className="tx-plan-grid">
-          <div className="tx-plan-col">
-            <TodaysPlan plan={plan} state={state} evidence={ready} trades={trades} live={Boolean(data?.asOf?.live)} onSizing={() => setSettingsOpen(true)} />
+        {part === "today" ? (
+          <>
+            <div className="tx-plan-col">
+              <TodaysPlan plan={plan} state={state} evidence={ready} trades={trades} live={Boolean(data?.asOf?.live)} onSizing={() => setSettingsOpen(true)} />
+            </div>
+            <div className="tx-plan-foot">
+              <PlanRecord plan={plan} risk={risk} />
+              {ready && <PlanEvidence evidence={ready} />}
+              <p className="tx-plan-disclaimer">Planning aid, not advice. Orders go through your broker.</p>
+            </div>
+          </>
+        ) : (
+          <div className="tx-plan-col tx-plan-part">
+            <JournalColumn trades={trades} error={tradesError} part={part} />
           </div>
-          <div className="tx-plan-col tx-plan-side">
-            <JournalColumn trades={trades} error={tradesError} />
-          </div>
-        </div>
-        <div className="tx-plan-foot">
-          <PlanRecord plan={plan} risk={risk} />
-          {ready && <PlanEvidence evidence={ready} />}
-          <p className="tx-plan-disclaimer">Planning aid, not advice. Orders go through your broker.</p>
-        </div>
+        )}
       </div>
     </section>
   );

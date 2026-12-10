@@ -1,4 +1,4 @@
-import { FROZEN_NOW, expect, openTerminal, test } from "./fixtures";
+import { FROZEN_NOW, expect, openDockTab, openTerminal, test } from "./fixtures";
 import type { FlowBoard, FlowRow } from "../src/core/flow/types";
 
 const day = Date.UTC(2026, 10, 12);
@@ -42,7 +42,7 @@ test("Flow board explains a watch row and handles an unavailable setup", async (
   await page.route("**/api/flow/board?*", (route) => route.fulfill({ json: { status: "ready", board } }));
   await page.route("**/api/flow/setup?*", (route) => route.fulfill({ json: { status: "unavailable", reason: "No completed bars" } }));
   await openTerminal(page);
-  await page.getByRole("button", { name: "Flow", exact: true }).click();
+  await openDockTab(page, "Intraday");
   const flow = page.getByRole("region", { name: "Intraday Flow" });
   await expect(flow).toContainText("No proven edge");
   await expect(flow).toContainText("No confirmed zone");
@@ -109,7 +109,7 @@ test("Log in journal records a short Flow setup in the real journal and carries 
   // A note kept only in this browser before #131.
   await page.addInitScript(([key]) => localStorage.setItem(key, "Waited for the retest of the opening low"), [`tradex.flow.note.e2e@tradex.test.${reference}`]);
   await openTerminal(page);
-  await page.getByRole("button", { name: "Flow", exact: true }).click();
+  await openDockTab(page, "Intraday");
   await page.getByRole("region", { name: "Intraday Flow" }).getByRole("button", { name: "TCS" }).click();
   const sheet = page.getByRole("dialog", { name: "TCS setup" });
   const journal = sheet.getByRole("region", { name: "Trade journal" });
@@ -171,7 +171,7 @@ test("Flow replays a day without recorded boards from its rebuilt 5-minute board
     });
   });
   await openTerminal(page);
-  await page.getByRole("button", { name: "Flow", exact: true }).click();
+  await openDockTab(page, "Intraday");
   const flow = page.getByRole("region", { name: "Intraday Flow" });
   await flow.getByRole("button", { name: "Replay", exact: true }).click();
   await flow.getByLabel("Replay day").fill("2026-06-12");
@@ -209,7 +209,7 @@ test("Flow evidence shows the gate verdict and says a small forward record prove
     route.fulfill({ json: { status: "ready", picks: [pick("AAA", -1, -0.5), pick("BBB", null, null)], stats: {}, gate } }),
   );
   await openTerminal(page);
-  await page.getByRole("button", { name: "Flow", exact: true }).click();
+  await openDockTab(page, "Intraday");
   const flow = page.getByRole("region", { name: "Intraday Flow" });
   await flow.getByRole("tab", { name: "Evidence" }).click();
   const gateCard = flow.getByRole("region", { name: "Research gate" });
