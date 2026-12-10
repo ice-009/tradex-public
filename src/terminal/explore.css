@@ -1,0 +1,266 @@
+/* Explore, Compare and Day High/Low (#148), on the UI kit (#145). Kit
+   components bring their own styles (src/terminal/kit/kit.css): this file only
+   places them and draws the panels' own small graphics (setup pills with a
+   horizon marker, the risk/reward bar, the score bar, Compare's factor dots).
+   Tokens only (kit/logic.test.ts checks it). The panels' old rules in
+   globals.css (.tx-scr-table, .tx-cmp-*, .tx-hl-*) are no longer used by them. */
+
+/* ============================================================ shared bits */
+.ex-dim { color: var(--text-subtle); }
+
+/* A setup as a pill: a horizon marker, then the screen's name cut cleanly. */
+.ex-setup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 190px;
+  height: 20px;
+  padding: 0 var(--sp-2) 0 6px;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  vertical-align: middle;
+}
+.ex-setup::before, .ex-legend-item::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: var(--r-full); background: var(--text-subtle); }
+:is(.ex-setup, .ex-legend-item).tx-hz-btst::before { background: var(--hz-btst); }
+:is(.ex-setup, .ex-legend-item).tx-hz-swing::before { background: var(--hz-swing); }
+:is(.ex-setup, .ex-legend-item).tx-hz-positional::before { background: var(--hz-positional); }
+:is(.ex-setup, .ex-legend-item).tx-hz-results::before { background: var(--hz-results); }
+.ex-setup-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ex-setup-more {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--r-full);
+  background: var(--surface-3);
+  color: var(--text-muted);
+  font-size: var(--fs-2xs);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Risk (red) against reward (green) on one short bar. */
+.ex-rr { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.ex-rr-bar { display: inline-flex; flex: none; gap: 2px; width: 48px; height: 6px; }
+.ex-rr-bar > i { min-width: 3px; height: 100%; border-radius: var(--r-full); }
+.ex-rr-bar > .is-risk { background: var(--neg); }
+.ex-rr-bar > .is-reward { background: var(--pos); }
+.ex-rr-bar > .is-trail { background: repeating-linear-gradient(90deg, var(--pos) 0 4px, transparent 4px 7px); opacity: 0.7; }
+.ex-rr-value { min-width: 2.2em; color: var(--text); font-variant-numeric: tabular-nums; text-align: right; }
+
+/* ============================================================ Explore */
+.ex-panel .tx-panel-head-actions { flex-wrap: nowrap; }
+.ex-universe { max-width: 140px; }
+.ex-sector { max-width: 210px; }
+.ex-asof { display: inline-flex; }
+.ex-progress { flex: none; height: 2px; background: var(--bg); }
+.ex-progress > div { height: 100%; background: var(--accent); transition: width var(--dur) var(--ease); }
+
+/* One filter row: the screen picker (in a horizon), then the filters. */
+.ex-bar { flex: none; row-gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); }
+.ex-screens { gap: var(--sp-1); }
+.ex-screen .tx-tab-count { margin-left: 2px; }
+.ex-verdict { font-size: var(--fs-xs); font-weight: var(--fw-semibold); }
+.ex-filters { flex: 1 1 auto; row-gap: var(--sp-2); }
+.ex-search {
+  display: inline-flex;
+  flex: 0 1 200px;
+  align-items: center;
+  gap: 6px;
+  min-width: 120px;
+  height: var(--h-sm);
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  color: var(--text-subtle);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.ex-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ex-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); }
+.ex-search input::placeholder { color: var(--text-subtle); }
+.ex-legend { display: inline-flex; align-items: center; gap: var(--sp-3); margin-left: auto; color: var(--text-subtle); font-size: var(--fs-xs); white-space: nowrap; }
+.ex-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.ex-more { margin-left: auto; }
+.ex-legend ~ .ex-more { margin-left: var(--sp-2); }
+.ex-more[open] { flex-basis: 100%; margin-left: 0; }
+.ex-more summary .tx-tab-count { margin-left: var(--sp-1); background: var(--accent-soft); color: var(--accent-text); }
+
+/* The body: the table, and "How this works" beside it (over it when narrow). */
+.ex-body { position: relative; display: flex; flex: 1; min-height: 0; }
+.ex-main { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
+.ex-table { display: flex; flex: 1; flex-direction: column; min-height: 0; outline: none; }
+.ex-table > .tx-table-wrap { flex: 1; min-height: 0; }
+.ex-table:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.ex-table .tx-table tbody tr.is-active > td:first-child { box-shadow: inset 2px 0 0 var(--accent); }
+.ex-sort { display: inline-flex; align-items: center; gap: 3px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.ex-sort:hover { color: var(--text); }
+.ex-sort span { font-size: var(--fs-2xs); }
+
+.ex-sym > * + * { margin-left: var(--sp-1); }
+.ex-sym .tx-scr-symbol { margin-right: 0; }
+.ex-warn { display: inline-flex; color: var(--warn); vertical-align: -2px; }
+.ex-setups { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.ex-tags { display: inline-flex; gap: var(--sp-1); }
+.ex-tags .tx-tag { height: 18px; font-size: var(--fs-xs); }
+.ex-entry { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--sp-1); }
+.ex-plan-status { height: 18px; padding: 0 6px; }
+.ex-score { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.ex-score-bar { flex: none; width: 32px; height: 4px; border-radius: var(--r-full); background: var(--surface-3); overflow: hidden; }
+.ex-score-bar > i { display: block; height: 100%; border-radius: var(--r-full); }
+.ex-score-bar > .tone-pos { background: var(--pos); }
+.ex-score-bar > .tone-warn { background: var(--warn); }
+.ex-score-bar > .tone-neg { background: var(--neg); }
+.tx-table .ex-col-actions, .tx-table .hl-col-actions { position: sticky; right: 0; z-index: 1; width: 1%; padding: 0 var(--sp-1); background: var(--surface); }
+.tx-table thead :is(.ex-col-actions, .hl-col-actions) { z-index: 2; }
+.ex-actions { display: inline-flex; gap: 2px; }
+/* The shortlist star is a quiet toggle in every row: on is a filled star in the
+   warning colour, not the kit's tinted toggle box (sixty tinted boxes in a column
+   read as a second table). */
+.ex-star.is-on, .ex-star.is-on:hover:not(:disabled) { border-color: transparent; background: transparent; color: var(--warn); }
+.ex-plan-btn { opacity: 0.45; transition: opacity var(--dur-fast) var(--ease); }
+.tx-table tr:is(:hover, .is-active) .ex-plan-btn, .ex-plan-btn:focus-visible { opacity: 1; }
+.tx-table tr.ex-stale > td:not(.is-sticky, .ex-col-actions) { opacity: 0.55; }
+
+/* "How this works": the rules, the track record and the live record. */
+.ex-info { position: relative; flex: none; width: 300px; overflow-y: auto; padding: var(--sp-3) var(--sp-4) var(--sp-5); border-left: 1px solid var(--border); background: var(--surface); font-size: var(--fs-sm); }
+.ex-info-close { position: absolute; top: var(--sp-2); right: var(--sp-2); display: none; }
+.ex-info-head h3 { margin: 0; padding-right: var(--sp-6); color: var(--text); font-size: var(--fs-lg); font-weight: var(--fw-semibold); line-height: var(--lh-tight); }
+.ex-info-pills { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); margin-top: var(--sp-2); }
+.ex-info-screen .ex-setup { max-width: 150px; }
+.ex-info .tx-table-wrap { overflow-x: auto; }
+.ex-info-table { margin-top: var(--sp-2); }
+.ex-stats { gap: var(--sp-2) var(--sp-5); }
+.ex-steps, .ex-rules, .ex-sources { margin: 0; padding-left: var(--sp-4); color: var(--text-muted); line-height: var(--lh-normal); }
+.ex-steps li, .ex-rules li, .ex-sources li { margin: var(--sp-1) 0; }
+.ex-steps strong { color: var(--text); }
+.ex-sources a { color: var(--accent-text); text-decoration: none; }
+.ex-sources a:hover { text-decoration: underline; }
+.ex-fine { margin: var(--sp-2) 0 0; color: var(--text-subtle); font-size: var(--fs-xs); }
+
+@container scr (max-width: 1180px) {
+  .ex-info { position: absolute; top: 0; right: 0; bottom: 0; z-index: 6; width: min(320px, 92%); box-shadow: var(--shadow-2); }
+  .ex-info-close { display: inline-flex; }
+  .ex-legend { display: none; }
+}
+@container scr (max-width: 1100px) {
+  .ex-panel .ex-col-setups .ex-setup { max-width: 130px; }
+  .ex-table .tx-table :is(th, td) { padding: 0 6px; }
+  .ex-rr, .ex-score { gap: var(--sp-1); }
+}
+@container scr (max-width: 1000px) {
+  .ex-col-extra { display: none; }
+}
+@container scr (max-width: 820px) {
+  .ex-col-price, .ex-col-signals, .ex-col-track, .ex-score-bar { display: none; }
+  .ex-search { flex: 1 1 160px; }
+  /* The setup is its horizon marker and "+N" (every setup is in the cell's tooltip). */
+  .ex-panel .ex-col-setups .ex-setup-name { display: none; }
+  .ex-panel .ex-col-setups .ex-setup { padding: 0 6px; }
+}
+@container scr (max-width: 640px) {
+  .ex-bar { padding: var(--sp-2); }
+  .ex-plan-btn { display: none; }
+  /* State pills keep their coloured dot; the word moves to the tooltip. */
+  .ex-panel .tx-pill:has(.ex-pill-text) { gap: 0; padding: 0 6px; }
+  .ex-pill-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .ex-universe { max-width: 112px; }
+  .ex-rr-bar { width: 36px; }
+  .ex-sector { max-width: 150px; }
+}
+
+/* ============================================================ Compare */
+.cmp-list { max-width: 220px; }
+.cmp-body { display: flex; flex: 1; flex-direction: column; gap: var(--sp-2); min-height: 0; padding: var(--sp-2) var(--sp-3) 0; }
+.cmp-body > .tx-callout { flex: none; }
+.cmp-best-title { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.cmp-best-pills { display: inline-flex; flex-wrap: wrap; gap: var(--sp-1); }
+.cmp-view { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+
+/* Plans: one column per stock, the header and the row labels sticky. */
+.cmp-grid { flex: 1; min-height: 0; }
+.cmp-grid .tx-table { width: auto; }
+.cmp-grid .tx-table :is(td, th) { min-width: 150px; max-width: 190px; }
+.cmp-grid .tx-table thead th { height: auto; padding: var(--sp-2); vertical-align: top; }
+.cmp-grid .tx-table thead th.is-best { box-shadow: inset 0 2px 0 var(--pos); background: color-mix(in srgb, var(--pos) 6%, var(--surface)); }
+.cmp-grid .tx-table th.cmp-rowhead { min-width: 120px; color: var(--text-subtle); font-size: var(--fs-sm); font-weight: var(--fw-regular); }
+.cmp-head { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); }
+.cmp-rank { color: var(--text-subtle); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+.cmp-rank::before { content: "#"; }
+.cmp-symbol { display: inline-flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--text); font: var(--fw-semibold) var(--fs-md) var(--font-ui); cursor: pointer; }
+.cmp-symbol:hover { color: var(--accent-text); }
+.cmp-sub { color: var(--text-subtle); font-size: var(--fs-xs); }
+.cmp-cell { overflow: hidden; text-overflow: ellipsis; }
+.cmp-source { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; max-width: 170px; }
+.cmp-source .ex-setup { flex: 0 1 auto; max-width: 100%; }
+.cmp-plan-bar { width: 100%; max-width: 140px; }
+.cmp-inline-pill { margin-left: var(--sp-1); }
+.cmp-grid .tx-table td:has(.cmp-pills) { white-space: normal; }
+.cmp-pills { display: flex; flex-wrap: wrap; gap: 2px; padding: var(--sp-1) 0; }
+.cmp-actions { display: inline-flex; gap: var(--sp-1); }
+
+/* Factors: a dot per stock on each factor's own 0–max scale. */
+.cmp-factors { flex: 1; min-height: 0; overflow: auto; padding-bottom: var(--sp-4); }
+.cmp-picker { gap: var(--sp-1); margin-bottom: var(--sp-2); }
+.cmp-picker .tx-tab-count { margin-left: 2px; }
+.cmp-picker .cmp-lead { background: var(--pos-soft); color: var(--pos); }
+.cmp-rows { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.cmp-row { display: grid; grid-template-columns: 150px minmax(160px, 1fr) minmax(0, 280px); align-items: end; gap: var(--sp-4); padding: var(--sp-2) 0; border-bottom: 1px solid var(--border-subtle); }
+.cmp-row-label { color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
+.cmp-row-label small { margin-left: 2px; color: var(--text-faint); font-size: var(--fs-xs); }
+.cmp-row.is-total .cmp-row-label { color: var(--text); font-weight: var(--fw-semibold); }
+.cmp-track { position: relative; margin: 0 6px; }
+.cmp-axis { position: absolute; right: -6px; bottom: 4px; left: -6px; height: 1px; background: var(--border-strong); }
+.cmp-dot { position: absolute; width: 9px; height: 9px; margin-left: -4.5px; border: 1px solid var(--surface); border-radius: var(--r-full); background: var(--surface-4); }
+.cmp-dot.is-top { background: var(--pos); }
+.cmp-dot.is-picked { z-index: 2; width: 11px; height: 11px; margin-left: -5.5px; background: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.cmp-row-mine { display: flex; align-items: baseline; gap: var(--sp-2); min-width: 0; }
+.cmp-row-mine b { color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
+.cmp-row-detail { min-width: 0; overflow: hidden; color: var(--text-subtle); font-size: var(--fs-xs); white-space: nowrap; text-overflow: ellipsis; }
+.cmp-key { display: flex; align-items: center; gap: var(--sp-1); margin: var(--sp-3) 0 0; color: var(--text-subtle); font-size: var(--fs-xs); }
+.cmp-key .cmp-dot { position: static; display: inline-block; margin: 0 0 0 var(--sp-2); }
+.cmp-key .cmp-dot:first-child { margin-left: 0; }
+
+@container scr (max-width: 640px) {
+  .cmp-body { padding: var(--sp-2) var(--sp-2) 0; }
+  .cmp-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-1) var(--sp-3); }
+  .cmp-track { grid-column: 1 / -1; grid-row: 2; }
+  .cmp-row-detail { display: none; }
+  .cmp-grid .tx-table :is(td, th) { min-width: 128px; }
+  .cmp-grid .tx-table th.cmp-rowhead { min-width: 96px; }
+}
+
+/* ============================================================ Day High/Low */
+.hl-bar { flex: none; row-gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border-bottom: 1px solid var(--border); }
+.hl-sep { width: 1px; height: 18px; background: var(--border); }
+.hl-table { flex: 1; min-height: 0; }
+.hl-time { font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.hl-sym { display: inline-flex; align-items: center; gap: var(--sp-1); }
+.hl-sym .tx-scr-symbol { margin-right: 0; }
+.hl-seg { padding: 1px 5px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); color: var(--text-muted); font-size: var(--fs-2xs); font-weight: var(--fw-semibold); letter-spacing: 0.02em; }
+.hl-seg.is-fut { border-color: color-mix(in srgb, var(--info) 45%, transparent); color: var(--info); }
+.hl-row { animation: hl-in var(--dur) var(--ease); }
+.hl-row.is-high > td:first-child { box-shadow: inset 2px 0 0 var(--pos); }
+.hl-row.is-low > td:first-child { box-shadow: inset 2px 0 0 var(--neg); }
+.hl-live .tx-pill-dot { animation: hl-pulse 2.4s ease-in-out infinite; }
+@keyframes hl-in {
+  from { opacity: 0; transform: translateY(-100%); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes hl-pulse {
+  50% { opacity: 0.35; }
+}
+@container scr (max-width: 640px) {
+  .hl-bar { padding: var(--sp-2); }
+  .hl-sep { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-row, .hl-live .tx-pill-dot { animation: none; }
+  .ex-progress > div { transition: none; }
+}
