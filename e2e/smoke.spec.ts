@@ -1,4 +1,4 @@
-import { chartCell, expect, openDockTab, openSymbol, openTerminal, pickInterval, test } from "./fixtures";
+import { chartCell, chartOverlays, expect, openDockTab, openSymbol, openTerminal, pickInterval, test } from "./fixtures";
 
 // The terminal's main flows against the stub hub: if one of these breaks, CI fails.
 
@@ -50,7 +50,10 @@ test("run a screen: the screener lists ideas and opens one on the chart", async 
   const symbol = (await rows.first().locator(".tx-scr-symbol").textContent())!.trim();
   await rows.first().click();
   await expect(chartCell(page).locator(".tx-legend-symbol")).toHaveText(symbol);
-  await expect(chartCell(page).getByRole("button", { name: "Show or hide the trade plan" })).toBeVisible();
+  // The plan's switch in the chart's Overlays menu (#160) is on and counts the stock's setups.
+  const plan = (await chartOverlays(page)).getByTestId("plan-toggle");
+  await expect(plan).toHaveAttribute("aria-checked", "true");
+  await expect(plan.locator(".tx-overlays-count")).toHaveText(/^[1-9]\d*$/);
 });
 
 test("run a backtest", async ({ page }) => {

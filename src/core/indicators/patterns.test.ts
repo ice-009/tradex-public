@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Bar } from "@/core/types";
-import { detectPatterns } from "./patterns";
+import { detectPatterns, patternAnnotations } from "./patterns";
 
 const DAY = 864e5;
 
@@ -50,5 +50,30 @@ describe("chart pattern detector", () => {
       if (detectPatterns(bars(closes)).patterns.length) withPattern += 1;
     }
     expect(withPattern / 200).toBeLessThan(0.25);
+  });
+});
+
+describe("S/R zones on the chart (#160)", () => {
+  // A range that keeps turning at 100 and 120, then sits in the middle.
+  const range = bars(path([110, 110, 1], [110, 120, 8], [120, 100, 10], [100, 120, 10], [120, 100, 10], [100, 120, 10], [120, 100, 10], [100, 110, 6]));
+
+  it("draws only the nearest zone on each side, as a band with its level, and no text on the chart", () => {
+    const levels = detectPatterns(range).levels;
+    expect(levels.length).toBeGreaterThanOrEqual(2);
+    const ann = patternAnnotations(range, { showPatterns: 0 });
+    expect(ann.boxes.length).toBeLessThanOrEqual(2);
+    expect(ann.boxes.length).toBeGreaterThan(0);
+    for (const box of ann.boxes) {
+      expect(box.label).toBeUndefined();
+      expect(box.midline).toBe(true);
+      expect(box.tooltip).toMatch(/^(Resistance|Support) · \d+ touches$/);
+    }
+    const close = range[range.length - 1].close;
+    expect(ann.boxes.filter((box) => (box.top + box.bottom) / 2 > close).length).toBeLessThanOrEqual(1);
+    expect(ann.boxes.filter((box) => (box.top + box.bottom) / 2 <= close).length).toBeLessThanOrEqual(1);
+  });
+
+  it("draws nothing for the zones when they are switched off", () => {
+    expect(patternAnnotations(range, { showLevels: 0, showPatterns: 0 }).boxes).toEqual([]);
   });
 });

@@ -37,6 +37,20 @@ export async function openTerminal(page: Page) {
 /** The (only) chart cell. */
 export const chartCell = (page: Page): Locator => page.locator(".tx-cell").first();
 
+/**
+ * The chart's Overlays menu in the legend (#160), opened: its switches are
+ * menuitemcheckbox rows (S/R zones, Moving averages, Volume, Plan levels, Dip
+ * supports, Chart patterns, Expected move) with aria-checked.
+ */
+export async function chartOverlays(page: Page): Promise<Locator> {
+  const cell = chartCell(page);
+  const button = cell.getByRole("button", { name: "Overlays" });
+  if ((await button.getAttribute("aria-expanded")) !== "true") await button.click();
+  const menu = cell.getByRole("menu", { name: "Overlays" });
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
 /** Wait until the chart has its data and no spinner, error or sample-data badge. */
 export async function chartReady(page: Page, symbol?: string) {
   const cell = chartCell(page);
