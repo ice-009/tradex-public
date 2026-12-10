@@ -1,10 +1,16 @@
-/* The trade coach (#42) in the Plan tab's journal column. */
-.tx-coach-findings { margin: 0 0 6px; padding: 0; list-style: none; font-size: var(--fs-sm); line-height: var(--lh-normal); }
-.tx-coach-findings li { margin: 0 0 4px; padding: 4px var(--sp-2); border-left: 2px solid var(--border-strong); color: var(--text-muted); }
-.tx-coach-findings li b { display: block; color: var(--text); font-weight: var(--fw-semibold); }
-.tx-coach-findings li.is-clear { border-left-color: var(--info); }
-.tx-coach-findings li.is-clear span { color: var(--text); }
-.tx-coach-findings li.is-few span { color: var(--text-subtle); }
-.tx-coach-rules td, .tx-coach-rules th, .tx-coach-trades td, .tx-coach-trades th { white-space: nowrap; }
-.tx-coach-rules .is-left, .tx-coach-trades .is-left { max-width: none; }
-.tx-coach-trades .tx-coach-breaks { white-space: normal; min-width: 180px; }
+/* The trade coach (#42) in the Plan tab's right column, on the UI kit (#147). Tokens only. */
+
+.tx-coach-findings { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0 0 var(--sp-3); padding: 0; list-style: none; font-size: var(--fs-sm); }
+.tx-coach-findings li { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 2px var(--sp-2); }
+.tx-coach-findings li b { color: var(--text); font-weight: var(--fw-medium); }
+.tx-coach-findings li > span:last-child { flex-basis: 100%; color: var(--text-subtle); font-size: var(--fs-xs); line-height: var(--lh-normal); }
+.tx-coach-findings li.is-clear > span:last-child { color: var(--text); }
+.tx-coach-broken { display: inline-flex; align-items: center; gap: var(--sp-2); font-variant-numeric: tabular-nums; }
+.tx-coach-meter { display: inline-block; width: 48px; height: 6px; border-radius: var(--r-full); background: var(--surface-2); overflow: hidden; }
+.tx-coach-meter i { display: block; height: 100%; background: var(--neg); }
+.tx-coach-trades { margin-top: var(--sp-3); }
+.tx-table .tx-coach-breaks { min-width: 180px; }
+.tx-coach-findings li.is-few { flex-basis: auto; }
+.tx-coach-chip { display: inline-flex; align-items: center; gap: 2px; height: var(--h-sm); padding: 0 2px 0 var(--sp-2); border-radius: var(--r-full); background: var(--surface-2); color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
+.tx-coach-few { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); color: var(--text-muted); font-size: var(--fs-sm); }
+.tx-table .tx-coach-rule { min-width: 160px; }

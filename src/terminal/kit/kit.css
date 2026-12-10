@@ -388,6 +388,28 @@ textarea.tx-input { height: auto; min-height: 64px; padding: 6px var(--sp-2); li
 .tx-checks li.is-fail .tx-check-icon { background: var(--neg-soft); color: var(--neg); }
 .tx-checks li.is-unknown .tx-check-icon { background: var(--surface-3); color: var(--text-subtle); }
 
+/* ---------- EmptyState inline (#147): one quiet line inside a busy panel ---------- */
+.tx-empty-state.is-inline { flex: none; flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: var(--sp-1) var(--sp-2); min-height: 0; padding: var(--sp-1) 0; text-align: left; }
+.tx-empty-state.is-inline .tx-empty-state-icon { width: 24px; height: 24px; margin: 0; }
+.tx-empty-state.is-inline .tx-empty-state-icon svg { width: 14px; height: 14px; }
+.tx-empty-state.is-inline .tx-spinner { width: 14px; height: 14px; }
+.tx-empty-state.is-inline .tx-empty-state-title { color: var(--text-muted); font-size: var(--fs-md); font-weight: var(--fw-medium); }
+.tx-empty-state.is-inline .tx-empty-state-text { max-width: none; color: var(--text-subtle); font-size: var(--fs-sm); }
+.tx-empty-state.is-inline .tx-empty-state-actions { margin: 0 0 0 auto; }
+
+/* ---------- PriceRange (#147): stop, entry, target and the last price on one bar ---------- */
+.tx-prange { display: inline-flex; align-items: center; width: 100%; min-width: 72px; height: 14px; vertical-align: middle; }
+.tx-prange-track { position: relative; flex: 1; height: 6px; border-radius: var(--r-full); background: var(--surface-2); }
+.tx-prange-risk, .tx-prange-reward { position: absolute; top: 0; bottom: 0; }
+.tx-prange-risk { border-radius: var(--r-full) 0 0 var(--r-full); background: color-mix(in srgb, var(--neg) 55%, transparent); }
+.tx-prange-reward { border-radius: 0 var(--r-full) var(--r-full) 0; background: color-mix(in srgb, var(--pos) 55%, transparent); }
+.tx-prange-reward.is-open { background: linear-gradient(to right, color-mix(in srgb, var(--pos) 55%, transparent), transparent); }
+.tx-prange-mark { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: var(--r-full); }
+.tx-prange-mark.is-stop { background: var(--neg); }
+.tx-prange-mark.is-entry { top: -4px; bottom: -4px; background: var(--text); }
+.tx-prange-mark.is-target { background: var(--pos); }
+.tx-prange-now { position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border: 2px solid var(--surface); border-radius: var(--r-full); background: var(--accent-text); }
+
 @media (prefers-reduced-motion: reduce) {
   .tx-infotip-pop:popover-open { animation: none; }
   .tx-disclosure-chevron, .tx-ring-fill { transition: none; }

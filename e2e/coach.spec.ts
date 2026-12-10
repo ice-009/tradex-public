@@ -31,7 +31,7 @@ test("the coach explains an empty journal, then reviews closed trades (#42)", as
   await openTerminal(page);
   await openDockTab(page, "Plan");
   const coach = page.locator(".tx-coach");
-  await expect(coach).toContainText("COACH");
+  await expect(coach).toContainText("Coach");
   await expect(coach.locator(".tx-coach-empty")).toContainText("No closed trades yet");
   await expect(coach.locator("table")).toHaveCount(0);
 
