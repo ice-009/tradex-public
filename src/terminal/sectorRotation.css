@@ -20,13 +20,13 @@
 .tx-rrg-qlabel.is-improving { fill: var(--accent-text); }
 
 .tx-rrg-sector { cursor: pointer; outline: none; }
-.tx-rrg-sector.is-leading { --rrg: var(--pos); }
-.tx-rrg-sector.is-weakening { --rrg: var(--warn); }
-.tx-rrg-sector.is-lagging { --rrg: var(--neg); }
-.tx-rrg-sector.is-improving { --rrg: var(--accent-text); }
-.tx-rrg-tail { fill: none; stroke: var(--rrg); stroke-width: 1.2; stroke-linejoin: round; opacity: 0.55; }
-.tx-rrg-step { fill: var(--rrg); opacity: 0.55; }
-.tx-rrg-head { fill: var(--rrg); stroke: var(--surface); stroke-width: 1; }
+.tx-rrg-sector.is-leading { color: var(--pos); }
+.tx-rrg-sector.is-weakening { color: var(--warn); }
+.tx-rrg-sector.is-lagging { color: var(--neg); }
+.tx-rrg-sector.is-improving { color: var(--accent-text); }
+.tx-rrg-tail { fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linejoin: round; opacity: 0.55; }
+.tx-rrg-step { fill: currentColor; opacity: 0.55; }
+.tx-rrg-head { fill: currentColor; stroke: var(--surface); stroke-width: 1; }
 .tx-rrg-name { fill: var(--text-muted); font-size: 9px; pointer-events: none; }
 .tx-rrg-sector.is-dim { opacity: 0.3; }
 .tx-rrg-sector.is-selected .tx-rrg-tail { stroke-width: 2; opacity: 0.9; }

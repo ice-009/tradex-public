@@ -1,6 +1,7 @@
 "use client";
 
 import "./options.css";
+import { Disclosure, EmptyState, InfoTip, Pill, ProgressRing, Section, Segmented, Sparkline, Stat, StatRow, TabPanel, Tabs } from "./kit";
 import { useMemo, useState, type PointerEvent } from "react";
 import type { OptionRange, OptionsDayRow, OptionsResponse } from "@/contracts/api";
 import { formatCompact, formatPrice } from "@/core/format";
@@ -37,25 +38,18 @@ export function OptionsPanel({ symbol }: { symbol: string }) {
   return (
     <>
       <div className="tx-side-sub">
-        <div className="tx-seg tx-seg-wide" role="tablist">
-          <button type="button" role="tab" aria-selected={view === "symbol"} className={view === "symbol" ? "is-active" : ""} onClick={() => setView("symbol")}>
-            {symbol}
-          </button>
-          <button type="button" role="tab" aria-selected={view === "market"} className={view === "market" ? "is-active" : ""} onClick={() => setView("market")}>
-            Market
-          </button>
-        </div>
-        <span className="tx-side-note">NSE F&amp;O archive via your Market Data Hub · end of day{past ? " · as of the Time Machine's day" : ""}</span>
+        <Tabs id="options-view" label="Options view" items={[{ value: "symbol", label: symbol }, { value: "market", label: "Market" }]} value={view} onChange={setView} />
+        <InfoTip label="About options data">NSE F&amp;O archive via your hub. End of day{past ? "; replay snapshot" : ""}. Information only, not scored.</InfoTip>
       </div>
-      <div className="tx-wl-list tx-opt" data-testid="options-panel">
+      <TabPanel tabsId="options-view" value={view} className="tx-wl-list tx-opt" data-testid="options-panel">
         {view === "symbol" ? <SymbolOptions symbol={symbol} /> : <MarketOptions />}
-      </div>
+      </TabPanel>
     </>
   );
 }
 
 function PanelState({ children, tone }: { children: React.ReactNode; tone?: "warn" }) {
-  return <div className={`tx-empty tx-opt-state ${tone === "warn" ? "is-warn" : ""}`}>{children}</div>;
+  return <EmptyState kind={tone === "warn" ? "error" : String(children).startsWith("Loading") ? "loading" : "empty"} title={tone === "warn" ? "Option data is unavailable" : String(children).startsWith("Loading") ? "Loading option summaries" : "No stored option summaries"} action={<InfoTip label="Option data details">{children}</InfoTip>} />;
 }
 
 // ------------------------------------------------------------------ one underlying
@@ -88,55 +82,32 @@ function OptionsDay({ answer, range, onRange }: { answer: Extract<OptionsRespons
         {day.spot !== null && <span className="tx-dim">spot {formatPrice(day.spot)}</span>}
       </div>
 
-      <section className="tx-opt-section">
-        <h4>Implied volatility</h4>
+      <Section title="Implied volatility" variant="plain" className="tx-opt-section">
         <TermGrid view={view} />
-        <p className="tx-opt-line">
-          {view.term.shape === null
-            ? "Term structure: needs both expiries' ATM IV."
-            : view.term.shape === "flat"
-              ? `Term structure flat (${ivPoints(view.term.slope)} next vs near).`
-              : view.term.shape === "upward"
-                ? `Term structure upward (${ivPoints(view.term.slope)}): later expiries priced higher, the usual calm state.`
-                : `Term structure inverted (${ivPoints(view.term.slope)}): the near expiry is priced richer — near-term stress or an event before it.`}
-        </p>
+        <div className="side-toolbar"><Pill>{view.term.shape ?? "No term curve"}</Pill><span>{ivPoints(view.term.slope)}</span><InfoTip label="About term structure">Next expiry IV minus near expiry IV. Upward: later expiries cost more. Inverted: near-term stress or an event.</InfoTip></div>
         <RankLine rank={rank} hubPercentile={day.ivPercentile} />
-      </section>
+        <Sparkline values={answer.history.flatMap((point) => point.iv30 === null ? [] : [point.iv30]).slice(-30)} label="Recent 30-day implied volatility" width={160} />
+      </Section>
 
-      <section className="tx-opt-section">
-        <div className="tx-opt-chart-head">
-          <h4>IV history</h4>
-          <div className="tx-seg" role="tablist" aria-label="IV history range">
-            {RANGES.map((entry) => (
-              <button type="button" key={entry.id} role="tab" aria-selected={range === entry.id} className={range === entry.id ? "is-active" : ""} onClick={() => onRange(entry.id)}>
-                {entry.label}
-              </button>
-            ))}
-          </div>
-        </div>
+      <Section title="IV history" variant="plain" className="tx-opt-section" actions={<Segmented label="IV history range" options={RANGES.map((entry) => ({ value: entry.id, label: entry.label }))} value={range} onChange={onRange} size="sm" />}>
         <IvHistoryChart points={answer.history} />
-      </section>
+      </Section>
 
-      <section className="tx-opt-section">
-        <h4>Move priced to expiry</h4>
+      <Section title="Move to expiry" variant="plain" className="tx-opt-section">
         {view.move ? (
           <>
             <p className="tx-opt-big" data-testid="options-move">
               ±{view.move.pct.toFixed(1)}% <span className="tx-dim">by {shortDate(view.move.expiry)} ({view.move.days} days)</span>
             </p>
-            <p className="tx-opt-line">
-              {formatPrice(view.move.low)} – {formatPrice(view.move.high)}: the ATM straddle ({formatPrice(view.move.straddle)}
-              {day.near?.atmStrike ? ` at the ${formatPrice(day.near.atmStrike, 0)} strike` : ""}) around the forward {formatPrice(view.move.forward)}. One standard deviation is about ±{view.move.sigmaPct.toFixed(1)}%.
-              {view.move.modelled && <span className="tx-opt-warn"> Partly modelled: an ATM leg didn&apos;t trade.</span>}
-            </p>
+            <StatRow className="side-move-range"><Stat label="Low" value={formatPrice(view.move.low)} /><Stat label="High" value={formatPrice(view.move.high)} /></StatRow>
+            <InfoTip label="About priced move">ATM straddle {formatPrice(view.move.straddle)} at strike {day.near?.atmStrike ?? "—"}; forward {formatPrice(view.move.forward)}. One standard deviation: ±{view.move.sigmaPct.toFixed(1)}%. {view.move.modelled ? "Partly modelled: an ATM leg did not trade." : ""}</InfoTip>
           </>
         ) : (
-          <p className="tx-opt-line tx-dim">No straddle for the near expiry that day.</p>
+          <EmptyState compact title="No near-expiry straddle" />
         )}
-      </section>
+      </Section>
 
-      <section className="tx-opt-section">
-        <h4>Skew{view.skew ? ` · ${shortDate(view.skew.expiry)}` : ""}</h4>
+      <Section title="Skew" meta={view.skew ? shortDate(view.skew.expiry) : undefined} variant="plain" className="tx-opt-section">
         {view.skew ? (
           <dl className="tx-opt-grid">
             <Fact label="25Δ put" value={ivText(view.skew.put25)} />
@@ -149,12 +120,11 @@ function OptionsDay({ answer, range, onRange }: { answer: Extract<OptionsRespons
             />
           </dl>
         ) : (
-          <p className="tx-opt-line tx-dim">No 25-delta strikes that day.</p>
+          <EmptyState compact title="No 25-delta strikes" />
         )}
-      </section>
+      </Section>
 
-      <section className="tx-opt-section">
-        <h4>Positioning</h4>
+      <Section title="Positioning" variant="plain" className="tx-opt-section">
         <dl className="tx-opt-grid">
           <Fact label="PCR (OI)" value={num(view.pcr.oi)} hint="Put OI / call OI over every expiry." />
           <Fact label="PCR (volume)" value={num(view.pcr.volume)} hint="Put / call contracts traded that day." />
@@ -162,25 +132,24 @@ function OptionsDay({ answer, range, onRange }: { answer: Extract<OptionsRespons
           <Fact label="Put OI change" value={signed(view.pcr.putChgOi)} />
           {view.optionToStock !== null && <Fact label="Options / stock vol" value={`${view.optionToStock.toFixed(1)}×`} hint="Shares traded in options (contracts × lot) over the cash market's volume." />}
         </dl>
-      </section>
+      </Section>
 
       {view.levels && (
-        <section className="tx-opt-section">
-          <h4>Levels · {shortDate(view.levels.expiry)} expiry</h4>
+        <Section title="Levels" meta={shortDate(view.levels.expiry)} variant="plain" className="tx-opt-section">
           <dl className="tx-opt-grid">
             <LevelFact label="Max pain" level={view.levels.maxPain} hint="The strike where option holders' payout at expiry, on that day's OI, is smallest." />
             <LevelFact label="Call wall" level={view.levels.callWall} hint="The strike with the most call OI (resistance, if it holds)." />
             <LevelFact label="Put wall" level={view.levels.putWall} hint="The strike with the most put OI (support, if it holds)." />
           </dl>
-        </section>
+        </Section>
       )}
 
-      <ul className="tx-opt-notes">
+      <Disclosure summary="Data notes"><ul className="tx-opt-notes">
         {[...view.notes, ...answer.notes, ...(answer.asOf?.notes ?? [])].map((note) => (
           <li key={note}>{note}</li>
         ))}
         <li>Information only, not scored: no option signal has passed the Signal Lab yet.</li>
-      </ul>
+      </ul></Disclosure>
     </div>
   );
 }
@@ -222,17 +191,12 @@ function TermGrid({ view }: { view: OptionView }) {
 }
 
 function RankLine({ rank, hubPercentile }: { rank: IvRank | null; hubPercentile: number | null }) {
-  if (!rank)
-    return (
-      <p className="tx-opt-line tx-dim">
-        IV rank needs 60 days with a 30-day IV in the year up to this day{hubPercentile !== null ? ` (the hub ranks it at the ${hubPercentile.toFixed(0)}th percentile)` : ""}.
-      </p>
-    );
-  return (
-    <p className="tx-opt-line" data-testid="options-rank">
-      <strong>IV rank {rank.rank.toFixed(0)}</strong> · percentile {rank.percentile.toFixed(0)} — the 30-day IV against {rank.days} days of it from {dayLabel(rank.from)} (low {ivText(rank.low)}, high {ivText(rank.high)}).
-    </p>
-  );
+  if (!rank) return <EmptyState compact title="IV rank needs more history" action={<InfoTip label="About IV rank">Needs 60 stored days of 30-day IV in the prior year. Hub percentile: {hubPercentile ?? "—"}.</InfoTip>} />;
+  return <div className="side-iv-rank" data-testid="options-rank">
+    <ProgressRing value={rank.rank} max={100} text={rank.rank.toFixed(0)} size={48} label={`IV rank ${rank.rank.toFixed(0)}`} tone="neutral" />
+    <span>IV rank {rank.rank.toFixed(0)} · percentile {rank.percentile.toFixed(0)}</span>
+    <InfoTip label="IV rank history">{rank.days} days from {dayLabel(rank.from)}. Low {ivText(rank.low)}, high {ivText(rank.high)}.</InfoTip>
+  </div>;
 }
 
 // ------------------------------------------------------------------ IV history chart
@@ -304,7 +268,7 @@ export function IvHistoryChart({ points }: { points: OptionPoint[] }) {
         )}
       </div>
       {!geo ? (
-        <p className="tx-dim tx-opt-line">{points.length < 2 ? "Too few option days to draw." : ""}</p>
+        <EmptyState compact title="Not enough IV history" />
       ) : (
         <svg width={width} height={CHART_HEIGHT} role="img" aria-label={`Implied volatility over ${geo.usable.length} option days`} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
           {geo.ticks.map((tick) => (
@@ -368,13 +332,7 @@ function MarketOptions() {
   return (
     <>
       <div className="tx-opt-market-tools">
-        <div className="tx-seg" role="tablist" aria-label="Underlyings">
-          {(["stock", "index"] as const).map((entry) => (
-            <button type="button" key={entry} role="tab" aria-selected={kind === entry} className={kind === entry ? "is-active" : ""} onClick={() => setKind(entry)}>
-              {entry === "stock" ? "Stocks" : "Indices"}
-            </button>
-          ))}
-        </div>
+        <Segmented label="Underlyings" options={[{ value: "stock", label: "Stocks" }, { value: "index", label: "Indices" }]} value={kind} onChange={setKind} size="sm" />
         <span className="tx-side-note" data-testid="options-market-day">
           {dayLabel(answer.day)} · {rows.length}
         </span>
@@ -397,7 +355,7 @@ function MarketOptions() {
           className={`tx-mk-row tx-opt-row ${row.symbol === active ? "is-active" : ""}`}
           title={`${row.symbol}: ${sortDef.label} ${sortDef.value(row) ?? "—"}`}
           onClick={() => updateActiveCell({ symbol: row.symbol })}
-          onKeyDown={(event) => event.key === "Enter" && updateActiveCell({ symbol: row.symbol })}
+          onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); updateActiveCell({ symbol: row.symbol }); } }}
         >
           <span className="tx-wl-symbol">
             <SymbolLogo symbol={row.symbol} />
@@ -409,11 +367,11 @@ function MarketOptions() {
           <span className="tx-opt-num">{num(row.pcrOi)}</span>
         </div>
       ))}
-      {answer.notes.map((note) => (
+      <Disclosure summary="Data notes">{answer.notes.map((note) => (
         <p key={note} className="tx-opt-line tx-dim tx-opt-pad">
           {note}
         </p>
-      ))}
+      ))}</Disclosure>
     </>
   );
 }

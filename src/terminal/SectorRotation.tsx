@@ -1,6 +1,7 @@
 "use client";
 
 import "./sectorRotation.css";
+import { EmptyState, InfoTip } from "./kit";
 import type { SectorStat } from "@/core/screener/screens";
 import { QUADRANT_LABEL, type Quadrant, type SectorRrg } from "@/core/sector/rrg";
 
@@ -78,7 +79,7 @@ export function RotationTimeline({ rrg }: { rrg: SectorRrg }) {
 /** Scatter of RS-Ratio vs RS-Momentum with five-week tails; a click picks a sector. */
 export function RotationChart({ sectors, selected, onSelect }: { sectors: SectorStat[]; selected: string | null; onSelect: (sector: string) => void }) {
   const plotted = sectors.flatMap((sector) => (sector.index?.rrg ? [{ sector: sector.sector, rrg: sector.index.rrg, synthetic: sector.index.synthetic, tail: sector.index.rrg.trail.slice(-TAIL) }] : []));
-  if (!plotted.length) return <div className="tx-empty">No sector index history for a rotation graph yet.</div>;
+  if (!plotted.length) return <EmptyState compact title="No sector rotation history" />;
   const reach = Math.max(1.5, ...plotted.flatMap(({ tail }) => tail.flatMap((point) => [Math.abs(point.ratio - 100), Math.abs(point.momentum - 100)]))) * 1.12;
   const half = SIZE / 2 - PAD;
   const x = (ratio: number) => SIZE / 2 + ((ratio - 100) / reach) * half;
@@ -128,7 +129,7 @@ export function RotationChart({ sectors, selected, onSelect }: { sectors: Sector
       <figcaption className="tx-rrg-axes">
         <span>→ RS-Ratio</span>
         <span>↑ RS-Momentum</span>
-        <span title={RRG_NOTE}>vs NIFTY 500 · approximation ⓘ</span>
+        <span>NIFTY 500 <InfoTip label="About rotation methodology">{RRG_NOTE}</InfoTip></span>
       </figcaption>
     </figure>
   );
